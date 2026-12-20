@@ -4,6 +4,7 @@ import { AppPage, AuthUser, DropItem, Lang } from './types/steamdrop';
 import { apiRequest, setAuthToken, UNAUTHORIZED_EVENT } from './lib/api';
 import {
   auth,
+  ensureUserDocsExistInFirestore,
   isOwnerEmail,
   loadAllCloudCatalog,
   loadConfigFromFirestore,
@@ -12,6 +13,8 @@ import {
   loadFirestoreUserProfile,
   loadPublicProfileById,
   recordReferralInFirestore,
+  subscribeToAppConfig,
+  subscribeToUserProfile,
   syncUserStatsToFirestore,
   type CloudAppConfig,
 } from './lib/firebase';
@@ -117,21 +120,21 @@ export default function App() {
     document.getElementById('sd-og-url')?.setAttribute('content', canonicalUrl);
 
     const titles: Record<AppPage, string> = {
-      home: 'SteamDrop — Verified Steam Accounts, Store & Rewards',
-      browse: 'Browse Steam Accounts — SteamDrop',
-      store: 'Digital Store & Rewards — SteamDrop',
-      wheel: 'Earn Points — SteamDrop',
-      giveaways: 'Community Giveaways — SteamDrop',
-      leaderboard: 'Top Players Leaderboard — SteamDrop',
-      premium: 'VIP & Pro Membership — SteamDrop',
-      submit: 'Submit Steam Account — SteamDrop',
-      detail: 'Account Details — SteamDrop',
-      profile: 'Player Profile — SteamDrop',
-      'edit-profile': 'Edit Profile — SteamDrop',
-      messages: 'Messages — SteamDrop',
-      notifications: 'Notifications — SteamDrop',
-      'owner-codes': 'Code Generator — SteamDrop',
-      admin: 'Admin Panel — SteamDrop',
+      home: 'Steam Family — Verified Steam Accounts, Store & Rewards',
+      browse: 'Browse Steam Accounts — Steam Family',
+      store: 'Digital Store & Rewards — Steam Family',
+      wheel: 'Earn Points — Steam Family',
+      giveaways: 'Community Giveaways — Steam Family',
+      leaderboard: 'Top Players Leaderboard — Steam Family',
+      premium: 'VIP & Pro Membership — Steam Family',
+      submit: 'Submit Steam Account — Steam Family',
+      detail: 'Account Details — Steam Family',
+      profile: 'Player Profile — Steam Family',
+      'edit-profile': 'Edit Profile — Steam Family',
+      messages: 'Messages — Steam Family',
+      notifications: 'Notifications — Steam Family',
+      'owner-codes': 'Code Generator — Steam Family',
+      admin: 'Admin Panel — Steam Family',
     };
     document.title = user ? titles[page] || titles.home : titles.home;
   }, [page, user]);
@@ -148,8 +151,35 @@ export default function App() {
       ]);
 
       const serverDrops = Array.isArray(serverData.drops) ? serverData.drops : [];
-      const seenIds = new Set(serverDrops.map((d) => d.id));
+      const cloudById = new Map(cloudDrops.map((d) => [d.id, d]));
+      const seenIds = new Set<string>();
       const qLower = q.trim().toLowerCase();
+
+      const mergedServer = serverDrops
+        .map((sd) => {
+          seenIds.add(sd.id);
+          const cd = cloudById.get(sd.id);
+          if (!cd) return sd;
+          return {
+            ...sd,
+            title: cd.title || sd.title,
+            description: cd.description || sd.description,
+            games: cd.games.length > 0 ? cd.games : sd.games,
+            gamesCount: cd.games.length > 0 ? cd.gamesCount : sd.gamesCount,
+            pointsCost: cd.pointsCost,
+            unlockRequirement: cd.unlockRequirement,
+            access: cd.access,
+            status: cd.status,
+            pinned: cd.pinned,
+            instructions: cd.instructions || sd.instructions,
+            publisherDisplayName: sd.publisherDisplayName || cd.publisherDisplayName,
+            publisherAvatarUrl: sd.publisherAvatarUrl || cd.publisherAvatarUrl,
+            publisherColor: sd.publisherColor && sd.publisherColor !== '#E2E8F0' ? sd.publisherColor : cd.publisherColor,
+            publisherBadge: sd.publisherBadge || cd.publisherBadge,
+            publisherLevel: Math.max(sd.publisherLevel || 1, cd.publisherLevel || 1),
+          };
+        })
+        .filter((d) => d.status === 'active');
 
       const filteredCloud = cloudDrops.filter((d) => {
         if (seenIds.has(d.id) || d.status !== 'active') return false;
@@ -169,7 +199,7 @@ export default function App() {
         return true;
       });
 
-      const merged = [...serverDrops, ...filteredCloud].sort(
+      const merged = [...mergedServer, ...filteredCloud].sort(
         (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt)
       );
       setDrops(merged);
@@ -182,10 +212,17 @@ export default function App() {
 
   const syncFirebaseUser = useCallback(async (fbUser: FirebaseUser) => {
     const idToken = await fbUser.getIdToken(true);
-    const [fsProfile, pubProfile] = await Promise.all([
+    let [fsProfile, pubProfile] = await Promise.all([
       loadFirestoreUserProfile(fbUser.uid).catch(() => null),
       loadPublicProfileById(fbUser.uid).catch(() => null),
     ]);
+    if (!fsProfile) {
+      await ensureUserDocsExistInFirestore(fbUser).catch(() => {});
+      [fsProfile, pubProfile] = await Promise.all([
+        loadFirestoreUserProfile(fbUser.uid).catch(() => null),
+        loadPublicProfileById(fbUser.uid).catch(() => null),
+      ]);
+    }
     let pendingRefCode = '';
     try {
       pendingRefCode = (window.localStorage.getItem('sd_ref_code') || '').trim();
@@ -224,63 +261,62 @@ export default function App() {
       } catch {
         // ignore storage errors
       }
-      void recordReferralInFirestore({
+      await recordReferralInFirestore({
         inviterUid: d.referralReward.inviterUid,
         inviteeUid: d.user.id,
         referralCode: d.referralReward.referralCode,
         inviteeName: d.user.displayName || d.user.username,
-      });
-      void syncUserStatsToFirestore(d.user.id, {
+      }).catch(() => {});
+      await syncUserStatsToFirestore(d.user.id, {
         xp: d.user.xp,
         level: d.user.level,
         points: d.user.points,
-      });
+      }).catch(() => {});
       setEarnNotice(
         lang === 'ar'
           ? `مبروك! ربحت +${d.referralReward.ptsEarned} نقطة و +${d.referralReward.xpEarned} XP من دعوة ${d.referralReward.inviterName}!`
           : `Welcome Bonus! You earned +${d.referralReward.ptsEarned} pts & +${d.referralReward.xpEarned} XP from ${d.referralReward.inviterName}'s invite!`
       );
     }
-    const planRank: Record<'free' | 'premium' | 'pro', number> = { free: 0, premium: 1, pro: 2 };
-    const mergedLevel = Math.max(
-      1,
-      d.user.level || 1,
-      fsProfile?.level || 1,
-      pubProfile?.level || 1
-    );
-    const mergedXp = Math.max(
-      1,
-      d.user.xp || 1,
-      fsProfile?.xp || 1,
-      pubProfile?.xp || 1,
-      mergedLevel > 1 ? (mergedLevel - 1) * 100 : 1
-    );
-    const finalLevel = Math.max(mergedLevel, Math.floor(mergedXp / 100) + 1);
-    const mergedPoints = Math.max(
-      0,
-      d.user.points || 0,
-      fsProfile?.points || 0,
-      pubProfile?.points || 0
-    );
-    const bestPlan = [d.user.plan, fsProfile?.plan, pubProfile?.plan]
-      .filter((p): p is 'free' | 'premium' | 'pro' => p === 'free' || p === 'premium' || p === 'pro')
-      .sort((a, b) => planRank[b] - planRank[a])[0] || d.user.plan;
+    const useServerReferral = Boolean(d.referralReward);
+    const cloudAuthoritative = useServerReferral ? null : fsProfile || pubProfile;
+    const rawLevel = cloudAuthoritative
+      ? Math.max(1, Number(cloudAuthoritative.level) || 1)
+      : Math.max(1, d.user.level || 1);
+    const rawXp = cloudAuthoritative
+      ? Math.max(1, Number(cloudAuthoritative.xp) || 1)
+      : Math.max(1, d.user.xp || 1);
+    const finalXp = Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1);
+    const finalLevel = Math.max(rawLevel, Math.floor(finalXp / 100) + 1);
+    const finalPoints = useServerReferral
+      ? Math.max(0, d.user.points || 0)
+      : fsProfile && typeof fsProfile.points === 'number'
+      ? Math.max(0, Math.floor(fsProfile.points))
+      : pubProfile && typeof pubProfile.points === 'number'
+      ? Math.max(0, Math.floor(pubProfile.points))
+      : Math.max(0, d.user.points || 0);
+    const finalPlan: 'free' | 'premium' | 'pro' =
+      fsProfile?.plan === 'pro' || fsProfile?.plan === 'premium' || fsProfile?.plan === 'free'
+        ? fsProfile.plan
+        : pubProfile?.plan === 'pro' || pubProfile?.plan === 'premium' || pubProfile?.plan === 'free'
+        ? pubProfile.plan
+        : d.user.plan;
 
     const mergedUser: AuthUser = {
       ...d.user,
-      xp: mergedXp,
+      xp: finalXp,
       level: finalLevel,
-      points: mergedPoints,
-      plan: bestPlan,
-      planUntil: d.user.planUntil || fsProfile?.planUntil || null,
-      displayName: d.user.displayName || fsProfile?.displayName || pubProfile?.displayName || '',
-      avatarUrl: d.user.avatarUrl || fsProfile?.avatarUrl || pubProfile?.avatarUrl || '',
-      bio: d.user.bio || fsProfile?.bio || pubProfile?.bio || '',
-      nameColor:
-        d.user.nameColor && d.user.nameColor !== '#E2E8F0'
-          ? d.user.nameColor
-          : fsProfile?.nameColor || pubProfile?.nameColor || d.user.nameColor,
-      badge: d.user.badge || fsProfile?.badge || pubProfile?.badge || '',
+      points: finalPoints,
+      plan: finalPlan,
+      planUntil:
+        fsProfile && fsProfile.planUntil !== undefined
+          ? fsProfile.planUntil
+          : d.user.planUntil || null,
+      displayName: fsProfile?.displayName || pubProfile?.displayName || d.user.displayName || '',
+      avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || d.user.avatarUrl || '',
+      bio: fsProfile?.bio || pubProfile?.bio || d.user.bio || '',
+      nameColor: fsProfile?.nameColor || pubProfile?.nameColor || d.user.nameColor,
+      badge: fsProfile?.badge ?? pubProfile?.badge ?? d.user.badge ?? '',
     };
 
     if (d.token) setAuthToken(d.token);
@@ -288,7 +324,38 @@ export default function App() {
     setUser(mergedUser);
     setUnreadNotifs(d.unreadNotifs ?? 0);
     setUnreadMsgs(d.unreadMsgs ?? 0);
-  }, [lang]);
+
+    // Keep server cache aligned with Firestore automatically for owner/admin sessions
+    if (isOwnerEmail(fbUser.email)) {
+      void (async () => {
+        try {
+          const cloud = await loadAllCloudCatalog();
+          const secrets =
+            cloud.drops.length > 0
+              ? await loadDropSecretsForAdmin(cloud.drops.map((item) => item.id)).catch(() => [])
+              : [];
+          if (
+            cloud.config ||
+            cloud.products.length > 0 ||
+            cloud.giveaways.length > 0 ||
+            cloud.drops.length > 0 ||
+            cloud.publicProfiles.length > 0
+          ) {
+            await apiRequest('/api/admin/sync-from-cloud', {
+              method: 'POST',
+              body: JSON.stringify({ ...cloud, secrets }),
+            });
+            if (cloud.config) {
+              setSiteConfig((prev) => ({ ...prev, ...cloud.config }));
+            }
+            void loadDrops();
+          }
+        } catch {
+          // Non-fatal background sync
+        }
+      })();
+    }
+  }, [lang, loadDrops]);
 
   const handleUserUpdated = useCallback((updated: AuthUser) => {
     setUser(updated);
@@ -377,6 +444,69 @@ export default function App() {
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [lang, syncFirebaseUser]);
+
+  useEffect(() => {
+    const unsubCfg = subscribeToAppConfig((cloudCfg) => {
+      setSiteConfig((prev) => ({ ...prev, ...cloudCfg }));
+    });
+    return () => unsubCfg();
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const unsubUser = subscribeToUserProfile(user.id, (fsProfile) => {
+      const nextXpRaw = Math.max(1, Number(fsProfile.xp) || 1);
+      const nextLevelRaw = Math.max(1, Number(fsProfile.level) || 1);
+      const nextXp = Math.max(nextXpRaw, nextLevelRaw > 1 ? (nextLevelRaw - 1) * 100 : 1);
+      const nextLevel = Math.max(nextLevelRaw, Math.floor(nextXp / 100) + 1);
+      const nextPoints = Math.max(0, Math.floor(Number(fsProfile.points) || 0));
+      const nextPlan: 'free' | 'premium' | 'pro' =
+        fsProfile.plan === 'pro' ? 'pro' : fsProfile.plan === 'premium' ? 'premium' : 'free';
+      let statsChanged = false;
+      setUser((prev) => {
+        if (!prev || prev.id !== fsProfile.uid) return prev;
+        if (
+          prev.xp === nextXp &&
+          prev.level === nextLevel &&
+          prev.points === nextPoints &&
+          prev.plan === nextPlan &&
+          (prev.planUntil ?? null) === (fsProfile.planUntil ?? null) &&
+          (prev.displayName || '') === (fsProfile.displayName || prev.displayName || '') &&
+          (prev.avatarUrl || '') === (fsProfile.avatarUrl || prev.avatarUrl || '') &&
+          (prev.bio || '') === (fsProfile.bio || prev.bio || '') &&
+          (prev.nameColor || '') === (fsProfile.nameColor || prev.nameColor || '') &&
+          (prev.badge || '') === (fsProfile.badge ?? prev.badge ?? '')
+        ) {
+          return prev;
+        }
+        if (
+          prev.xp !== nextXp ||
+          prev.level !== nextLevel ||
+          prev.points !== nextPoints ||
+          prev.plan !== nextPlan
+        ) {
+          statsChanged = true;
+        }
+        return {
+          ...prev,
+          xp: nextXp,
+          level: nextLevel,
+          points: nextPoints,
+          plan: nextPlan,
+          planUntil: fsProfile.planUntil !== undefined ? fsProfile.planUntil : prev.planUntil,
+          displayName: fsProfile.displayName ?? prev.displayName,
+          avatarUrl: fsProfile.avatarUrl || prev.avatarUrl,
+          bio: fsProfile.bio ?? prev.bio,
+          nameColor: fsProfile.nameColor || prev.nameColor,
+          badge: fsProfile.badge ?? prev.badge,
+        };
+      });
+      if (statsChanged) {
+        void apiRequest('/api/auth/sync-stats', { method: 'POST' }).catch(() => {});
+      }
+    });
+    return () => unsubUser();
+  }, [user?.id]);
 
   useEffect(() => {
     if (user) {
@@ -471,7 +601,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#F4F7FB] text-slate-900 transition-colors dark:bg-[#070E19] dark:text-slate-100">
+    <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#F4F7FB] text-slate-900 transition-colors dark:bg-[#070E19] dark:text-slate-100">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 hidden dark:block"
@@ -495,7 +625,7 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main key={page} className="sd-page-enter flex-1">
+      <main key={page} className="sd-page-enter min-w-0 flex-1 overflow-x-clip">
         {(page === 'home' || page === 'browse') && (
           <HomePage
             mode={page === 'browse' ? 'browse' : 'home'}
@@ -623,7 +753,9 @@ export default function App() {
             onOpenPremium={() => navigate('premium')}
           />
         )}
-        {page === 'messages' && <MessagesPage user={user} initialRecipient={messageRecipient} />}
+        {page === 'messages' && (
+          <MessagesPage user={user} lang={lang} initialRecipient={messageRecipient} />
+        )}
         {page === 'notifications' && <NotificationsPage />}
       </main>
 

@@ -349,7 +349,7 @@ export function PremiumPage({
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-5 px-4 py-6">
+    <div className="mx-auto max-w-xl space-y-5 px-3 py-4 sm:px-4 sm:py-6">
       {/* Active subscription status banner */}
       {user.plan !== 'free' && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#14C8A5]/45 bg-[#14C8A5]/10 px-4 py-3 text-xs font-extrabold text-[#14C8A5]">
@@ -413,7 +413,7 @@ export function PremiumPage({
 
       {tab === 'premium' ? (
         <div
-          className={`space-y-5 rounded-[22px] border p-6 ${
+          className={`space-y-5 rounded-[22px] border p-4 sm:p-6 ${
             isPremiumActive || isProActive
               ? 'border-[#14C8A5]/50 bg-white dark:bg-[#1E293B]'
               : 'border-amber-500/35 bg-white dark:bg-[#1E293B]'
@@ -510,7 +510,7 @@ export function PremiumPage({
         </div>
       ) : (
         <div
-          className={`space-y-5 rounded-[22px] border p-6 ${
+          className={`space-y-5 rounded-[22px] border p-4 sm:p-6 ${
             isProActive
               ? 'border-[#F5B942]/60 bg-white shadow-[0_0_28px_rgba(245,185,66,0.12)] dark:bg-[#1E293B]'
               : 'border-sky-500/35 bg-white dark:bg-[#1E293B]'

@@ -38,8 +38,10 @@ import {
   USERNAME_REGEX,
   createFirebaseUserRecords,
   ensureGoogleUserRecords,
+  ensureUserDocsExistInFirestore,
   isUsernameTakenInFirestore,
   loadFirestoreUserProfile,
+  loadPublicProfileById,
   mapFirebaseAuthError,
   recordReferralInFirestore,
   resolveEmailForIdentifier,
@@ -105,7 +107,17 @@ export function LoginPage({
 
   const syncWithBackend = async (fbUser: FirebaseUser, preferredUsername?: string) => {
     const idToken = await fbUser.getIdToken(true);
-    const fsProfile = await loadFirestoreUserProfile(fbUser.uid).catch(() => null);
+    let [fsProfile, pubProfile] = await Promise.all([
+      loadFirestoreUserProfile(fbUser.uid).catch(() => null),
+      loadPublicProfileById(fbUser.uid).catch(() => null),
+    ]);
+    if (!fsProfile) {
+      await ensureUserDocsExistInFirestore(fbUser, preferredUsername).catch(() => {});
+      [fsProfile, pubProfile] = await Promise.all([
+        loadFirestoreUserProfile(fbUser.uid).catch(() => null),
+        loadPublicProfileById(fbUser.uid).catch(() => null),
+      ]);
+    }
     const codeToSend = referralCode.trim();
     const synced = await apiRequest<{
       user: AuthUser;
@@ -122,12 +134,12 @@ export function LoginPage({
       headers: { Authorization: `Bearer ${idToken}` },
       body: JSON.stringify({
         idToken,
-        username: fsProfile?.username || preferredUsername || '',
-        displayName: fsProfile?.displayName || fbUser.displayName || '',
-        avatarUrl: fsProfile?.avatarUrl || fbUser.photoURL || '',
-        bio: fsProfile?.bio || '',
-        nameColor: fsProfile?.nameColor || '',
-        badge: fsProfile?.badge || '',
+        username: fsProfile?.username || pubProfile?.username || preferredUsername || '',
+        displayName: fsProfile?.displayName || pubProfile?.displayName || fbUser.displayName || '',
+        avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || fbUser.photoURL || '',
+        bio: fsProfile?.bio || pubProfile?.bio || '',
+        nameColor: fsProfile?.nameColor || pubProfile?.nameColor || '',
+        badge: fsProfile?.badge || pubProfile?.badge || '',
         ...(codeToSend ? { referralCode: codeToSend } : {}),
       }),
     });
@@ -137,20 +149,61 @@ export function LoginPage({
       } catch {
         // ignore storage errors
       }
-      void recordReferralInFirestore({
+      await recordReferralInFirestore({
         inviterUid: synced.referralReward.inviterUid,
         inviteeUid: synced.user.id,
         referralCode: synced.referralReward.referralCode,
         inviteeName: synced.user.displayName || synced.user.username,
-      });
-      void syncUserStatsToFirestore(synced.user.id, {
+      }).catch(() => {});
+      await syncUserStatsToFirestore(synced.user.id, {
         xp: synced.user.xp,
         level: synced.user.level,
         points: synced.user.points,
-      });
+      }).catch(() => {});
     }
+    const useServerReferral = Boolean(synced.referralReward);
+    const cloudAuth = useServerReferral ? null : fsProfile || pubProfile;
+    const rawLevel = cloudAuth
+      ? Math.max(1, Number(cloudAuth.level) || 1)
+      : Math.max(1, synced.user.level || 1);
+    const rawXp = cloudAuth
+      ? Math.max(1, Number(cloudAuth.xp) || 1)
+      : Math.max(1, synced.user.xp || 1);
+    const finalXp = Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1);
+    const finalLevel = Math.max(rawLevel, Math.floor(finalXp / 100) + 1);
+    const finalPoints = useServerReferral
+      ? Math.max(0, synced.user.points || 0)
+      : fsProfile && typeof fsProfile.points === 'number'
+      ? Math.max(0, Math.floor(fsProfile.points))
+      : pubProfile && typeof pubProfile.points === 'number'
+      ? Math.max(0, Math.floor(pubProfile.points))
+      : Math.max(0, synced.user.points || 0);
+    const finalPlan: 'free' | 'premium' | 'pro' =
+      fsProfile?.plan === 'pro' || fsProfile?.plan === 'premium' || fsProfile?.plan === 'free'
+        ? fsProfile.plan
+        : pubProfile?.plan === 'pro' || pubProfile?.plan === 'premium' || pubProfile?.plan === 'free'
+        ? pubProfile.plan
+        : synced.user.plan;
+
+    const mergedUser: AuthUser = {
+      ...synced.user,
+      xp: finalXp,
+      level: finalLevel,
+      points: finalPoints,
+      plan: finalPlan,
+      planUntil:
+        fsProfile && fsProfile.planUntil !== undefined
+          ? fsProfile.planUntil
+          : synced.user.planUntil || null,
+      displayName: fsProfile?.displayName || pubProfile?.displayName || synced.user.displayName || '',
+      avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || synced.user.avatarUrl || '',
+      bio: fsProfile?.bio || pubProfile?.bio || synced.user.bio || '',
+      nameColor: fsProfile?.nameColor || pubProfile?.nameColor || synced.user.nameColor,
+      badge: fsProfile?.badge ?? pubProfile?.badge ?? synced.user.badge ?? '',
+    };
+
     if (synced.token) setAuthToken(synced.token);
-    onAuthenticated(synced.user);
+    onAuthenticated(mergedUser);
   };
 
   const tryLegacyMigration = async (rawIdentifier: string, rawPassword: string) => {
@@ -368,13 +421,13 @@ export function LoginPage({
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#F4F7FB] px-4 py-10 text-slate-900 dark:bg-[#070E19] dark:text-slate-100">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#F4F7FB] px-3.5 py-5 text-slate-900 dark:bg-[#070E19] dark:text-slate-100 sm:px-4 sm:py-10">
       {/* Ambient subtle accents */}
       <div className="pointer-events-none fixed -top-32 start-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-[#14C8A5]/15 blur-3xl rtl:translate-x-1/2" />
       <div className="pointer-events-none fixed bottom-0 end-0 h-80 w-80 rounded-full bg-sky-500/10 blur-3xl" />
 
-      {/* Top corner toggles */}
-      <div className="fixed end-4 top-4 z-10 flex items-center gap-2">
+      {/* Top corner toggles (in flow on mobile to avoid overlapping logo, fixed on desktop) */}
+      <div className="relative z-10 mb-4 flex w-full max-w-md items-center justify-end gap-2 lg:fixed lg:end-4 lg:top-4 lg:mb-0 lg:w-auto">
         <button
           type="button"
           onClick={onToggleLang}
@@ -393,7 +446,7 @@ export function LoginPage({
         </button>
       </div>
 
-      <div className="relative z-10 w-full max-w-md space-y-6 lg:grid lg:max-w-5xl lg:grid-cols-12 lg:items-center lg:gap-12 lg:space-y-0">
+      <div className="relative z-10 w-full max-w-md space-y-5 sm:space-y-6 lg:grid lg:max-w-5xl lg:grid-cols-12 lg:items-center lg:gap-12 lg:space-y-0">
         {/* Desktop / PC Showcase Panel */}
         <section className="hidden lg:col-span-7 lg:block lg:space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3.5 py-1.5 text-xs font-bold text-[#0EA587] dark:text-[#7CEAD4]">
@@ -418,7 +471,7 @@ export function LoginPage({
                 </svg>
               </div>
               <h1 className="font-display text-4xl font-extrabold tracking-tight">
-                Steam<span className="text-[#14C8A5]">Drop</span>
+                Steam <span className="text-[#14C8A5]">Family</span>
               </h1>
             </div>
             <h2 className="text-balance font-display text-2xl font-bold leading-snug text-slate-800 dark:text-slate-100">
@@ -492,7 +545,7 @@ export function LoginPage({
             </svg>
           </div>
           <p className="font-display text-3xl font-extrabold tracking-tight">
-            Steam<span className="text-[#14C8A5]">Drop</span>
+            Steam <span className="text-[#14C8A5]">Family</span>
           </p>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {pendingVerifyUser
@@ -830,7 +883,7 @@ export function LoginPage({
               ) : null}
             </form>
 
-            <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#14C8A5]" />
                 {ar ? 'حسابات دائمة ومحمية' : 'Permanent cloud accounts'}

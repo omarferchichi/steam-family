@@ -116,16 +116,17 @@ export function TopBar({
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-[#1E334D]/80 dark:bg-[#08111E]/92">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-5">
+        <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-1.5 px-2.5 sm:h-14 sm:gap-2 sm:px-5">
           {/* Left: Menu pill button + Desktop SteamDrop crest */}
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="sd-press inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-100 px-3 text-xs font-bold text-slate-800 hover:border-[#14C8A5]/50 dark:border-[#243B55] dark:bg-[#101D30] dark:text-slate-100"
+              aria-label={t.menu}
+              className="sd-press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-100 px-2.5 text-xs font-bold text-slate-800 hover:border-[#14C8A5]/50 dark:border-[#243B55] dark:bg-[#101D30] dark:text-slate-100 sm:h-9 sm:gap-2 sm:px-3"
             >
-              <Menu className="h-4 w-4" />
-              <span>{t.menu}</span>
+              <Menu className="h-4 w-4 shrink-0" />
+              <span className="hidden min-[360px]:inline">{t.menu}</span>
             </button>
 
             <button
@@ -137,7 +138,7 @@ export function TopBar({
                 <Gamepad2 className="h-4 w-4" />
               </span>
               <span>
-                Steam<span className="text-[#14C8A5]">Drop</span>
+                Steam <span className="text-[#14C8A5]">Family</span>
               </span>
             </button>
           </div>
@@ -187,7 +188,7 @@ export function TopBar({
               type="button"
               onClick={() => onNavigate('premium')}
               title={t.premium}
-              className="sd-press inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#F5B942] hover:bg-[#F5B942]/10"
+              className="sd-press hidden h-9 w-9 items-center justify-center rounded-xl text-[#F5B942] hover:bg-[#F5B942]/10 sm:inline-flex"
             >
               <Crown className="h-4 w-4" />
             </button>
@@ -196,7 +197,7 @@ export function TopBar({
               type="button"
               onClick={onToggleTheme}
               title="Theme"
-              className="sd-press inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
             >
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -205,7 +206,7 @@ export function TopBar({
               type="button"
               onClick={onToggleLang}
               title="Language EN / AR"
-              className="sd-press inline-flex h-9 items-center gap-1 rounded-xl px-2 text-[11px] font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="sd-press inline-flex h-8 items-center gap-1 rounded-xl px-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:px-2"
             >
               <Globe className="h-3.5 w-3.5 text-[#14C8A5]" />
               {lang === 'en' ? 'AR' : 'EN'}
@@ -215,16 +216,16 @@ export function TopBar({
               type="button"
               onClick={() => onNavigate('submit')}
               title={t.submitAccount}
-              className="sd-press inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:bg-[#14C8A5]/15 hover:text-[#14C8A5] dark:text-slate-200"
+              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 hover:bg-[#14C8A5]/15 hover:text-[#14C8A5] dark:text-slate-200 sm:h-9 sm:w-9"
             >
-              <Plus className="h-5 w-5" />
+              <Plus className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('messages')}
               title={t.messages}
-              className="sd-press relative inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
             >
               <MessageSquare className="h-4 w-4" />
               {unreadMsgs > 0 && (
@@ -236,11 +237,11 @@ export function TopBar({
               type="button"
               onClick={() => onNavigate('notifications')}
               title="Notifications"
-              className="sd-press relative inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
             >
               <Bell className="h-4 w-4" />
               {unreadNotifs > 0 && (
-                <span className="absolute end-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14C8A5] px-1 text-[9px] font-extrabold text-[#0B1120]">
+                <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14C8A5] px-1 text-[9px] font-extrabold text-[#0B1120] sm:end-1 sm:top-1">
                   {unreadNotifs}
                 </span>
               )}
@@ -253,15 +254,15 @@ export function TopBar({
                 onClick={() => setMenuOpen((v) => !v)}
                 className="sd-press inline-flex items-center gap-1 rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
-                <span className="relative flex h-8 w-8 items-center justify-center rounded-full border border-[#14C8A5]/50 bg-[#0F1B2D]">
-                  <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-8 w-8 text-xs" />
+                <span className="relative flex h-7 w-7 items-center justify-center rounded-full border border-[#14C8A5]/50 bg-[#0F1B2D] sm:h-8 sm:w-8">
+                  <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-7 w-7 sm:h-8 sm:w-8 text-xs" />
                   <span className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#08111E] bg-[#14C8A5]" />
                 </span>
                 <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
               </button>
 
               {menuOpen && (
-                <div className="sd-pop-in absolute end-0 mt-2 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#243B55] dark:bg-[#0F1C2E]">
+                <div className="sd-pop-in absolute end-0 mt-2 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#243B55] dark:bg-[#0F1C2E]">
                   <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
                     <p className="flex items-center gap-1.5 truncate font-bold text-slate-900 dark:text-white">
                       <span
@@ -450,7 +451,20 @@ export function TopBar({
               </div>
             </nav>
 
-            <div className="border-t border-slate-800 p-4">
+            <div className="space-y-2 border-t border-slate-800 p-4">
+              {canInstall && onInstallApp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    onInstallApp();
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/15 px-3 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/25 sm:hidden"
+                >
+                  <Download className="h-4 w-4" />
+                  {lang === 'ar' ? 'تثبيت التطبيق على الهاتف' : 'Install Mobile App'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

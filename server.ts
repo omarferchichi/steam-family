@@ -227,12 +227,29 @@ function sanitizeImageUrl(raw: unknown): string {
 let cachedFirebaseConfig: { projectId?: string; firestoreDatabaseId?: string } | null = null;
 function getFirebaseAppletConfig() {
   if (cachedFirebaseConfig) return cachedFirebaseConfig;
-  try {
-    const raw = fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf8');
-    cachedFirebaseConfig = JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
-  } catch {
-    cachedFirebaseConfig = {};
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), '..', 'firebase-applet-config.json'),
+    path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'firebase-applet-config.json'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const raw = fs.readFileSync(candidate, 'utf8');
+      const parsed = JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
+      if (parsed.projectId) {
+        cachedFirebaseConfig = parsed;
+        return cachedFirebaseConfig;
+      }
+    } catch {
+      // try next path
+    }
   }
+  cachedFirebaseConfig = {
+    projectId: process.env.FIREBASE_PROJECT_ID || 'fifth-aquifer-7k4jk',
+    firestoreDatabaseId:
+      process.env.FIREBASE_DATABASE_ID ||
+      'ai-studio-steamdrop-86d6af9b-3553-41eb-8e33-79591201471a',
+  };
   return cachedFirebaseConfig;
 }
 
@@ -241,6 +258,7 @@ type FsFieldValue = {
   integerValue?: string;
   doubleValue?: number;
   booleanValue?: boolean;
+  timestampValue?: string;
   nullValue?: unknown;
 };
 
@@ -259,11 +277,18 @@ function fsNum(fields: Record<string, FsFieldValue>, key: string): number | null
   return null;
 }
 
+function fsTimeMs(fields: Record<string, FsFieldValue>, fallbackIso?: string): number {
+  const raw = typeof fields.updatedAt?.timestampValue === 'string' ? fields.updatedAt.timestampValue : fallbackIso;
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 async function fetchFirestoreDoc(
   collection: 'users' | 'publicProfiles',
   docId: string,
   idToken: string
-): Promise<Record<string, FsFieldValue> | null> {
+): Promise<{ fields: Record<string, FsFieldValue>; updateTimeMs: number } | null> {
   const cfg = getFirebaseAppletConfig();
   if (!cfg.projectId || !idToken || !/^[a-zA-Z0-9_-]{1,128}$/.test(docId)) return null;
   const dbId = cfg.firestoreDatabaseId || '(default)';
@@ -281,8 +306,12 @@ async function fetchFirestoreDoc(
         if (res.status >= 500 && attempt === 0) continue;
         return null;
       }
-      const body = (await res.json()) as { fields?: Record<string, FsFieldValue> };
-      return body.fields ?? null;
+      const body = (await res.json()) as { fields?: Record<string, FsFieldValue>; updateTime?: string };
+      if (!body.fields) return null;
+      return {
+        fields: body.fields,
+        updateTimeMs: fsTimeMs(body.fields, body.updateTime),
+      };
     } catch (err) {
       if (attempt === 0) continue;
       console.warn(`Firestore REST ${collection}/${docId} fetch failed:`, err instanceof Error ? err.message : 'error');
@@ -298,10 +327,7 @@ const SERVER_PLAN_RANK: Record<'free' | 'premium' | 'pro', number> = {
   pro: 2,
 };
 
-async function fetchVerifiedFirestoreUser(
-  uid: string,
-  idToken: string
-): Promise<{
+interface VerifiedCloudUser {
   username?: string;
   displayName?: string;
   avatarUrl?: string;
@@ -312,53 +338,57 @@ async function fetchVerifiedFirestoreUser(
   planUntil?: string | null;
   xp?: number;
   points?: number;
-} | null> {
-  const [userFields, pubFields] = await Promise.all([
+  updatedAtMs: number;
+}
+
+async function fetchVerifiedFirestoreUser(
+  uid: string,
+  idToken: string
+): Promise<VerifiedCloudUser | null> {
+  const [userDoc, pubDoc] = await Promise.all([
     fetchFirestoreDoc('users', uid, idToken),
     fetchFirestoreDoc('publicProfiles', uid, idToken),
   ]);
-  if (!userFields && !pubFields) return null;
+  if (!userDoc && !pubDoc) return null;
+
+  const userFields = userDoc?.fields ?? null;
+  const pubFields = pubDoc?.fields ?? null;
+  const userTime = userDoc?.updateTimeMs ?? 0;
+  const pubTime = pubDoc?.updateTimeMs ?? 0;
+  const primary = userFields && (!pubFields || userTime >= pubTime) ? userFields : pubFields;
+  const secondary = primary === userFields ? pubFields : userFields;
+  const updatedAtMs = Math.max(userTime, pubTime);
 
   const parsePlan = (f: Record<string, FsFieldValue> | null): 'free' | 'premium' | 'pro' => {
     const raw = f ? fsStr(f, 'plan') : '';
     return raw === 'pro' ? 'pro' : raw === 'premium' ? 'premium' : 'free';
   };
+  const plan = primary ? parsePlan(primary) : secondary ? parsePlan(secondary) : 'free';
 
-  const uPlan = parsePlan(userFields);
-  const pPlan = parsePlan(pubFields);
-  const plan: 'free' | 'premium' | 'pro' =
-    SERVER_PLAN_RANK[uPlan] >= SERVER_PLAN_RANK[pPlan] ? uPlan : pPlan;
+  const primaryXp = primary ? fsNum(primary, 'xp') : null;
+  const secondaryXp = secondary ? fsNum(secondary, 'xp') : null;
+  const rawXp = primaryXp !== null ? Math.floor(primaryXp) : secondaryXp !== null ? Math.floor(secondaryXp) : 1;
 
-  const uXp = userFields ? fsNum(userFields, 'xp') : null;
-  const pXp = pubFields ? fsNum(pubFields, 'xp') : null;
-  const uLevel = userFields ? fsNum(userFields, 'level') : null;
-  const pLevel = pubFields ? fsNum(pubFields, 'level') : null;
-  const maxLevel = Math.max(
+  const primaryLevel = primary ? fsNum(primary, 'level') : null;
+  const secondaryLevel = secondary ? fsNum(secondary, 'level') : null;
+  const rawLevel = Math.max(
     1,
-    uLevel !== null ? Math.floor(uLevel) : 1,
-    pLevel !== null ? Math.floor(pLevel) : 1
+    primaryLevel !== null ? Math.floor(primaryLevel) : secondaryLevel !== null ? Math.floor(secondaryLevel) : 1
   );
-  const minXpForLevel = maxLevel > 1 ? (maxLevel - 1) * 100 : 1;
-  const resolvedXp = Math.max(
-    1,
-    uXp !== null ? Math.floor(uXp) : 1,
-    pXp !== null ? Math.floor(pXp) : 1,
-    minXpForLevel
-  );
+  const resolvedXp = Math.max(1, rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1);
 
-  const uPoints = userFields ? fsNum(userFields, 'points') : null;
-  const pPoints = pubFields ? fsNum(pubFields, 'points') : null;
-  const hasPoints = uPoints !== null || pPoints !== null;
+  const primaryPoints = primary ? fsNum(primary, 'points') : null;
+  const secondaryPoints = secondary ? fsNum(secondary, 'points') : null;
+  const hasPoints = primaryPoints !== null || secondaryPoints !== null;
   const resolvedPoints = Math.max(
     0,
-    uPoints !== null ? Math.floor(uPoints) : 0,
-    pPoints !== null ? Math.floor(pPoints) : 0
+    primaryPoints !== null ? Math.floor(primaryPoints) : secondaryPoints !== null ? Math.floor(secondaryPoints) : 0
   );
 
   const pickStr = (key: string): string => {
-    const uv = userFields ? fsStr(userFields, key) : '';
-    if (uv) return uv;
-    return pubFields ? fsStr(pubFields, key) : '';
+    const pv = primary ? fsStr(primary, key) : '';
+    if (pv) return pv;
+    return secondary ? fsStr(secondary, key) : '';
   };
 
   return {
@@ -372,7 +402,61 @@ async function fetchVerifiedFirestoreUser(
     planUntil: (userFields ? fsStr(userFields, 'planUntil') : '') || null,
     xp: resolvedXp,
     points: hasPoints ? resolvedPoints : undefined,
+    updatedAtMs,
   };
+}
+
+function applyVerifiedCloudProfile(user: StoredUser, cloudProfile: VerifiedCloudUser, force = false): boolean {
+  let changed = false;
+  const localTs = typeof user.statsUpdatedAt === 'number' && Number.isFinite(user.statsUpdatedAt) ? user.statsUpdatedAt : 0;
+  const cloudIsAuthoritative =
+    force ||
+    cloudProfile.updatedAtMs >= localTs ||
+    (user.xp <= 1 && user.points === 0);
+
+  if (cloudIsAuthoritative) {
+    if (typeof cloudProfile.xp === 'number' && cloudProfile.xp > 0 && cloudProfile.xp !== user.xp) {
+      user.xp = cloudProfile.xp;
+      changed = true;
+    }
+    if (typeof cloudProfile.points === 'number' && cloudProfile.points >= 0 && cloudProfile.points !== user.points) {
+      user.points = cloudProfile.points;
+      changed = true;
+    }
+    if (cloudProfile.plan && cloudProfile.plan !== user.plan) {
+      user.plan = cloudProfile.plan;
+      user.planUntil = cloudProfile.planUntil ?? (cloudProfile.plan === 'free' ? null : user.planUntil);
+      changed = true;
+    } else if (cloudProfile.planUntil !== undefined && cloudProfile.planUntil !== user.planUntil) {
+      user.planUntil = cloudProfile.planUntil;
+      changed = true;
+    }
+    if (cloudProfile.updatedAtMs > localTs) {
+      user.statsUpdatedAt = cloudProfile.updatedAtMs;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function extractFirebaseHeaderToken(req: Request): string {
+  const raw = req.headers['x-firebase-token'];
+  if (typeof raw === 'string' && raw.trim()) return raw.trim();
+  return '';
+}
+
+async function syncUserFromFirestoreIfPossible(user: StoredUser, req: Request): Promise<boolean> {
+  const fbToken = extractFirebaseHeaderToken(req);
+  if (!fbToken) return false;
+  try {
+    const verified = await verifyFirebaseIdToken(fbToken);
+    if (!verified || verified.uid !== user.id) return false;
+    const cloudProfile = await fetchVerifiedFirestoreUser(verified.uid, fbToken);
+    if (!cloudProfile) return false;
+    return applyVerifiedCloudProfile(user, cloudProfile, false);
+  } catch {
+    return false;
+  }
 }
 
 export function buildApp(): express.Express {
@@ -515,7 +599,7 @@ export function buildApp(): express.Express {
       db.notifications.unshift({
         id: newId('n'),
         uid: user.id,
-        title: 'Welcome to SteamDrop!',
+        title: 'Welcome to Steam Family!',
         body: 'Verify and share a real Steam account via + to earn +50 XP.',
         createdAt: new Date().toISOString(),
         read: false,
@@ -529,25 +613,9 @@ export function buildApp(): express.Express {
         user.email = verified.email;
         changed = true;
       }
-      // Restore trusted progression/plan from Google-verified Firestore record if higher/missing after restart
-      if (cloudProfile) {
-        if (typeof cloudProfile.xp === 'number' && cloudProfile.xp > 0) {
-          if (cloudProfile.xp >= user.xp || user.xp <= 1) {
-            user.xp = cloudProfile.xp;
-            changed = true;
-          }
-        }
-        if (typeof cloudProfile.points === 'number' && cloudProfile.points >= 0) {
-          if (cloudProfile.points >= user.points || user.points === 0) {
-            user.points = cloudProfile.points;
-            changed = true;
-          }
-        }
-        if (cloudProfile.plan && SERVER_PLAN_RANK[cloudProfile.plan] > SERVER_PLAN_RANK[user.plan]) {
-          user.plan = cloudProfile.plan;
-          user.planUntil = cloudProfile.planUntil ?? user.planUntil;
-          changed = true;
-        }
+      // Reconcile authoritative stats/plan from Google-verified Firestore record (handles increases & decreases)
+      if (cloudProfile && applyVerifiedCloudProfile(user, cloudProfile, false)) {
+        changed = true;
       }
       // Restore cosmetic profile fields from persistent Firestore mirror if missing locally (e.g. after server restart)
       if (!user.displayName && requestedDisplayName) {
@@ -631,6 +699,35 @@ export function buildApp(): express.Express {
     });
   });
 
+  app.post('/api/auth/sync-stats', requireAuth, async (req, res) => {
+    const authUser = (req as Request & { authUser: StoredUser }).authUser;
+    const idToken = extractFirebaseHeaderToken(req) || String(req.body?.idToken || '').trim();
+    if (!idToken) {
+      res.status(400).json({ error: 'Firebase token required.' });
+      return;
+    }
+    const verified = await verifyFirebaseIdToken(idToken);
+    if (!verified || verified.uid !== authUser.id) {
+      res.status(401).json({ error: 'Invalid Firebase authentication token.' });
+      return;
+    }
+    const db = getDb();
+    const user = db.users.find((u) => u.id === verified.uid);
+    if (!user) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    const cloudProfile = await fetchVerifiedFirestoreUser(verified.uid, idToken);
+    if (cloudProfile && applyVerifiedCloudProfile(user, cloudProfile, false)) {
+      const nextLevel = levelFromXp(user.xp);
+      db.drops.forEach((d) => {
+        if (d.publisherId === user.id) d.publisherLevel = nextLevel;
+      });
+      saveDb(db);
+    }
+    res.json({ user: sanitizeUser(user) });
+  });
+
   app.post('/api/auth/register', (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const username = String(req.body?.username || '').trim();
@@ -683,7 +780,7 @@ export function buildApp(): express.Express {
     db.notifications.unshift({
       id: newId('n'),
       uid: user.id,
-      title: 'Welcome to SteamDrop!',
+      title: 'Welcome to Steam Family!',
       body: 'Verify and share a real Steam account via + to earn +50 XP.',
       createdAt: new Date().toISOString(),
       read: false,
@@ -1070,6 +1167,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
 
     const newDrop: StoredDrop = {
       id: newId('drop'),
@@ -1108,6 +1206,7 @@ export function buildApp(): express.Express {
     db.drops.unshift(newDrop);
     // Automatic +50 XP reward for publishing an account!
     user.xp += 50;
+    user.statsUpdatedAt = Date.now();
     db.notifications.unshift({
       id: newId('n'),
       uid: user.id,
@@ -1126,7 +1225,7 @@ export function buildApp(): express.Express {
     });
   });
 
-  app.post('/api/drops/:id/unlock', requireAuth, (req, res) => {
+  app.post('/api/drops/:id/unlock', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const db = getDb();
     const drop = db.drops.find((d) => d.id === req.params.id && d.status === 'active');
@@ -1135,6 +1234,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'Account listing not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
 
     if (!drop.steamUsername || !drop.encryptedPassword) {
       res.status(409).json({
@@ -1216,6 +1316,7 @@ export function buildApp(): express.Express {
       }
       drop.unlockedBy.push(user.id);
       user.xp += 15;
+      user.statsUpdatedAt = Date.now();
       saveDb(db);
     }
 
@@ -1227,7 +1328,7 @@ export function buildApp(): express.Express {
     });
   });
 
-  app.post('/api/drops/:id/like', requireAuth, (req, res) => {
+  app.post('/api/drops/:id/like', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const db = getDb();
     const drop = db.drops.find((d) => d.id === req.params.id && d.status === 'active');
@@ -1236,20 +1337,28 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'Listing not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     const idx = drop.likes.indexOf(user.id);
-    let liked = false;
-    if (idx >= 0) {
-      drop.likes.splice(idx, 1);
-    } else {
+    const currentlyLiked = idx >= 0;
+    const desiredLiked =
+      typeof req.body?.liked === 'boolean' ? req.body.liked : !currentlyLiked;
+    let liked = currentlyLiked;
+    if (desiredLiked && !currentlyLiked) {
       drop.likes.push(user.id);
       user.xp += 5;
+      user.statsUpdatedAt = Date.now();
       liked = true;
+    } else if (!desiredLiked && currentlyLiked) {
+      drop.likes.splice(idx, 1);
+      liked = false;
+    } else {
+      liked = desiredLiked;
     }
     saveDb(db);
     res.json({ liked, likesCount: drop.likes.length, user: sanitizeUser(user) });
   });
 
-  app.post('/api/drops/:id/comments', requireAuth, (req, res) => {
+  app.post('/api/drops/:id/comments', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const text = String(req.body?.text || '').trim();
     const parentId = req.body?.parentId ? String(req.body.parentId) : null;
@@ -1264,6 +1373,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'Listing not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     const comment = {
       id: newId('c'),
       dropId: drop.id,
@@ -1280,6 +1390,7 @@ export function buildApp(): express.Express {
     };
     db.comments.push(comment);
     user.xp += 10;
+    user.statsUpdatedAt = Date.now();
     saveDb(db);
     res.status(201).json({
       comment: { ...comment, likesCount: 0, likedByMe: false },
@@ -1452,7 +1563,7 @@ export function buildApp(): express.Express {
     res.json({ products: db.products });
   });
 
-  app.post('/api/store/:id/buy', requireAuth, (req, res) => {
+  app.post('/api/store/:id/buy', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const db = getDb();
     const product = db.products.find((p) => p.id === req.params.id);
@@ -1461,6 +1572,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'Product not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     if (!product.inStock || product.stockCount <= 0) {
       res.status(400).json({ error: 'This item is currently out of stock.' });
       return;
@@ -1470,6 +1582,7 @@ export function buildApp(): express.Express {
       return;
     }
     user.points -= product.pricePoints;
+    user.statsUpdatedAt = Date.now();
     product.stockCount -= 1;
     if (product.stockCount === 0) product.inStock = false;
     db.notifications.unshift({
@@ -1486,7 +1599,7 @@ export function buildApp(): express.Express {
 
   const redeemAttempts = new Map<string, number[]>();
 
-  app.post('/api/redeem', requireAuth, (req, res) => {
+  app.post('/api/redeem', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const now = Date.now();
     const recent = (redeemAttempts.get(authUser.id) || []).filter((t) => now - t < 10 * 60_000);
@@ -1534,12 +1647,16 @@ export function buildApp(): express.Express {
     entry.usedByName = user.username;
     let message = '';
     if (entry.rewardPlan === 'points') {
+      await syncUserFromFirestoreIfPossible(user, req);
       user.points += entry.pointsBonus;
+      user.statsUpdatedAt = Date.now();
       message = `Redeemed +${entry.pointsBonus} pts!`;
     } else {
+      await syncUserFromFirestoreIfPossible(user, req);
       user.plan = entry.rewardPlan;
       user.planUntil = new Date(Date.now() + entry.durationDays * 86400_000).toISOString();
       user.points += entry.pointsBonus;
+      user.statsUpdatedAt = Date.now();
       message =
         entry.pointsBonus > 0
           ? `Activated ${entry.rewardPlan.toUpperCase()} plan (${entry.durationDays} days) + ${entry.pointsBonus} pts!`
@@ -2049,6 +2166,7 @@ export function buildApp(): express.Express {
     if (typeof req.body?.disabled === 'boolean' && !isTargetOwner) {
       target.disabled = req.body.disabled;
     }
+    target.statsUpdatedAt = Date.now();
     const nextLevel = levelFromXp(target.xp);
     for (const d of db.drops) {
       if (d.publisherId === target.id) {
@@ -2127,20 +2245,25 @@ export function buildApp(): express.Express {
     if (Array.isArray(req.body?.products) && req.body.products.length > 0) {
       for (const p of req.body.products) {
         if (!p || typeof p.id !== 'string' || typeof p.title !== 'string') continue;
-        if (!db.products.some((x) => x.id === p.id)) {
-          db.products.push({
-            id: p.id,
-            title: String(p.title).slice(0, 100),
-            category: String(p.category || 'Item').slice(0, 60),
-            pricePoints: Math.max(0, Math.floor(Number(p.pricePoints) || 0)),
-            inStock: Boolean(p.inStock),
-            stockCount: Math.max(0, Math.floor(Number(p.stockCount) || 0)),
-            rating: Number(p.rating) || 5,
-            gradient: String(p.gradient || 'from-teal-500/40 via-slate-800 to-indigo-900').slice(0, 120),
-            tag: String(p.tag || 'ITEM').slice(0, 16),
-            description: String(p.description || '').slice(0, 500),
-            imageUrl: sanitizeImageUrl(p.imageUrl),
-          });
+        const existingProd = db.products.find((x) => x.id === p.id);
+        const normalized = {
+          id: p.id,
+          title: String(p.title).slice(0, 100),
+          category: String(p.category || 'Item').slice(0, 60),
+          pricePoints: Math.max(0, Math.floor(Number(p.pricePoints) || 0)),
+          inStock: Boolean(p.inStock),
+          stockCount: Math.max(0, Math.floor(Number(p.stockCount) || 0)),
+          rating: Number(p.rating) || 5,
+          gradient: String(p.gradient || 'from-teal-500/40 via-slate-800 to-indigo-900').slice(0, 120),
+          tag: String(p.tag || 'ITEM').slice(0, 16),
+          description: String(p.description || '').slice(0, 500),
+          imageUrl: sanitizeImageUrl(p.imageUrl),
+        };
+        if (!existingProd) {
+          db.products.push(normalized);
+          changed = true;
+        } else {
+          Object.assign(existingProd, normalized);
           changed = true;
         }
       }
@@ -2149,23 +2272,30 @@ export function buildApp(): express.Express {
     if (Array.isArray(req.body?.giveaways) && req.body.giveaways.length > 0) {
       for (const g of req.body.giveaways) {
         if (!g || typeof g.id !== 'string' || typeof g.title !== 'string') continue;
-        if (!db.giveaways.some((x) => x.id === g.id)) {
+        const existingGw = db.giveaways.find((x) => x.id === g.id);
+        const normalizedGw = {
+          title: String(g.title).slice(0, 120),
+          description: String(g.description || '').slice(0, 800),
+          prize: String(g.prize || '').slice(0, 80),
+          status: g.status === 'ended' ? ('ended' as const) : ('active' as const),
+          maxEntries: Math.max(1, Math.floor(Number(g.maxEntries) || 500)),
+          endsAt: String(g.endsAt || '').slice(0, 60),
+          taskLabel: String(g.taskLabel || '').slice(0, 180),
+          taskUrl: String(g.taskUrl || 'https://t.me/omarr_rr1').slice(0, 300),
+          winner: typeof g.winner === 'string' && g.winner.trim() ? g.winner.slice(0, 60) : null,
+          imageUrl: sanitizeImageUrl(g.imageUrl),
+        };
+        if (!existingGw) {
           db.giveaways.push({
             id: g.id,
-            title: String(g.title).slice(0, 120),
-            description: String(g.description || '').slice(0, 800),
-            prize: String(g.prize || '').slice(0, 80),
-            status: g.status === 'ended' ? 'ended' : 'active',
-            maxEntries: Math.max(1, Math.floor(Number(g.maxEntries) || 500)),
+            ...normalizedGw,
             entries: [],
-            endsAt: String(g.endsAt || '').slice(0, 60),
-            taskLabel: String(g.taskLabel || '').slice(0, 180),
-            taskUrl: String(g.taskUrl || 'https://t.me/omarr_rr1').slice(0, 300),
             secretCodeHash: null,
             requiresCode: false,
-            winner: typeof g.winner === 'string' ? g.winner.slice(0, 60) : null,
-            imageUrl: sanitizeImageUrl(g.imageUrl),
           });
+          changed = true;
+        } else {
+          Object.assign(existingGw, normalizedGw);
           changed = true;
         }
       }
@@ -2205,28 +2335,36 @@ export function buildApp(): express.Express {
           });
           changed = true;
         } else {
-          if (pXp > existingUser.xp) {
+          if (pXp !== existingUser.xp && pXp > 1) {
             existingUser.xp = pXp;
             changed = true;
           }
-          if (pPoints > existingUser.points) {
+          if (pPoints !== existingUser.points) {
             existingUser.points = pPoints;
             changed = true;
           }
-          if (SERVER_PLAN_RANK[pPlan] > SERVER_PLAN_RANK[existingUser.plan]) {
+          if (pPlan !== existingUser.plan) {
             existingUser.plan = pPlan;
             changed = true;
           }
-          if (!existingUser.displayName && typeof p.displayName === 'string' && p.displayName) {
+          if (typeof p.displayName === 'string' && p.displayName && !existingUser.displayName) {
             existingUser.displayName = p.displayName.slice(0, 32);
             changed = true;
           }
-          if (!existingUser.avatarUrl && typeof p.avatarUrl === 'string' && p.avatarUrl) {
+          if (typeof p.avatarUrl === 'string' && p.avatarUrl && !existingUser.avatarUrl) {
             existingUser.avatarUrl = sanitizeImageUrl(p.avatarUrl);
             changed = true;
           }
-          if (!existingUser.bio && typeof p.bio === 'string' && p.bio) {
+          if (typeof p.bio === 'string' && p.bio && !existingUser.bio) {
             existingUser.bio = p.bio.slice(0, 240);
+            changed = true;
+          }
+          if (typeof p.nameColor === 'string' && p.nameColor && p.nameColor !== '#E2E8F0' && existingUser.nameColor === '#E2E8F0') {
+            existingUser.nameColor = p.nameColor.slice(0, 32);
+            changed = true;
+          }
+          if (typeof p.badge === 'string' && p.badge && !existingUser.badge) {
+            existingUser.badge = p.badge.slice(0, 24);
             changed = true;
           }
         }
@@ -2250,53 +2388,67 @@ export function buildApp(): express.Express {
       for (const d of req.body.drops) {
         if (!d || typeof d.id !== 'string' || typeof d.title !== 'string') continue;
         const sec = secretMap.get(d.id);
+        const existingDrop = db.drops.find((x) => x.id === d.id);
+        const games = Array.isArray(d.games)
+          ? d.games.map((g: unknown) => String(g).slice(0, 80)).filter(Boolean).slice(0, 40)
+          : [];
+        const unlockReq =
+          d.unlockRequirement === 'like' ||
+          d.unlockRequirement === 'comment' ||
+          d.unlockRequirement === 'vip'
+            ? d.unlockRequirement
+            : 'login';
+        if (existingDrop) {
+          existingDrop.title = String(d.title).slice(0, 100);
+          existingDrop.description = String(d.description || existingDrop.description).slice(0, 2000);
+          if (games.length > 0) existingDrop.games = games;
+          existingDrop.pointsCost = Math.max(0, Math.min(5000, Math.floor(Number(d.pointsCost) || 0)));
+          existingDrop.unlockRequirement = unlockReq;
+          existingDrop.access = d.access === 'vip' ? 'vip' : 'free';
+          existingDrop.status = d.status === 'disabled' ? 'disabled' : 'active';
+          existingDrop.pinned = Boolean(d.pinned);
+          if (typeof d.instructions === 'string') {
+            existingDrop.instructions = d.instructions.slice(0, 600);
+          }
+          changed = true;
+          continue;
+        }
         // Never restore legacy broken cloud drops that have no Steam credentials
         if (!sec && req.body?.allowWithoutSecrets !== true) continue;
-        if (!db.drops.some((x) => x.id === d.id)) {
-          const games = Array.isArray(d.games)
-            ? d.games.map((g: unknown) => String(g).slice(0, 80)).filter(Boolean).slice(0, 40)
-            : [];
-          const unlockReq =
-            d.unlockRequirement === 'like' ||
-            d.unlockRequirement === 'comment' ||
-            d.unlockRequirement === 'vip'
-              ? d.unlockRequirement
-              : 'login';
-          db.drops.push({
-            id: d.id.slice(0, 128),
-            title: String(d.title).slice(0, 100),
-            description: String(d.description || 'Steam account listing').slice(0, 2000),
-            games,
-            pointsCost: Math.max(0, Math.min(5000, Math.floor(Number(d.pointsCost) || 0))),
-            unlockRequirement: unlockReq,
-            access: d.access === 'vip' ? 'vip' : 'free',
-            status: d.status === 'disabled' ? 'disabled' : 'active',
-            pinned: Boolean(d.pinned),
-            publisherId: String(d.publisherId || '').slice(0, 128),
-            publisherName: String(d.publisherName || 'Member').slice(0, 32),
-            publisherLevel: Math.max(1, Math.floor(Number(d.publisherLevel) || 1)),
-            publisherRole: d.publisherRole === 'admin' ? 'admin' : d.publisherRole === 'mod' ? 'mod' : 'user',
-            publisherColor: String(d.publisherColor || '#E2E8F0').slice(0, 32),
-            publisherBadge: String(d.publisherBadge || '').slice(0, 24),
-            publisherJoinedAt: typeof d.publisherJoinedAt === 'string' ? d.publisherJoinedAt : new Date().toISOString(),
-            views: 0,
-            likes: [],
-            reports: [],
-            unlockedBy: [],
-            steamVerified: Boolean(d.steamVerified),
-            steamId64: String(d.steamId64 || '').slice(0, 64),
-            steamPersonaName: String(d.steamPersonaName || '').slice(0, 64),
-            steamProfileUrl: String(d.steamProfileUrl || '').slice(0, 300),
-            steamAvatarUrl: sanitizeImageUrl(d.steamAvatarUrl),
-            steamPrivacy: d.steamVerified ? 'public' : 'login-only',
-            vacBanned: false,
-            steamUsername: sec?.steamUsername || '',
-            encryptedPassword: sec?.steamPassword ? encryptCredential(sec.steamPassword) : '',
-            instructions: sec?.instructions || String(d.instructions || '').slice(0, 600),
-            createdAt: typeof d.createdAt === 'string' ? d.createdAt : new Date().toISOString(),
-          });
-          changed = true;
-        }
+        db.drops.push({
+          id: d.id.slice(0, 128),
+          title: String(d.title).slice(0, 100),
+          description: String(d.description || 'Steam account listing').slice(0, 2000),
+          games,
+          pointsCost: Math.max(0, Math.min(5000, Math.floor(Number(d.pointsCost) || 0))),
+          unlockRequirement: unlockReq,
+          access: d.access === 'vip' ? 'vip' : 'free',
+          status: d.status === 'disabled' ? 'disabled' : 'active',
+          pinned: Boolean(d.pinned),
+          publisherId: String(d.publisherId || '').slice(0, 128),
+          publisherName: String(d.publisherName || 'Member').slice(0, 32),
+          publisherLevel: Math.max(1, Math.floor(Number(d.publisherLevel) || 1)),
+          publisherRole: d.publisherRole === 'admin' ? 'admin' : d.publisherRole === 'mod' ? 'mod' : 'user',
+          publisherColor: String(d.publisherColor || '#E2E8F0').slice(0, 32),
+          publisherBadge: String(d.publisherBadge || '').slice(0, 24),
+          publisherJoinedAt: typeof d.publisherJoinedAt === 'string' ? d.publisherJoinedAt : new Date().toISOString(),
+          views: 0,
+          likes: [],
+          reports: [],
+          unlockedBy: [],
+          steamVerified: Boolean(d.steamVerified),
+          steamId64: String(d.steamId64 || '').slice(0, 64),
+          steamPersonaName: String(d.steamPersonaName || '').slice(0, 64),
+          steamProfileUrl: String(d.steamProfileUrl || '').slice(0, 300),
+          steamAvatarUrl: sanitizeImageUrl(d.steamAvatarUrl),
+          steamPrivacy: d.steamVerified ? 'public' : 'login-only',
+          vacBanned: false,
+          steamUsername: sec?.steamUsername || '',
+          encryptedPassword: sec?.steamPassword ? encryptCredential(sec.steamPassword) : '',
+          instructions: sec?.instructions || String(d.instructions || '').slice(0, 600),
+          createdAt: typeof d.createdAt === 'string' ? d.createdAt : new Date().toISOString(),
+        });
+        changed = true;
       }
     }
 
@@ -2601,7 +2753,7 @@ export function buildApp(): express.Express {
   });
 
   // Premium upgrade via points (Pro & Telegram payment directs to t.me/omarr_rr1)
-  app.post('/api/premium/buy-with-points', requireAuth, (req, res) => {
+  app.post('/api/premium/buy-with-points', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const db = getDb();
     const user = db.users.find((u) => u.id === authUser.id);
@@ -2609,6 +2761,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     if (user.points < 499) {
       res.status(400).json({ error: 'You need 499 pts to buy Premium, or pay directly via Telegram @omarr_rr1.' });
       return;
@@ -2616,6 +2769,7 @@ export function buildApp(): express.Express {
     user.points -= 499;
     user.plan = 'premium';
     user.planUntil = new Date(Date.now() + 30 * 86400_000).toISOString();
+    user.statsUpdatedAt = Date.now();
     saveDb(db);
     res.json({ ok: true, user: sanitizeUser(user) });
   });
@@ -2772,7 +2926,7 @@ export function buildApp(): express.Express {
 
   // Lucky Wheel spin — requires completed Google rewarded ad session
   // Exact probabilities: 1 = 80%, 2 = 12%, 3 = 5%, 4 = 3%
-  app.post('/api/wheel/spin', requireAuth, (req, res) => {
+  app.post('/api/wheel/spin', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const sessionId = String(req.body?.sessionId || '');
     const adGranted = req.body?.adGranted === true;
@@ -2787,6 +2941,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     syncDailyCounters(user);
 
     if ((user.spinsToday ?? 0) >= WHEEL_DAILY_LIMIT) {
@@ -2821,6 +2976,7 @@ export function buildApp(): express.Express {
 
     user.points += prize;
     user.xp += 5;
+    user.statsUpdatedAt = Date.now();
     db.notifications.unshift({
       id: newId('n'),
       uid: user.id,
@@ -2840,8 +2996,8 @@ export function buildApp(): express.Express {
     });
   });
 
-  // Store rewarded ad claim (+2 pts, +5 XP, max 10/day)
-  app.post('/api/store/claim-ad-reward', requireAuth, (req, res) => {
+  // Store rewarded ad claim (+1 pt, +5 XP, unlimited)
+  app.post('/api/store/claim-ad-reward', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const sessionId = String(req.body?.sessionId || '');
     const adGranted = req.body?.adGranted === true;
@@ -2856,6 +3012,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     syncDailyCounters(user);
 
     const session = db.adSessions.find(
@@ -2878,6 +3035,7 @@ export function buildApp(): express.Express {
     const rewardPts = 1;
     user.points += rewardPts;
     user.xp += 5;
+    user.statsUpdatedAt = Date.now();
     db.notifications.unshift({
       id: newId('n'),
       uid: user.id,
@@ -3030,7 +3188,7 @@ export function buildApp(): express.Express {
     });
   });
 
-  app.post('/api/referrals/claim', requireAuth, (req, res) => {
+  app.post('/api/referrals/claim', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const rawCode = String(req.body?.code || '').trim();
     if (!rawCode || rawCode.length < 3) {
@@ -3043,6 +3201,7 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
+    await syncUserFromFirestoreIfPossible(user, req);
     if (user.referredBy) {
       res.status(409).json({ error: 'You have already claimed a referral reward.' });
       return;
@@ -3065,6 +3224,7 @@ export function buildApp(): express.Express {
       res.status(info.status).json({ error: info.msg });
       return;
     }
+    user.statsUpdatedAt = Date.now();
     saveDb(db);
     res.json({
       ok: true,
@@ -3102,7 +3262,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SteamDrop server running on http://0.0.0.0:${PORT}`);
+    console.log(`Steam Family server running on http://0.0.0.0:${PORT}`);
   });
 }
 
@@ -3114,7 +3274,7 @@ const isDirectServerRun =
 
 if (isDirectServerRun) {
   startServer().catch((err) => {
-    console.error('Failed to start SteamDrop server:', err);
+    console.error('Failed to start Steam Family server:', err);
     process.exit(1);
   });
 }

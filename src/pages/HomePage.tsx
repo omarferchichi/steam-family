@@ -282,7 +282,7 @@ export function HomePage({
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-3.5 pb-8 pt-3 sm:px-6 lg:max-w-6xl lg:space-y-6 lg:pt-5 xl:max-w-7xl">
+    <div className="mx-auto max-w-4xl space-y-4 px-3 pb-6 pt-3 sm:space-y-5 sm:px-6 sm:pb-8 lg:max-w-6xl lg:space-y-6 lg:pt-5 xl:max-w-7xl">
       {!isBrowse && (
         <>
           {/* Centered SteamDrop Brand Crest matching mockup */}
@@ -291,15 +291,15 @@ export function HomePage({
               <Gamepad2 className="h-4 w-4" />
             </span>
             <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-[#14C8A5]">
-              Steam<span className="text-[#14C8A5] dark:text-white">Drop</span>
+              Steam <span className="text-[#14C8A5] dark:text-white">Family</span>
             </span>
           </div>
 
       {/* Top Dashboard Split: stacked on mobile, crisp Hero (8 cols) + Member Card (4 cols) side-by-side on PC */}
-      <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-6">
+      <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-6">
         {/* User Status Card: top on mobile, right panel on PC */}
         <div
-          className="sd-fade-up sd-glass order-1 flex flex-col justify-between rounded-[22px] border border-slate-200 bg-white p-3.5 text-start shadow-sm dark:border-[#243B55] sm:p-4 lg:order-2 lg:col-span-4 lg:p-6"
+          className="sd-fade-up sd-glass order-1 flex flex-col justify-between rounded-[20px] border border-slate-200 bg-white p-3.5 text-start shadow-sm dark:border-[#243B55] sm:rounded-[22px] sm:p-4 lg:order-2 lg:col-span-4 lg:p-6"
           style={{ animationDelay: '35ms' }}
         >
           <button
@@ -307,19 +307,19 @@ export function HomePage({
             onClick={() => onNavigate('profile')}
             className="sd-press w-full text-start"
           >
-            <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-start lg:gap-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <div className="flex items-center justify-between gap-2.5 sm:gap-3 lg:flex-col lg:items-start lg:gap-4">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                 <div className="relative shrink-0">
                   <div className="rounded-full p-0.5 ring-2 ring-[#14C8A5]/75 shadow-[0_0_16px_rgba(20,200,165,0.3)]">
-                    <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-12 w-12 lg:h-14 lg:w-14 text-base" />
+                    <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-11 w-11 sm:h-12 sm:w-12 lg:h-14 lg:w-14 text-base" />
                   </div>
-                  <span className="absolute -bottom-1 start-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#F5B942] px-2 py-0.5 text-[9px] font-black text-[#0B1120] shadow rtl:translate-x-1/2">
+                  <span className="absolute -bottom-1 start-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#F5B942] px-1.5 py-0.5 text-[9px] font-black text-[#0B1120] shadow rtl:translate-x-1/2 sm:px-2">
                     Lv {user.level}
                   </span>
                 </div>
 
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 truncate font-display text-base font-extrabold text-slate-900 dark:text-white lg:text-lg">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-1 truncate font-display text-sm font-extrabold text-slate-900 dark:text-white sm:gap-1.5 sm:text-base lg:text-lg">
                     <span
                       key={user.nameColor}
                       className={`truncate ${getNameTextClass(user.nameColor)}`}
@@ -328,12 +328,12 @@ export function HomePage({
                       {shownName}
                     </span>
                     {user.plan !== 'free' ? (
-                      <Crown className="h-4 w-4 shrink-0 text-[#F5B942]" />
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-[#F5B942] sm:h-4 sm:w-4" />
                     ) : (
-                      <ProfileBadgeIcon badge={user.badge} className="h-4 w-4 shrink-0" />
+                      <ProfileBadgeIcon badge={user.badge} className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
                     )}
                   </p>
-                  <p className="mt-0.5 font-mono text-base font-black text-[#D97706] dark:text-[#F5B942] tabular-nums lg:text-lg">
+                  <p className="mt-0.5 font-mono text-sm font-black text-[#D97706] dark:text-[#F5B942] tabular-nums sm:text-base lg:text-lg">
                     {user.points.toLocaleString()} pts
                   </p>
                 </div>
@@ -342,7 +342,7 @@ export function HomePage({
               <div className="shrink-0 text-end lg:w-full lg:text-start">
                 <div className="flex items-center justify-end lg:justify-between">
                   <span
-                    className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider ${
+                    className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-wider sm:px-2.5 ${
                       user.plan !== 'free'
                         ? 'border-[#F5B942]/50 bg-[#F5B942]/12 text-[#F5B942]'
                         : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
@@ -354,10 +354,10 @@ export function HomePage({
                     {xpInLevel}/100 XP
                   </span>
                 </div>
-                <p className="mt-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums lg:hidden">
-                  {xpInLevel}/100 XP {ar ? `للمستوى ${user.level + 1}` : `to Level ${user.level + 1}`}
+                <p className="mt-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums lg:hidden">
+                  {xpInLevel}/100 XP · Lv.{user.level + 1}
                 </p>
-                <div className="ms-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 sm:w-32 lg:ms-0 lg:mt-2 lg:h-2 lg:w-full">
+                <div className="ms-auto mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 min-[390px]:w-24 sm:w-32 lg:ms-0 lg:mt-2 lg:h-2 lg:w-full">
                   <div
                     className="h-full rounded-full bg-gradient-to-r from-[#14C8A5] to-[#38BDF8] shadow-[0_0_8px_rgba(20,200,165,0.65)] transition-all duration-500"
                     style={{ width: `${Math.max(6, xpInLevel)}%` }}
@@ -402,16 +402,16 @@ export function HomePage({
 
         {/* Main Glowing Hero Card */}
         <section
-          className="sd-fade-up sd-glass-teal order-2 relative overflow-hidden rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm dark:border-[#14C8A5]/30 md:p-7 lg:order-1 lg:col-span-8 lg:p-8"
+          className="sd-fade-up sd-glass-teal order-2 relative overflow-hidden rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm dark:border-[#14C8A5]/30 sm:rounded-[24px] sm:p-5 md:p-7 lg:order-1 lg:col-span-8 lg:p-8"
           style={{ animationDelay: '70ms' }}
         >
           <div className="pointer-events-none absolute -top-24 start-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#14C8A5]/12 blur-3xl rtl:translate-x-1/2" />
 
-          <div className="relative space-y-4 text-center lg:text-start">
+          <div className="relative space-y-3.5 text-center sm:space-y-4 lg:text-start">
             {/* Member count pill with subtle teal pulse waves */}
             <div className="flex items-center justify-center gap-2 lg:justify-start">
               <span className="hidden h-px w-8 bg-gradient-to-r from-transparent to-[#14C8A5]/70 sm:block lg:hidden" />
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3.5 py-1 text-xs font-bold text-[#0EA587] dark:text-[#7CEAD4]">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3 py-1 text-[11px] font-bold text-[#0EA587] dark:text-[#7CEAD4] sm:px-3.5 sm:text-xs">
                 <Users className="h-3.5 w-3.5 text-[#14C8A5]" />
                 <span className="tabular-nums">
                   {totalMembers.toLocaleString()} {ar ? 'عضو مسجل' : 'Registered Members'}
@@ -440,21 +440,21 @@ export function HomePage({
               <button
                 type="button"
                 onClick={() => onNavigate('submit')}
-                className="sd-press sd-sheen flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] px-5 py-3 text-sm font-extrabold text-[#07101C] shadow-[0_6px_26px_rgba(20,200,165,0.32)] hover:brightness-105"
+                className="sd-press sd-sheen flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] px-4 py-3 text-sm font-extrabold text-[#07101C] shadow-[0_6px_26px_rgba(20,200,165,0.32)] hover:brightness-105 sm:px-5"
               >
                 <Plus className="h-4 w-4 stroke-[2.5]" />
                 {t.submitAccount}
               </button>
 
               {/* Dual action buttons: Lucky Wheel & Telegram */}
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => onNavigate('wheel')}
-                  className="sd-press flex items-center gap-2.5 rounded-2xl border border-[#F5B942]/40 bg-gradient-to-br from-[#F5B942]/16 to-[#F5B942]/5 px-3 py-2.5 text-start hover:border-[#F5B942]/70"
+                  className="sd-press flex min-w-0 items-center gap-2 rounded-2xl border border-[#F5B942]/40 bg-gradient-to-br from-[#F5B942]/16 to-[#F5B942]/5 px-2.5 py-2 text-start hover:border-[#F5B942]/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
                 >
-                  <WheelEmblem className="h-9 w-9 shrink-0" />
-                  <div className="min-w-0">
+                  <WheelEmblem className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-extrabold text-slate-900 dark:text-[#FDE68A] sm:text-sm">
                       {t.luckyWheel}
                     </p>
@@ -468,12 +468,12 @@ export function HomePage({
                   href={TELEGRAM_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sd-press flex items-center gap-2.5 rounded-2xl border border-sky-400/40 bg-gradient-to-br from-sky-500/16 to-sky-500/5 px-3 py-2.5 text-start hover:border-sky-400/70"
+                  className="sd-press flex min-w-0 items-center gap-2 rounded-2xl border border-sky-400/40 bg-gradient-to-br from-sky-500/16 to-sky-500/5 px-2.5 py-2 text-start hover:border-sky-400/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/35">
-                    <Send className="h-4 w-4" />
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/35 sm:h-9 sm:w-9">
+                    <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-extrabold text-slate-900 dark:text-white sm:text-sm">
                       {TELEGRAM_HANDLE}
                     </p>
@@ -486,14 +486,14 @@ export function HomePage({
 
               {/* Integrated Search bar with PC Ctrl+K shortcut hint */}
               <form onSubmit={handleSubmitSearch} className="flex items-center gap-2 pt-0.5">
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 focus-within:border-[#14C8A5] dark:border-[#243B55] dark:bg-[#08121E]/90">
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 focus-within:border-[#14C8A5] dark:border-[#243B55] dark:bg-[#08121E]/90 sm:px-3.5">
                   <Search className="h-4 w-4 shrink-0 text-slate-400" />
                   <input
                     ref={searchInputRef}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={t.searchPlaceholder}
-                    className="w-full bg-transparent text-xs outline-none sm:text-sm"
+                    className="min-w-0 w-full bg-transparent text-sm outline-none"
                   />
                   {!query && (
                     <kbd className="hidden shrink-0 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800/80 lg:inline-flex">
@@ -513,7 +513,7 @@ export function HomePage({
                 </div>
                 <button
                   type="submit"
-                  className="sd-press shrink-0 rounded-xl border border-slate-300 bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:border-[#2A4362] dark:bg-[#17283D] dark:hover:bg-[#1E3550] sm:px-5 sm:text-sm"
+                  className="sd-press shrink-0 rounded-xl border border-slate-300 bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:border-[#2A4362] dark:bg-[#17283D] dark:hover:bg-[#1E3550] sm:px-5 sm:text-sm"
                 >
                   {t.searchBtn}
                 </button>
@@ -557,19 +557,19 @@ export function HomePage({
       )}
 
       {/* Quick Action Tiles: 3x2 on mobile/tablet, sleek 6-across row on desktop */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5 lg:grid-cols-6 lg:gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3.5 lg:grid-cols-6 lg:gap-4">
         {quickTiles.map((item, idx) => (
           <button
             key={item.id}
             type="button"
             onClick={() => onNavigate(item.id)}
             style={{ animationDelay: `${110 + idx * 45}ms` }}
-            className="sd-press sd-fade-up sd-glass group flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[18px] border border-slate-200 bg-white px-2 py-3 text-center shadow-sm hover:-translate-y-0.5 hover:border-[#14C8A5]/50 dark:border-[#243B55] sm:min-h-[108px] lg:min-h-[116px]"
+            className="sd-press sd-fade-up sd-glass group flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-[18px] border border-slate-200 bg-white px-1.5 py-2.5 text-center shadow-sm hover:-translate-y-0.5 hover:border-[#14C8A5]/50 dark:border-[#243B55] sm:min-h-[108px] sm:gap-2 sm:px-2 sm:py-3 lg:min-h-[116px]"
           >
             <div className="sd-float-gentle transition-transform duration-200 group-hover:scale-110">
               {item.emblem}
             </div>
-            <span className="max-w-full truncate text-[11px] font-extrabold text-slate-800 dark:text-slate-100 sm:text-xs">
+            <span className="line-clamp-2 max-w-full text-[10.5px] font-extrabold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
               {item.label}
             </span>
           </button>
@@ -580,7 +580,7 @@ export function HomePage({
 
       {isBrowse && (
         <div className="sd-fade-up sd-glass-teal space-y-3 rounded-[22px] border border-slate-200 bg-white p-4 dark:border-[#14C8A5]/30 sm:p-5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h1 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
               {t.exploreAccounts}
             </h1>
@@ -594,13 +594,13 @@ export function HomePage({
             </button>
           </div>
           <form onSubmit={handleSubmitSearch} className="flex items-center gap-2">
-            <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 focus-within:border-[#14C8A5] dark:border-[#243B55] dark:bg-[#08121E]/90">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 focus-within:border-[#14C8A5] dark:border-[#243B55] dark:bg-[#08121E]/90 sm:px-3.5">
               <Search className="h-4 w-4 shrink-0 text-slate-400" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="w-full bg-transparent text-xs outline-none sm:text-sm"
+                className="min-w-0 w-full bg-transparent text-sm outline-none"
               />
               {query && (
                 <button
@@ -615,7 +615,7 @@ export function HomePage({
             </div>
             <button
               type="submit"
-              className="sd-press shrink-0 rounded-xl bg-[#14C8A5] px-4 py-2.5 text-xs font-extrabold text-[#07101C] sm:px-5 sm:text-sm"
+              className="sd-press shrink-0 rounded-xl bg-[#14C8A5] px-3.5 py-2.5 text-xs font-extrabold text-[#07101C] sm:px-5 sm:text-sm"
             >
               {t.searchBtn}
             </button>
@@ -625,8 +625,8 @@ export function HomePage({
 
       {/* Latest Steam Accounts Feed */}
       <section ref={resultsRef} className="sd-fade-up scroll-mt-16 space-y-3.5" style={{ animationDelay: '240ms' }}>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="min-w-0 font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-2xl">
             {activeQuery
               ? ar
                 ? `نتائج البحث عن "${activeQuery}" (${drops.length})`

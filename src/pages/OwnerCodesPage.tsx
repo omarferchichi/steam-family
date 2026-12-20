@@ -159,19 +159,19 @@ export function OwnerCodesPage({ lang }: OwnerCodesPageProps) {
   });
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
+    <div className="mx-auto max-w-3xl space-y-5 px-3 py-4 sm:px-4 sm:py-6">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942] ring-1 ring-[#F5B942]/35">
-            <KeyRound className="h-6 w-6" />
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942] ring-1 ring-[#F5B942]/35 sm:h-12 sm:w-12">
+            <KeyRound className="h-5 w-5 sm:h-6 sm:w-6" />
           </span>
-          <div>
-            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h1 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
               {lang === 'ar' ? 'صانع أكواد الاشتراكات' : 'Code Generator'}
             </h1>
             <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#14C8A5]" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#14C8A5]" />
               {lang === 'ar'
                 ? 'خاص بالمالك — إنشاء غير محدود، كل كود يُستعمل مرة واحدة فقط'
                 : 'Owner only — unlimited batches, strictly single-use codes'}
@@ -226,7 +226,7 @@ export function OwnerCodesPage({ lang }: OwnerCodesPageProps) {
       {/* Generator form */}
       <form
         onSubmit={handleGenerate}
-        className="space-y-4 rounded-[22px] border border-[#F5B942]/35 bg-white p-5 dark:bg-[#1E293B]"
+        className="space-y-4 rounded-[22px] border border-[#F5B942]/35 bg-white p-4 dark:bg-[#1E293B] sm:p-5"
       >
         <p className="text-xs font-extrabold uppercase tracking-wider text-[#F5B942]">
           {lang === 'ar' ? 'إنشاء دفعة أكواد جديدة' : 'Generate New Codes'}
@@ -406,7 +406,7 @@ export function OwnerCodesPage({ lang }: OwnerCodesPageProps) {
       )}
 
       {/* Existing codes list */}
-      <div className="space-y-3 rounded-[22px] border border-slate-200 bg-white p-5 dark:border-slate-700/70 dark:bg-[#1E293B]">
+      <div className="space-y-3 rounded-[22px] border border-slate-200 bg-white p-4 dark:border-slate-700/70 dark:bg-[#1E293B] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
             {lang === 'ar' ? 'سجل الأكواد' : 'Code History'}

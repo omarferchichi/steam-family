@@ -2,15 +2,42 @@ import { useEffect, useState } from 'react';
 import { Gift, Users, Clock, Zap, Trophy, ExternalLink } from 'lucide-react';
 import { GiveawayItem } from '../types/steamdrop';
 import { apiRequest } from '../lib/api';
+import { loadGiveawaysFromFirestore } from '../lib/firebase';
 
 export function GiveawaysPage() {
   const [items, setItems] = useState<GiveawayItem[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    apiRequest<{ giveaways: GiveawayItem[] }>('/api/giveaways')
-      .then((d) => setItems(d.giveaways))
-      .catch(() => {});
+    Promise.all([
+      apiRequest<{ giveaways: GiveawayItem[] }>('/api/giveaways').catch(() => ({ giveaways: [] as GiveawayItem[] })),
+      loadGiveawaysFromFirestore().catch(() => []),
+    ]).then(([srv, cloud]) => {
+      const map = new Map<string, GiveawayItem>();
+      for (const g of srv.giveaways || []) {
+        map.set(g.id, g);
+      }
+      for (const cg of cloud) {
+        const prev = map.get(cg.id);
+        map.set(cg.id, {
+          id: cg.id,
+          title: cg.title,
+          description: cg.description || prev?.description || '',
+          prize: cg.prize,
+          status: cg.status === 'ended' ? 'ended' : 'active',
+          entriesCount: prev?.entriesCount ?? 0,
+          maxEntries: Number(cg.maxEntries) || prev?.maxEntries || 500,
+          enteredByMe: prev?.enteredByMe ?? false,
+          endsAt: cg.endsAt || prev?.endsAt || '',
+          taskLabel: cg.taskLabel || prev?.taskLabel || '',
+          taskUrl: cg.taskUrl || prev?.taskUrl || 'https://t.me/omarr_rr1',
+          requiresCode: prev?.requiresCode ?? false,
+          winner: cg.winner ?? prev?.winner ?? null,
+          imageUrl: cg.imageUrl || prev?.imageUrl || '',
+        });
+      }
+      setItems(Array.from(map.values()));
+    });
   }, []);
 
   const handleEnter = async (id: string) => {
@@ -29,7 +56,7 @@ export function GiveawaysPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 lg:max-w-5xl">
+    <div className="mx-auto max-w-4xl space-y-5 px-3 py-4 sm:px-6 sm:py-6 lg:max-w-5xl">
       <div className="flex items-center gap-3">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
           <Gift className="h-6 w-6" />
@@ -51,7 +78,7 @@ export function GiveawaysPage() {
           <div
             key={g.id}
             style={{ animationDelay: `${idx * 50}ms` }}
-            className="sd-fade-up sd-glass relative overflow-hidden rounded-[22px] border border-slate-200 bg-white p-5 dark:border-[#243B55]"
+            className="sd-fade-up sd-glass relative overflow-hidden rounded-[22px] border border-slate-200 bg-white p-4 dark:border-[#243B55] sm:p-5"
           >
             {g.imageUrl && (
               <>
@@ -94,30 +121,30 @@ export function GiveawaysPage() {
               </div>
 
               <div
-                className={`grid grid-cols-3 gap-2 rounded-2xl border p-3 text-center ${
+                className={`grid grid-cols-3 gap-1.5 rounded-2xl border p-2.5 text-center sm:gap-2 sm:p-3 ${
                   g.imageUrl
                     ? 'border-slate-700/80 bg-[#111827]/85 backdrop-blur-sm'
                     : 'border-slate-200 bg-slate-50 dark:border-slate-700/70 dark:bg-[#111827]'
                 }`}
               >
-                <div>
+                <div className="min-w-0 px-0.5">
                   <Gift className="mx-auto mb-1 h-4 w-4 text-[#14C8A5]" />
                   <p className="text-[10px] font-bold uppercase text-slate-400">PRIZE</p>
                   <p className={`truncate text-xs font-bold ${g.imageUrl ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                     {g.prize}
                   </p>
                 </div>
-                <div className={g.imageUrl ? 'border-x border-slate-700/80' : 'border-x border-slate-200 dark:border-slate-700/70'}>
+                <div className={`min-w-0 px-0.5 ${g.imageUrl ? 'border-x border-slate-700/80' : 'border-x border-slate-200 dark:border-slate-700/70'}`}>
                   <Users className="mx-auto mb-1 h-4 w-4 text-sky-400" />
                   <p className="text-[10px] font-bold uppercase text-slate-400">ENTRIES</p>
-                  <p className={`text-xs font-bold ${g.imageUrl ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                  <p className={`truncate text-xs font-bold ${g.imageUrl ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                     {g.entriesCount}/{g.maxEntries}
                   </p>
                 </div>
-                <div>
+                <div className="min-w-0 px-0.5">
                   <Clock className="mx-auto mb-1 h-4 w-4 text-amber-400" />
                   <p className="text-[10px] font-bold uppercase text-slate-400">ENDS</p>
-                  <p className={`text-xs font-bold ${g.imageUrl ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
+                  <p className={`truncate text-xs font-bold ${g.imageUrl ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
                     {g.endsAt}
                   </p>
                 </div>

@@ -178,7 +178,7 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 py-6">
+    <div className="mx-auto max-w-2xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
       <button
         type="button"
         onClick={onBack}
@@ -189,7 +189,7 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
       </button>
 
       <div>
-        <h1 className="font-display text-3xl font-extrabold text-slate-900 dark:text-white">
+        <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
           {t.uploadAccount}
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -211,7 +211,7 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
       {/* Account Details Form matching screenshot */}
       <form
         onSubmit={handlePublish}
-        className="space-y-5 rounded-[22px] border border-slate-200 bg-white p-6 dark:border-slate-700/70 dark:bg-[#1E293B]"
+        className="space-y-5 rounded-[22px] border border-slate-200 bg-white p-4 dark:border-slate-700/70 dark:bg-[#1E293B] sm:p-6"
       >
         <div>
           <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
@@ -287,9 +287,9 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
 
         <div className="space-y-3">
           <span className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-            {lang === 'ar' ? 'نوع السعر / الوصول' : 'Listing Price / Access Mode'}
+            {lang === 'ar' ? 'نوع السعر / طريقة الفتح' : 'Listing Price / Unlock Mode'}
           </span>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <button
               type="button"
               onClick={() => {
@@ -297,17 +297,33 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
                 setPointsCostInput('0');
               }}
               className={`sd-press rounded-xl border px-3 py-2.5 text-xs font-extrabold ${
-                unlockRequirement !== 'vip' && pointsCost === 0
+                unlockRequirement === 'login' && pointsCost === 0
                   ? 'border-[#14C8A5] bg-[#14C8A5]/15 text-[#14C8A5]'
                   : 'border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-400'
               }`}
             >
-              {lang === 'ar' ? 'مجاني (Free)' : 'Free'}
+              {lang === 'ar' ? 'مجاني (ضغط ويفتح)' : 'Claim for Free'}
             </button>
             <button
               type="button"
               onClick={() => {
-                setUnlockRequirement('login');
+                setUnlockRequirement('like');
+                setPointsCostInput('0');
+              }}
+              className={`sd-press rounded-xl border px-3 py-2.5 text-xs font-extrabold ${
+                unlockRequirement === 'like' && pointsCost === 0
+                  ? 'border-rose-400 bg-rose-500/15 text-rose-400'
+                  : 'border-slate-300 text-slate-500 dark:border-slate-700 dark:text-slate-400'
+              }`}
+            >
+              {lang === 'ar' ? 'لايك ويفتح' : 'Like to Unlock'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (unlockRequirement === 'vip' || unlockRequirement === 'like') {
+                  setUnlockRequirement('login');
+                }
                 if (pointsCost === 0) setPointsCostInput('10');
               }}
               className={`sd-press rounded-xl border px-3 py-2.5 text-xs font-extrabold ${
@@ -376,10 +392,18 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
               }}
               className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
             >
-              <option value="login">Login only — open via Free or Points</option>
-              <option value="like">Like post to unlock</option>
-              <option value="comment">Comment to unlock</option>
-              <option value="vip">VIP / Pro only</option>
+              <option value="login">
+                {lang === 'ar' ? 'ضغط ويفتح (مجاني أو بالنقاط)' : 'Claim directly — Free or Points'}
+              </option>
+              <option value="like">
+                {lang === 'ar' ? 'لايك ثم فتح الحساب' : 'Like post to unlock'}
+              </option>
+              <option value="comment">
+                {lang === 'ar' ? 'تعليق ثم فتح الحساب' : 'Comment to unlock'}
+              </option>
+              <option value="vip">
+                {lang === 'ar' ? 'VIP / Pro فقط' : 'VIP / Pro only'}
+              </option>
             </select>
           </label>
         </div>

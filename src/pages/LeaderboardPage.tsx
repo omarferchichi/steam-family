@@ -63,19 +63,17 @@ export function LeaderboardPage({ lang = 'en', onOpenProfile }: LeaderboardPageP
               badge: cp.badge || '',
             });
           } else {
-            const bestXp = Math.max(existing.xp || 1, cpXp);
-            const bestLevel = Math.max(existing.level || 1, cpLevel, Math.floor(bestXp / 100) + 1);
+            const bestXp = Math.max(1, cpXp);
+            const bestLevel = Math.max(cpLevel, Math.floor(bestXp / 100) + 1);
             mergedMap.set(uid, {
               ...existing,
               xp: bestXp,
               level: bestLevel,
-              displayName: existing.displayName || cp.displayName || '',
-              avatarUrl: existing.avatarUrl || cp.avatarUrl || '',
-              nameColor:
-                existing.nameColor && existing.nameColor !== '#E2E8F0'
-                  ? existing.nameColor
-                  : cp.nameColor || existing.nameColor,
-              badge: existing.badge || cp.badge || '',
+              plan: cp.plan || existing.plan,
+              displayName: cp.displayName || existing.displayName || '',
+              avatarUrl: cp.avatarUrl || existing.avatarUrl || '',
+              nameColor: cp.nameColor || existing.nameColor,
+              badge: cp.badge ?? existing.badge ?? '',
             });
           }
         }
@@ -112,9 +110,9 @@ export function LeaderboardPage({ lang = 'en', onOpenProfile }: LeaderboardPageP
   }, []);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-4xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
       <div className="text-center">
-        <h1 className="font-display text-3xl font-extrabold text-slate-900 dark:text-white">
+        <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
           {lang === 'ar' ? 'لوحة المتصدرين' : 'Top 10 Leaderboard'}
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -125,8 +123,8 @@ export function LeaderboardPage({ lang = 'en', onOpenProfile }: LeaderboardPageP
       </div>
 
       <div className="overflow-hidden rounded-[22px] border border-slate-200 bg-white dark:border-slate-700/70 dark:bg-[#1E293B]">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 text-xs font-bold text-slate-500 dark:border-slate-700/70 dark:text-slate-400">
-          <span className="flex items-center gap-6">
+        <div className="flex items-center justify-between border-b border-slate-200 px-3.5 py-3 text-xs font-bold text-slate-500 dark:border-slate-700/70 dark:text-slate-400 sm:px-5">
+          <span className="flex items-center gap-4 sm:gap-6">
             <span>{lang === 'ar' ? 'الترتيب' : 'Rank'}</span>
             <span>{lang === 'ar' ? 'المستخدم' : 'User'}</span>
           </span>
@@ -152,10 +150,10 @@ export function LeaderboardPage({ lang = 'en', onOpenProfile }: LeaderboardPageP
                   key={entry.id}
                   type="button"
                   onClick={() => onOpenProfile?.(entry.id)}
-                  className="flex w-full items-center justify-between px-5 py-3.5 text-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                  className="flex w-full items-center justify-between gap-2 px-3.5 py-3 text-start transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 sm:px-5 sm:py-3.5"
                 >
-                  <div className="flex min-w-0 items-center gap-4">
-                    <div className="flex w-9 shrink-0 items-center justify-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">
+                    <div className="flex w-8 shrink-0 items-center justify-center sm:w-9">
                       {entry.rank === 1 ? (
                         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-500/20 text-amber-400 ring-1 ring-amber-400/40">
                           <Crown className="h-4 w-4" />
@@ -223,9 +221,9 @@ export function LeaderboardPage({ lang = 'en', onOpenProfile }: LeaderboardPageP
             <p className="py-1.5 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400">
               {lang === 'ar' ? 'مركزك' : 'Your Position'}
             </p>
-            <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3.5 dark:border-slate-700/60">
-              <div className="flex items-center gap-4">
-                <span className="w-9 text-center font-mono text-sm font-extrabold text-[#14C8A5]">
+            <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-3.5 py-3 dark:border-slate-700/60 sm:px-5 sm:py-3.5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-4">
+                <span className="w-8 shrink-0 text-center font-mono text-sm font-extrabold text-[#14C8A5] sm:w-9">
                   #{me.rank}
                 </span>
                 <UserAvatar
@@ -234,14 +232,14 @@ export function LeaderboardPage({ lang = 'en', onOpenProfile }: LeaderboardPageP
                   sizeClass="h-9 w-9 text-xs"
                   className="border border-slate-500/40"
                 />
-                <span className="text-sm font-bold text-[#14C8A5]">
+                <span className="min-w-0 truncate text-sm font-bold text-[#14C8A5]">
                   {me.displayName || me.username}{' '}
                   <span className="font-normal text-slate-400">
                     {lang === 'ar' ? '(أنت)' : '(you)'}
                   </span>
                 </span>
               </div>
-              <span className="font-mono text-sm font-bold text-[#14C8A5]">
+              <span className="shrink-0 font-mono text-sm font-bold text-[#14C8A5]">
                 {me.xp.toLocaleString()} <span className="text-xs font-normal text-slate-400">XP</span>
               </span>
             </div>

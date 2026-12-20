@@ -13,7 +13,7 @@ export function NotificationsPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 py-6">
+    <div className="mx-auto max-w-2xl space-y-5 px-3 py-4 sm:px-4 sm:py-6">
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5]">
           <Bell className="h-5 w-5" />

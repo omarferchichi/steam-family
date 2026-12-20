@@ -2,9 +2,9 @@ import { Lang } from '../types/steamdrop';
 
 export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
   en: {
-    brand: 'SteamDrop',
+    brand: 'Steam Family',
     tagline: 'Share. Earn. Play.',
-    loginTitle: 'Sign in to SteamDrop',
+    loginTitle: 'Sign in to Steam Family',
     loginSubtitle: 'Access verified Steam accounts, earn XP, enter giveaways, and connect with the community.',
     createAccountTitle: 'Create your Account',
     createAccountSubtitle: 'Join gamers sharing verified Steam accounts.',
@@ -53,11 +53,15 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     uploadHistory: 'Upload History',
     noUploadsYet: 'No uploads yet.',
     sales: 'Sales',
+    claimForFree: 'Claim for Free',
+    likeToUnlock: 'Like to Unlock',
+    likePostTitle: 'Like this post to unlock credentials',
+    likePostDesc: 'The author requires a like before you can claim.',
   },
   ar: {
-    brand: 'SteamDrop',
+    brand: 'Steam Family',
     tagline: 'شارك. اربح. العب.',
-    loginTitle: 'تسجيل الدخول إلى SteamDrop',
+    loginTitle: 'تسجيل الدخول إلى Steam Family',
     loginSubtitle: 'تصفح حسابات ستيم الحقيقية الموثقة، وارفع مستواك بالـ XP، وشارك في السحوبات.',
     createAccountTitle: 'إنشاء حساب جديد',
     createAccountSubtitle: 'انضم إلى المجتمع وابدأ بمشاركة حسابات ستيم الموثقة.',
@@ -106,5 +110,9 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     uploadHistory: 'سجل الرفع',
     noUploadsYet: 'لا توجد حسابات مرفوعة بعد.',
     sales: 'مبيعات',
+    claimForFree: 'فتح الحساب مجاناً',
+    likeToUnlock: 'ضع إعجاباً للفتح',
+    likePostTitle: 'أعجب بهذا المنشور لفتح البيانات',
+    likePostDesc: 'يتطلب الناشر وضع إعجاب قبل أن تتمكن من استلام الحساب.',
   },
 };

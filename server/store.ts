@@ -30,6 +30,7 @@ export interface StoredUser {
   referredBy?: string | null;
   referralsCount?: number;
   referralPointsEarned?: number;
+  statsUpdatedAt?: number;
   isSeededLeader?: boolean;
 }
 
@@ -378,7 +379,7 @@ function createInitialState(): DatabaseState {
       role,
       nameColor,
       badge,
-      bio: 'Verified SteamDrop community contributor.',
+      bio: 'Verified Steam Family community contributor.',
       createdAt: '2025-03-10T12:00:00.000Z',
       disabled: false,
       unlocksToday: 0,
@@ -405,7 +406,7 @@ function createInitialState(): DatabaseState {
   const giveaways: StoredGiveaway[] = [
     {
       id: 'gw-tg-drop',
-      title: 'SteamDrop Pro Membership Giveaway',
+      title: 'Steam Family Pro Membership Giveaway',
       description: 'Join our Telegram channel @omarr_rr1, message or check the pinned post for the entry code, and enter for a full year of Pro.',
       prize: '1-Year Pro VIP',
       status: 'active',

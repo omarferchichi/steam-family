@@ -215,11 +215,11 @@ export function LuckyWheelPage({
   const handleShareRef = async () => {
     if (!refStatus.shareUrl) return;
     const shareText = ar
-      ? `سجّل في SteamDrop عبر رابطي واحصل على +${refStatus.inviteeRewardPts} نقطة مجانية فوراً!`
-      : `Join SteamDrop using my invite link and get +${refStatus.inviteeRewardPts} free points instantly!`;
+      ? `سجّل في Steam Family عبر رابطي واحصل على +${refStatus.inviteeRewardPts} نقطة مجانية فوراً!`
+      : `Join Steam Family using my invite link and get +${refStatus.inviteeRewardPts} free points instantly!`;
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'SteamDrop', text: shareText, url: refStatus.shareUrl });
+        await navigator.share({ title: 'Steam Family', text: shareText, url: refStatus.shareUrl });
         return;
       } catch {
         // user cancelled or unsupported — fall back to copy
@@ -388,7 +388,7 @@ export function LuckyWheelPage({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6">
+    <div className="mx-auto max-w-3xl space-y-5 px-3 py-4 sm:space-y-6 sm:px-4 sm:py-6">
       {/* Header + Current Points Balance */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -433,7 +433,7 @@ export function LuckyWheelPage({
       )}
 
       {/* Section 1: Watch Ad for Instant Points */}
-      <section className="sd-fade-up sd-glass-teal rounded-[24px] border border-[#14C8A5]/35 bg-white p-5 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass-teal rounded-[24px] border border-[#14C8A5]/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
@@ -492,7 +492,7 @@ export function LuckyWheelPage({
       </section>
 
       {/* Section 2: Lucky Wheel */}
-      <section className="sd-fade-up sd-glass flex flex-col items-center rounded-[24px] border border-[#F5B942]/30 bg-white p-5 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass flex flex-col items-center rounded-[24px] border border-[#F5B942]/30 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex w-full flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942] ring-1 ring-[#F5B942]/30">
@@ -527,7 +527,7 @@ export function LuckyWheelPage({
           <div className="absolute -top-2 z-10 h-0 w-0 border-l-[12px] border-r-[12px] border-t-[20px] border-l-transparent border-r-transparent border-t-[#F5B942] drop-shadow" />
           <svg
             viewBox="0 0 260 260"
-            className="h-60 w-60 drop-shadow-xl sm:h-68 sm:w-68"
+            className="h-56 w-56 max-w-full drop-shadow-xl sm:h-68 sm:w-68"
             style={{
               transform: `rotate(${rotation}deg)`,
               transition: spinning ? 'transform 3.5s cubic-bezier(0.17, 0.67, 0.14, 1)' : 'none',
@@ -575,7 +575,7 @@ export function LuckyWheelPage({
         </div>
 
         {/* Exact probability legend */}
-        <div className="mt-6 grid w-full grid-cols-4 gap-2">
+        <div className="mt-6 grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
           {SEGMENTS.map((seg) => (
             <div
               key={seg.value}
@@ -643,7 +643,7 @@ export function LuckyWheelPage({
       </section>
 
       {/* Section 3: Referral Program (Invite Friends & Earn Points) */}
-      <section className="sd-fade-up sd-glass rounded-[24px] border border-sky-500/35 bg-white p-5 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass rounded-[24px] border border-sky-500/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30">
@@ -683,12 +683,12 @@ export function LuckyWheelPage({
                 readOnly
                 value={refStatus.shareUrl}
                 onClick={(e) => (e.currentTarget as HTMLInputElement).select()}
-                className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-800 outline-none dark:border-slate-700 dark:bg-[#0B1525] dark:text-slate-200"
+                className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-800 outline-none dark:border-slate-700 dark:bg-[#0B1525] dark:text-slate-200 sm:flex-1"
               />
               <button
                 type="button"
                 onClick={() => void handleCopyRef(refStatus.shareUrl, 'link')}
-                className="sd-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-extrabold text-[#07101C] hover:bg-sky-400"
+                className="sd-press inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-extrabold text-[#07101C] hover:bg-sky-400 sm:flex-initial"
               >
                 {copiedType === 'link' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {copiedType === 'link'
@@ -702,7 +702,7 @@ export function LuckyWheelPage({
               <button
                 type="button"
                 onClick={() => void handleShareRef()}
-                className="sd-press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/15 px-4 py-2.5 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/25"
+                className="sd-press inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/15 px-4 py-2.5 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/25 sm:flex-initial"
               >
                 <Share2 className="h-4 w-4" />
                 {ar ? 'مشاركة' : 'Share'}

@@ -13,6 +13,7 @@ import {
 import { AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { apiRequest } from '../lib/api';
 import {
+  loadDropsFromFirestore,
   loadFirestoreUserProfile,
   loadPublicProfileById,
   syncUserStatsToFirestore,
@@ -83,30 +84,42 @@ export function ProfilePage({
         apiRequest<ProfileStats>('/api/profile/stats').catch(() => null),
         loadFirestoreUserProfile(user.id).catch(() => null),
         loadPublicProfileById(user.id).catch(() => null),
-      ]).then(([serverStats, fsProfile, pubProfile]) => {
+        loadDropsFromFirestore(true).catch(() => [] as DropItem[]),
+      ]).then(([serverStats, fsProfile, pubProfile, cloudDrops]) => {
         if (!active) return;
-        const mergedLevel = Math.max(
-          1,
-          user.level || 1,
-          fsProfile?.level || 1,
-          pubProfile?.level || 1
+        const myCloudUploads = cloudDrops.filter((d) => d.publisherId === user.id);
+        const uploadsMap = new Map<string, DropItem>();
+        for (const u of serverStats?.uploads || []) uploadsMap.set(u.id, u);
+        for (const cd of myCloudUploads) {
+          if (!uploadsMap.has(cd.id)) uploadsMap.set(cd.id, cd);
+        }
+        const mergedUploads = Array.from(uploadsMap.values()).sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
         );
-        const mergedXp = Math.max(
-          1,
-          user.xp || 1,
-          fsProfile?.xp || 1,
-          pubProfile?.xp || 1,
-          mergedLevel > 1 ? (mergedLevel - 1) * 100 : 1
-        );
-        const finalLevel = Math.max(mergedLevel, Math.floor(mergedXp / 100) + 1);
-        const mergedPoints = Math.max(
-          0,
-          user.points || 0,
-          fsProfile?.points || 0,
-          pubProfile?.points || 0
-        );
+        const authCloud = fsProfile || pubProfile;
+        const rawLevel = authCloud
+          ? Math.max(1, Number(authCloud.level) || 1)
+          : Math.max(1, user.level || 1);
+        const rawXp = authCloud
+          ? Math.max(1, Number(authCloud.xp) || 1)
+          : Math.max(1, user.xp || 1);
+        const finalXp = Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1);
+        const finalLevel = Math.max(rawLevel, Math.floor(finalXp / 100) + 1);
+        const finalPoints =
+          fsProfile && typeof fsProfile.points === 'number'
+            ? Math.max(0, Math.floor(fsProfile.points))
+            : pubProfile && typeof pubProfile.points === 'number'
+            ? Math.max(0, Math.floor(pubProfile.points))
+            : Math.max(0, user.points || 0);
+        const finalPlan: 'free' | 'premium' | 'pro' =
+          fsProfile?.plan === 'pro' || fsProfile?.plan === 'premium' || fsProfile?.plan === 'free'
+            ? fsProfile.plan
+            : pubProfile?.plan === 'pro' || pubProfile?.plan === 'premium' || pubProfile?.plan === 'free'
+            ? pubProfile.plan
+            : user.plan;
         const uploadsCount = Math.max(
           0,
+          mergedUploads.length,
           serverStats?.uploadsCount || 0,
           fsProfile?.uploadsCount || 0,
           pubProfile?.uploadsCount || 0
@@ -119,23 +132,21 @@ export function ProfilePage({
         );
         setProfile({
           ...user,
-          xp: mergedXp,
+          xp: finalXp,
           level: finalLevel,
-          points: mergedPoints,
-          displayName: user.displayName || fsProfile?.displayName || pubProfile?.displayName || '',
-          avatarUrl: user.avatarUrl || fsProfile?.avatarUrl || pubProfile?.avatarUrl || '',
-          bio: user.bio || fsProfile?.bio || pubProfile?.bio || '',
-          nameColor:
-            user.nameColor && user.nameColor !== '#E2E8F0'
-              ? user.nameColor
-              : fsProfile?.nameColor || pubProfile?.nameColor || user.nameColor,
-          badge: user.badge || fsProfile?.badge || pubProfile?.badge || '',
+          points: finalPoints,
+          plan: finalPlan,
+          displayName: fsProfile?.displayName || pubProfile?.displayName || user.displayName || '',
+          avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || user.avatarUrl || '',
+          bio: fsProfile?.bio || pubProfile?.bio || user.bio || '',
+          nameColor: fsProfile?.nameColor || pubProfile?.nameColor || user.nameColor,
+          badge: fsProfile?.badge ?? pubProfile?.badge ?? user.badge ?? '',
         });
         setStats({
           uploadsCount,
           totalLikes,
           totalSales: serverStats?.totalSales || 0,
-          uploads: serverStats?.uploads || [],
+          uploads: mergedUploads,
         });
         // Only write upward counts; never overwrite cloud XP/level/points during a passive mount.
         if ((serverStats?.uploadsCount ?? 0) > 0 || (serverStats?.totalLikes ?? 0) > 0) {
@@ -156,8 +167,9 @@ export function ProfilePage({
           `/api/users/${encodeURIComponent(targetUserId)}/profile`
         ).catch((error) => ({ __error: error instanceof Error ? error.message : 'Profile not found.' })),
         loadPublicProfileById(targetUserId).catch(() => null),
+        loadDropsFromFirestore().catch(() => [] as DropItem[]),
       ])
-        .then(([serverRes, cloudPub]) => {
+        .then(([serverRes, cloudPub, cloudDrops]) => {
           if (!active) return;
           const serverOk = serverRes && !('__error' in serverRes);
           if (!serverOk && !cloudPub) {
@@ -165,42 +177,59 @@ export function ProfilePage({
             return;
           }
           const sp = serverOk ? serverRes.profile : null;
-          const mergedLevel = Math.max(1, sp?.level || 1, cloudPub?.level || 1);
-          const mergedXp = Math.max(
-            1,
-            sp?.xp || 1,
-            cloudPub?.xp || 1,
-            mergedLevel > 1 ? (mergedLevel - 1) * 100 : 1
+          const targetCloudUploads = cloudDrops.filter((d) => d.publisherId === targetUserId);
+          const uploadsMap = new Map<string, DropItem>();
+          if (serverOk) {
+            for (const u of serverRes.uploads || []) uploadsMap.set(u.id, u);
+          }
+          for (const cd of targetCloudUploads) {
+            if (!uploadsMap.has(cd.id)) uploadsMap.set(cd.id, cd);
+          }
+          const mergedUploads = Array.from(uploadsMap.values()).sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
           );
-          const finalLevel = Math.max(mergedLevel, Math.floor(mergedXp / 100) + 1);
-          const planRank: Record<string, number> = { free: 0, premium: 1, pro: 2 };
-          const spPlan = sp?.plan || 'free';
-          const cpPlan = cloudPub?.plan || 'free';
-          const plan = (planRank[cpPlan] ?? 0) > (planRank[spPlan] ?? 0) ? cpPlan : spPlan;
+          const rawLevel = cloudPub
+            ? Math.max(1, Number(cloudPub.level) || 1)
+            : Math.max(1, sp?.level || 1);
+          const rawXp = cloudPub
+            ? Math.max(1, Number(cloudPub.xp) || 1)
+            : Math.max(1, sp?.xp || 1);
+          const finalXp = Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1);
+          const finalLevel = Math.max(rawLevel, Math.floor(finalXp / 100) + 1);
+          const plan =
+            cloudPub?.plan === 'pro' || cloudPub?.plan === 'premium' || cloudPub?.plan === 'free'
+              ? cloudPub.plan
+              : sp?.plan || 'free';
+          const finalPoints =
+            cloudPub && typeof cloudPub.points === 'number'
+              ? Math.max(0, Math.floor(cloudPub.points))
+              : Math.max(0, sp?.points || 0);
 
           setProfile({
             id: sp?.id || cloudPub?.uid || targetUserId,
-            username: sp?.username || cloudPub?.username || 'Member',
-            displayName: sp?.displayName || cloudPub?.displayName || '',
-            avatarUrl: sp?.avatarUrl || cloudPub?.avatarUrl || '',
-            xp: mergedXp,
+            username: cloudPub?.username || sp?.username || 'Member',
+            displayName: cloudPub?.displayName || sp?.displayName || '',
+            avatarUrl: cloudPub?.avatarUrl || sp?.avatarUrl || '',
+            xp: finalXp,
             level: finalLevel,
-            points: Math.max(0, sp?.points || 0, cloudPub?.points || 0),
+            points: finalPoints,
             plan,
-            role: sp?.role || cloudPub?.role || 'user',
-            nameColor:
-              sp?.nameColor && sp.nameColor !== '#E2E8F0'
-                ? sp.nameColor
-                : cloudPub?.nameColor || sp?.nameColor || '#E2E8F0',
-            badge: sp?.badge || cloudPub?.badge || '',
-            bio: sp?.bio || cloudPub?.bio || '',
-            createdAt: sp?.createdAt || cloudPub?.createdAt || new Date().toISOString(),
+            role: cloudPub?.role || sp?.role || 'user',
+            nameColor: cloudPub?.nameColor || sp?.nameColor || '#E2E8F0',
+            badge: cloudPub?.badge ?? sp?.badge ?? '',
+            bio: cloudPub?.bio || sp?.bio || '',
+            createdAt: cloudPub?.createdAt || sp?.createdAt || new Date().toISOString(),
           });
           setStats({
-            uploadsCount: Math.max(0, (serverOk ? serverRes.uploadsCount : 0) || 0, cloudPub?.uploadsCount || 0),
+            uploadsCount: Math.max(
+              0,
+              mergedUploads.length,
+              (serverOk ? serverRes.uploadsCount : 0) || 0,
+              cloudPub?.uploadsCount || 0
+            ),
             totalLikes: Math.max(0, (serverOk ? serverRes.totalLikes : 0) || 0, cloudPub?.totalLikes || 0),
             totalSales: serverOk ? serverRes.totalSales : 0,
-            uploads: serverOk ? serverRes.uploads : [],
+            uploads: mergedUploads,
           });
         })
         .finally(() => {
@@ -248,7 +277,7 @@ export function ProfilePage({
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-6 px-4 py-6">
+    <div className="mx-auto max-w-xl space-y-5 px-3 py-4 sm:space-y-6 sm:px-4 sm:py-6">
       {!isMe && onBack && (
         <button
           type="button"
@@ -262,7 +291,7 @@ export function ProfilePage({
 
       {/* Main Profile Card matching screenshot */}
       <div className="overflow-hidden rounded-[24px] border border-slate-200 bg-white dark:border-slate-700/70 dark:bg-[#192231]">
-        <div className="px-6 pb-6 pt-7 text-center">
+        <div className="px-4 pb-5 pt-6 text-center sm:px-6 sm:pb-6 sm:pt-7">
           {/* Large centered avatar with overlapping level badge */}
           <div className="relative mx-auto flex h-32 w-32 items-center justify-center">
             <div className="flex h-32 w-32 items-center justify-center rounded-full border-2 border-slate-400/70 bg-[#1B2433] p-1.5 dark:border-slate-400/60">
@@ -279,15 +308,15 @@ export function ProfilePage({
           </div>
 
           {/* Display Name / Username & Join date */}
-          <h1 className="mt-5 flex items-center justify-center gap-2 font-display text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h1 className="mt-5 flex flex-wrap items-center justify-center gap-2 font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
             <span
               key={profile.nameColor}
-              className={getNameTextClass(profile.nameColor)}
+              className={`max-w-full break-words ${getNameTextClass(profile.nameColor)}`}
               style={getNameTextStyle(profile.nameColor)}
             >
               {shownName}
             </span>
-            <ProfileBadgeIcon badge={profile.badge} className="h-6 w-6" />
+            <ProfileBadgeIcon badge={profile.badge} className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
           </h1>
           {profile.displayName && (
             <p className="mt-0.5 text-xs font-semibold text-slate-400">@{profile.username}</p>
@@ -362,7 +391,7 @@ export function ProfilePage({
 
         {/* Action Row: Edit Profile + Logout (only on own profile) */}
         {isMe && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4 dark:border-slate-700/70">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 px-4 py-3.5 dark:border-slate-700/70 sm:gap-3 sm:px-6 sm:py-4">
             <button
               type="button"
               onClick={onEditProfile}
@@ -387,7 +416,7 @@ export function ProfilePage({
       {/* Upload History section matching screenshot */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2.5 font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+          <h2 className="flex items-center gap-2.5 font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
             <span className="h-6 w-1.5 rounded-full bg-[#14C8A5]" />
             {lang === 'ar' ? 'سجل الرفع' : 'Upload History'}
           </h2>

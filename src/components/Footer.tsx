@@ -4,12 +4,12 @@ import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
 
 export function Footer({ onNavigate }: { onNavigate: (page: AppPage) => void }) {
   return (
-    <footer className="mt-12 border-t border-slate-200 bg-white/60 pb-16 dark:border-[#1E334D]/70 dark:bg-[#070E19] md:pb-0">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
+    <footer className="mt-10 border-t border-slate-200 bg-white/60 pb-20 dark:border-[#1E334D]/70 dark:bg-[#070E19] sm:mt-12 md:pb-0">
+      <div className="mx-auto max-w-7xl px-3.5 py-8 sm:px-6 sm:py-10">
+        <div className="grid grid-cols-2 gap-5 sm:gap-8 md:grid-cols-4">
           <div className="space-y-2.5">
             <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Steam<span className="text-[#14C8A5]">Drop</span>
+              Steam <span className="text-[#14C8A5]">Family</span>
             </h3>
             <button
               type="button"
@@ -100,7 +100,7 @@ export function Footer({ onNavigate }: { onNavigate: (page: AppPage) => void }) 
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5 text-xs text-slate-500 dark:border-slate-800">
-          <span>SteamDrop — Watch. Unlock. Play.</span>
+          <span>Steam Family — Watch. Unlock. Play.</span>
           <a
             href={TELEGRAM_URL}
             target="_blank"

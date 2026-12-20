@@ -25,7 +25,7 @@ export function DropCard({ drop, onOpen, onOpenProfile }: DropCardProps) {
           onOpen(drop.id);
         }
       }}
-      className="sd-press sd-glass group flex h-full w-full min-w-0 cursor-pointer flex-col gap-3 rounded-[20px] border border-slate-200 bg-white p-5 text-start shadow-sm hover:border-[#14C8A5]/50 dark:border-[#243B55]"
+      className="sd-press sd-glass group flex h-full w-full min-w-0 cursor-pointer flex-col gap-3 rounded-[20px] border border-slate-200 bg-white p-4 text-start shadow-sm hover:border-[#14C8A5]/50 dark:border-[#243B55] sm:p-5"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -36,6 +36,10 @@ export function DropCard({ drop, onOpen, onOpenProfile }: DropCardProps) {
           ) : drop.pointsCost > 0 ? (
             <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300 ring-1 ring-amber-500/35">
               <Coins className="h-3 w-3" /> {drop.pointsCost} pts
+            </span>
+          ) : drop.unlockRequirement === 'like' ? (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-400 ring-1 ring-emerald-500/35">
+              <Heart className="h-3 w-3" /> Like to Unlock
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-400 ring-1 ring-emerald-500/35">
@@ -116,14 +120,14 @@ export function DropCard({ drop, onOpen, onOpenProfile }: DropCardProps) {
           {(drop.publisherUploadsCount ?? 0) > 0 && (
             <span
               title={`${drop.publisherUploadsCount} published`}
-              className="shrink-0 rounded bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-bold text-[#14C8A5] dark:bg-teal-500/15"
+              className="hidden shrink-0 rounded bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-bold text-[#14C8A5] dark:bg-teal-500/15 min-[375px]:inline-block"
             >
               {drop.publisherUploadsCount} 🎮
             </span>
           )}
         </button>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <span className="inline-flex items-center gap-1">
             <Eye className="h-3.5 w-3.5" /> {drop.views}
           </span>

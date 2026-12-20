@@ -39,8 +39,10 @@ import {
   deleteProductFromFirestore,
   saveGiveawayToFirestore,
   deleteGiveawayFromFirestore,
+  deleteUserFromFirestore,
   loadAllCloudCatalog,
   loadDropSecretsForAdmin,
+  loadUsersForAdminFromFirestore,
   restoreFullBackupToFirestore,
   syncUserStatsToFirestore,
   type CloudAppConfig,
@@ -296,15 +298,118 @@ export function AdminPanelPage({
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<AdminOverview>('/api/admin/overview');
-      setData(res);
-      setAnnouncement(res.config.announcement || '');
-      setAnnouncementImageUrl(res.config.announcementImageUrl || '');
-      setTelegramHandle(res.config.telegramHandle || '@omarr_rr1');
-      setTelegramUrl(res.config.telegramUrl || 'https://t.me/omarr_rr1');
-      setDailyLimit(res.config.dailyFreeUnlockLimit || 5);
-      setReportThreshold(res.config.autoDisableReportThreshold || 3);
-      setMaintenanceMode(Boolean(res.config.maintenanceMode));
+      const [serverRes, cloud, cloudUsers] = await Promise.all([
+        apiRequest<AdminOverview>('/api/admin/overview').catch(() => null),
+        loadAllCloudCatalog().catch(() => null),
+        loadUsersForAdminFromFirestore().catch(() => []),
+      ]);
+
+      const mergedConfig: CloudAppConfig = {
+        dailyFreeUnlockLimit: cloud?.config?.dailyFreeUnlockLimit ?? serverRes?.config.dailyFreeUnlockLimit ?? 5,
+        autoDisableReportThreshold: cloud?.config?.autoDisableReportThreshold ?? serverRes?.config.autoDisableReportThreshold ?? 3,
+        telegramHandle: cloud?.config?.telegramHandle || serverRes?.config.telegramHandle || '@omarr_rr1',
+        telegramUrl: cloud?.config?.telegramUrl || serverRes?.config.telegramUrl || 'https://t.me/omarr_rr1',
+        announcement: cloud?.config?.announcement ?? serverRes?.config.announcement ?? '',
+        announcementImageUrl: cloud?.config?.announcementImageUrl ?? serverRes?.config.announcementImageUrl ?? '',
+        maintenanceMode: cloud?.config?.maintenanceMode ?? serverRes?.config.maintenanceMode ?? false,
+      };
+
+      const dropsMap = new Map<string, AdminDrop>();
+      for (const d of serverRes?.drops || []) dropsMap.set(d.id, d);
+      for (const cd of cloud?.drops || []) {
+        const prev = dropsMap.get(cd.id);
+        dropsMap.set(cd.id, {
+          ...(prev || cd),
+          ...cd,
+          views: prev?.views ?? cd.views ?? 0,
+          likesCount: Math.max(prev?.likesCount ?? 0, cd.likesCount ?? 0),
+          commentsCount: Math.max(prev?.commentsCount ?? 0, cd.commentsCount ?? 0),
+          reportsCount: prev?.reportsCount ?? cd.reportsCount ?? 0,
+          status: cd.status === 'disabled' ? 'disabled' : 'active',
+          pinned: Boolean(cd.pinned),
+        });
+      }
+      const mergedDrops = Array.from(dropsMap.values()).sort(
+        (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt)
+      );
+
+      const prodMap = new Map<string, CloudStoreProduct>();
+      for (const p of serverRes?.products || []) prodMap.set(p.id, p);
+      for (const cp of cloud?.products || []) prodMap.set(cp.id, cp);
+      const mergedProducts = Array.from(prodMap.values());
+
+      const gwMap = new Map<string, AdminGiveaway>();
+      for (const g of serverRes?.giveaways || []) gwMap.set(g.id, g);
+      for (const cg of cloud?.giveaways || []) {
+        const prev = gwMap.get(cg.id);
+        gwMap.set(cg.id, {
+          ...prev,
+          ...cg,
+          entriesCount: prev?.entriesCount ?? 0,
+        });
+      }
+      const mergedGiveaways = Array.from(gwMap.values());
+
+      const userMap = new Map<string, AdminUserRow>();
+      for (const u of serverRes?.users || []) userMap.set(u.id, u);
+      for (const cu of cloudUsers) {
+        const prev = userMap.get(cu.id);
+        if (!prev) {
+          userMap.set(cu.id, {
+            id: cu.id,
+            email: cu.email,
+            username: cu.username,
+            displayName: cu.displayName,
+            plan: cu.plan,
+            role: cu.role,
+            xp: cu.xp,
+            level: cu.level,
+            points: cu.points,
+            disabled: cu.disabled,
+            createdAt: cu.createdAt,
+          });
+        } else {
+          const cloudXp = Math.max(1, cu.xp || 1);
+          const cloudLevel = Math.max(1, cu.level || 1, Math.floor(cloudXp / 100) + 1);
+          userMap.set(cu.id, {
+            ...prev,
+            email: cu.email || prev.email,
+            username: cu.username || prev.username,
+            displayName: cu.displayName || prev.displayName,
+            plan: cu.plan,
+            xp: cloudXp,
+            level: cloudLevel,
+            points: Math.max(0, Math.floor(cu.points || 0)),
+            disabled: cu.disabled,
+          });
+        }
+      }
+      const mergedUsers = Array.from(userMap.values()).sort((a, b) => b.xp - a.xp);
+
+      const merged: AdminOverview = {
+        config: mergedConfig,
+        drops: mergedDrops,
+        products: mergedProducts,
+        giveaways: mergedGiveaways,
+        users: mergedUsers,
+        stats: {
+          usersCount: mergedUsers.length,
+          dropsCount: mergedDrops.length,
+          activeDropsCount: mergedDrops.filter((d) => d.status === 'active').length,
+          productsCount: mergedProducts.length,
+          giveawaysCount: mergedGiveaways.length,
+          commentsCount: serverRes?.stats.commentsCount ?? 0,
+          codesCount: serverRes?.stats.codesCount ?? 0,
+        },
+      };
+      setData(merged);
+      setAnnouncement(mergedConfig.announcement || '');
+      setAnnouncementImageUrl(mergedConfig.announcementImageUrl || '');
+      setTelegramHandle(mergedConfig.telegramHandle || '@omarr_rr1');
+      setTelegramUrl(mergedConfig.telegramUrl || 'https://t.me/omarr_rr1');
+      setDailyLimit(mergedConfig.dailyFreeUnlockLimit || 5);
+      setReportThreshold(mergedConfig.autoDisableReportThreshold || 3);
+      setMaintenanceMode(Boolean(mergedConfig.maintenanceMode));
     } catch (err) {
       flash('err', err instanceof Error ? err.message : ar ? 'فشل تحميل بيانات الإدارة.' : 'Failed to load admin overview.');
     } finally {
@@ -356,13 +461,19 @@ export function AdminPanelPage({
         autoDisableReportThreshold: Math.max(1, Math.min(100, Number(reportThreshold) || 3)),
         maintenanceMode,
       };
-      const res = await apiRequest<{ config: CloudAppConfig }>('/api/admin/config', {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
-      await saveConfigToFirestore(res.config).catch(() => {});
-      onConfigUpdated(res.config);
-      flash('ok', ar ? 'تم حفظ الإعدادات في السيرفر والسحابة!' : 'Settings saved to server & cloud!');
+      let savedCfg = payload;
+      try {
+        const res = await apiRequest<{ config: CloudAppConfig }>('/api/admin/config', {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        savedCfg = res.config;
+      } catch {
+        // Persist directly to Firestore even if server API fails
+      }
+      await saveConfigToFirestore(savedCfg);
+      onConfigUpdated(savedCfg);
+      flash('ok', ar ? 'تم حفظ الإعدادات في السحابة بنجاح!' : 'Settings saved to Cloud Firestore!');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : ar ? 'فشل الحفظ.' : 'Save failed.');
     } finally {
@@ -495,17 +606,25 @@ export function AdminPanelPage({
   const handleDropPatch = async (id: string, patch: Record<string, unknown>) => {
     setBusy(true);
     try {
-      const res = await apiRequest<{ drop: AdminDrop }>(`/api/admin/drops/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
-      await saveDropToFirestore(res.drop, true).catch(() => {});
+      const existing = data?.drops.find((d) => d.id === id);
+      let nextDrop: AdminDrop | null = existing ? ({ ...existing, ...(patch as Partial<AdminDrop>) } as AdminDrop) : null;
+      try {
+        const res = await apiRequest<{ drop: AdminDrop }>(`/api/admin/drops/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch),
+        });
+        nextDrop = res.drop;
+      } catch {
+        // Drop may only exist in Firestore on a cold serverless instance
+      }
+      if (!nextDrop) throw new Error(ar ? 'لم يتم العثور على الحساب.' : 'Drop not found.');
+      await saveDropToFirestore(nextDrop, true);
       setData((prev) =>
-        prev ? { ...prev, drops: prev.drops.map((d) => (d.id === id ? res.drop : d)) } : prev
+        prev ? { ...prev, drops: prev.drops.map((d) => (d.id === id ? nextDrop! : d)) } : prev
       );
       setEditingDropId(null);
       onDropsChanged();
-      flash('ok', ar ? 'تم تحديث الحساب وحفظه.' : 'Drop updated & saved.');
+      flash('ok', ar ? 'تم تحديث الحساب وحفظه في السحابة.' : 'Drop updated & saved to cloud.');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : 'Update failed.');
     } finally {
@@ -516,8 +635,8 @@ export function AdminPanelPage({
   const handleDropDelete = async (id: string) => {
     setBusy(true);
     try {
-      await apiRequest(`/api/admin/drops/${id}`, { method: 'DELETE' });
-      await deleteDropFromFirestore(id).catch(() => {});
+      await apiRequest(`/api/admin/drops/${id}`, { method: 'DELETE' }).catch(() => {});
+      await deleteDropFromFirestore(id);
       setData((prev) =>
         prev
           ? {
@@ -529,7 +648,7 @@ export function AdminPanelPage({
       );
       setConfirmDeleteId(null);
       onDropsChanged();
-      flash('ok', ar ? 'تم حذف الحساب نهائياً.' : 'Drop deleted permanently.');
+      flash('ok', ar ? 'تم حذف الحساب نهائياً من السحابة.' : 'Drop deleted permanently from cloud.');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : 'Delete failed.');
     } finally {
@@ -541,13 +660,31 @@ export function AdminPanelPage({
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await apiRequest<{ product: CloudStoreProduct }>('/api/admin/products', {
-        method: 'POST',
-        body: JSON.stringify(newProd),
-      });
-      await saveProductToFirestore(res.product).catch(() => {});
+      let created: CloudStoreProduct = {
+        id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: newProd.title.trim(),
+        category: newProd.category.trim() || 'VIP',
+        pricePoints: Math.max(0, Number(newProd.pricePoints) || 0),
+        inStock: Number(newProd.stockCount) > 0,
+        stockCount: Math.max(0, Number(newProd.stockCount) || 0),
+        rating: 5,
+        gradient: 'from-teal-500/40 via-slate-800 to-indigo-900',
+        tag: newProd.tag.trim() || 'ITEM',
+        description: newProd.description.trim(),
+        imageUrl: newProd.imageUrl.trim(),
+      };
+      try {
+        const res = await apiRequest<{ product: CloudStoreProduct }>('/api/admin/products', {
+          method: 'POST',
+          body: JSON.stringify(newProd),
+        });
+        created = res.product;
+      } catch {
+        // Persist directly to Firestore
+      }
+      await saveProductToFirestore(created);
       setData((prev) =>
-        prev ? { ...prev, products: [res.product, ...prev.products] } : prev
+        prev ? { ...prev, products: [created, ...prev.products.filter((p) => p.id !== created.id)] } : prev
       );
       setNewProd({ title: '', category: 'VIP', pricePoints: 100, stockCount: 10, tag: 'HOT', description: '', imageUrl: '' });
       flash('ok', ar ? 'تمت إضافة المنتج وحفظه في السحابة.' : 'Product added & synced to cloud.');
@@ -561,16 +698,35 @@ export function AdminPanelPage({
   const handleSaveProduct = async (id: string) => {
     setBusy(true);
     try {
-      const res = await apiRequest<{ product: CloudStoreProduct }>(`/api/admin/products/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(prodDraft),
-      });
-      await saveProductToFirestore(res.product).catch(() => {});
+      const existing = data?.products.find((p) => p.id === id);
+      let updated: CloudStoreProduct = {
+        id,
+        category: existing?.category || 'Item',
+        rating: existing?.rating || 5,
+        gradient: existing?.gradient || 'from-teal-500/40 via-slate-800 to-indigo-900',
+        title: prodDraft.title.trim() || existing?.title || 'Product',
+        pricePoints: Math.max(0, Number(prodDraft.pricePoints) || 0),
+        stockCount: Math.max(0, Number(prodDraft.stockCount) || 0),
+        inStock: Number(prodDraft.stockCount) > 0,
+        tag: prodDraft.tag.trim() || existing?.tag || 'ITEM',
+        description: prodDraft.description.trim(),
+        imageUrl: prodDraft.imageUrl.trim(),
+      };
+      try {
+        const res = await apiRequest<{ product: CloudStoreProduct }>(`/api/admin/products/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(prodDraft),
+        });
+        updated = res.product;
+      } catch {
+        // Persist directly to Firestore
+      }
+      await saveProductToFirestore(updated);
       setData((prev) =>
-        prev ? { ...prev, products: prev.products.map((p) => (p.id === id ? res.product : p)) } : prev
+        prev ? { ...prev, products: prev.products.map((p) => (p.id === id ? updated : p)) } : prev
       );
       setEditingProdId(null);
-      flash('ok', ar ? 'تم تعديل المنتج.' : 'Product updated.');
+      flash('ok', ar ? 'تم تعديل المنتج وحفظه في السحابة.' : 'Product updated & saved to cloud.');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : 'Update failed.');
     } finally {
@@ -581,13 +737,13 @@ export function AdminPanelPage({
   const handleDeleteProduct = async (id: string) => {
     setBusy(true);
     try {
-      await apiRequest(`/api/admin/products/${id}`, { method: 'DELETE' });
-      await deleteProductFromFirestore(id).catch(() => {});
+      await apiRequest(`/api/admin/products/${id}`, { method: 'DELETE' }).catch(() => {});
+      await deleteProductFromFirestore(id);
       setData((prev) =>
         prev ? { ...prev, products: prev.products.filter((p) => p.id !== id) } : prev
       );
       setConfirmDeleteId(null);
-      flash('ok', ar ? 'تم حذف المنتج.' : 'Product deleted.');
+      flash('ok', ar ? 'تم حذف المنتج من السحابة.' : 'Product deleted from cloud.');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : 'Delete failed.');
     } finally {
@@ -599,13 +755,32 @@ export function AdminPanelPage({
     e.preventDefault();
     setBusy(true);
     try {
-      const res = await apiRequest<{ giveaway: AdminGiveaway }>('/api/admin/giveaways', {
-        method: 'POST',
-        body: JSON.stringify(newGw),
-      });
-      await saveGiveawayToFirestore(res.giveaway).catch(() => {});
+      let created: AdminGiveaway = {
+        id: `gw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: newGw.title.trim(),
+        prize: newGw.prize.trim(),
+        status: 'active',
+        maxEntries: Math.max(1, Number(newGw.maxEntries) || 500),
+        endsAt: newGw.endsAt.trim(),
+        taskLabel: newGw.taskLabel.trim(),
+        taskUrl: newGw.taskUrl.trim() || 'https://t.me/omarr_rr1',
+        description: newGw.description.trim(),
+        imageUrl: newGw.imageUrl.trim(),
+        winner: null,
+        entriesCount: 0,
+      };
+      try {
+        const res = await apiRequest<{ giveaway: AdminGiveaway }>('/api/admin/giveaways', {
+          method: 'POST',
+          body: JSON.stringify(newGw),
+        });
+        created = res.giveaway;
+      } catch {
+        // Persist directly to Firestore
+      }
+      await saveGiveawayToFirestore(created);
       setData((prev) =>
-        prev ? { ...prev, giveaways: [res.giveaway, ...prev.giveaways] } : prev
+        prev ? { ...prev, giveaways: [created, ...prev.giveaways.filter((g) => g.id !== created.id)] } : prev
       );
       setNewGw({ title: '', prize: '', maxEntries: 500, endsAt: 'Dec 31, 2027', taskLabel: 'Join Telegram @omarr_rr1', taskUrl: 'https://t.me/omarr_rr1', description: '', imageUrl: '' });
       flash('ok', ar ? 'تم إنشاء السحب وحفظه في السحابة.' : 'Giveaway created & synced to cloud.');
@@ -619,16 +794,36 @@ export function AdminPanelPage({
   const handlePatchGiveaway = async (id: string, patch: Record<string, unknown>) => {
     setBusy(true);
     try {
-      const res = await apiRequest<{ giveaway: AdminGiveaway }>(`/api/admin/giveaways/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
-      await saveGiveawayToFirestore(res.giveaway).catch(() => {});
+      const existing = data?.giveaways.find((g) => g.id === id);
+      let updated: AdminGiveaway = {
+        id,
+        title: typeof patch.title === 'string' ? patch.title : existing?.title || 'Giveaway',
+        prize: typeof patch.prize === 'string' ? patch.prize : existing?.prize || 'Prize',
+        description: typeof patch.description === 'string' ? patch.description : existing?.description || '',
+        status: patch.status === 'ended' ? 'ended' : patch.status === 'active' ? 'active' : existing?.status || 'active',
+        maxEntries: typeof patch.maxEntries === 'number' ? patch.maxEntries : existing?.maxEntries || 500,
+        endsAt: typeof patch.endsAt === 'string' ? patch.endsAt : existing?.endsAt || '',
+        taskLabel: typeof patch.taskLabel === 'string' ? patch.taskLabel : existing?.taskLabel || '',
+        taskUrl: typeof patch.taskUrl === 'string' ? patch.taskUrl : existing?.taskUrl || 'https://t.me/omarr_rr1',
+        winner: patch.winner !== undefined ? (typeof patch.winner === 'string' ? patch.winner : null) : existing?.winner ?? null,
+        imageUrl: typeof patch.imageUrl === 'string' ? patch.imageUrl : existing?.imageUrl || '',
+        entriesCount: existing?.entriesCount ?? 0,
+      };
+      try {
+        const res = await apiRequest<{ giveaway: AdminGiveaway }>(`/api/admin/giveaways/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch),
+        });
+        updated = res.giveaway;
+      } catch {
+        // Persist directly to Firestore
+      }
+      await saveGiveawayToFirestore(updated);
       setData((prev) =>
-        prev ? { ...prev, giveaways: prev.giveaways.map((g) => (g.id === id ? res.giveaway : g)) } : prev
+        prev ? { ...prev, giveaways: prev.giveaways.map((g) => (g.id === id ? updated : g)) } : prev
       );
       setEditingGwId(null);
-      flash('ok', ar ? 'تم تحديث السحب.' : 'Giveaway updated.');
+      flash('ok', ar ? 'تم تحديث السحب وحفظه في السحابة.' : 'Giveaway updated & saved to cloud.');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : 'Update failed.');
     } finally {
@@ -639,13 +834,13 @@ export function AdminPanelPage({
   const handleDeleteGiveaway = async (id: string) => {
     setBusy(true);
     try {
-      await apiRequest(`/api/admin/giveaways/${id}`, { method: 'DELETE' });
-      await deleteGiveawayFromFirestore(id).catch(() => {});
+      await apiRequest(`/api/admin/giveaways/${id}`, { method: 'DELETE' }).catch(() => {});
+      await deleteGiveawayFromFirestore(id);
       setData((prev) =>
         prev ? { ...prev, giveaways: prev.giveaways.filter((g) => g.id !== id) } : prev
       );
       setConfirmDeleteId(null);
-      flash('ok', ar ? 'تم حذف السحب.' : 'Giveaway deleted.');
+      flash('ok', ar ? 'تم حذف السحب من السحابة.' : 'Giveaway deleted from cloud.');
     } catch (err) {
       flash('err', err instanceof Error ? err.message : 'Delete failed.');
     } finally {
@@ -657,17 +852,54 @@ export function AdminPanelPage({
     setBusy(true);
     try {
       const targetRow = data?.users.find((u) => u.id === id);
-      const res = await apiRequest<{ user: AuthUser }>(`/api/admin/users/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      });
+      const updatedPlan: 'free' | 'premium' | 'pro' =
+        patch.plan === 'pro' || patch.plan === 'premium' || patch.plan === 'free'
+          ? patch.plan
+          : targetRow?.plan || 'free';
+      const updatedPoints =
+        typeof patch.points === 'number'
+          ? Math.max(0, Math.floor(patch.points))
+          : targetRow?.points ?? 0;
+      const updatedXp =
+        typeof patch.xp === 'number'
+          ? Math.max(1, Math.floor(patch.xp))
+          : typeof patch.level === 'number'
+          ? Math.max(1, (Math.max(1, Math.floor(patch.level)) - 1) * 100)
+          : targetRow?.xp ?? 1;
+      const updatedLevel =
+        typeof patch.level === 'number'
+          ? Math.max(1, Math.floor(patch.level))
+          : Math.max(1, Math.floor(updatedXp / 100) + 1);
+      const updatedPlanUntil: string | null | undefined =
+        patch.plan === 'free'
+          ? null
+          : patch.plan === 'premium' || patch.plan === 'pro'
+          ? new Date(Date.now() + 30 * 86400_000).toISOString()
+          : undefined;
       const nextDisabled = Boolean(patch.disabled ?? targetRow?.disabled ?? false);
+
+      let serverUser: AuthUser | null = null;
+      try {
+        const res = await apiRequest<{ user: AuthUser }>(`/api/admin/users/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            plan: updatedPlan,
+            points: updatedPoints,
+            xp: updatedXp,
+            level: updatedLevel,
+            disabled: nextDisabled,
+          }),
+        });
+        serverUser = res.user;
+      } catch {
+        // Persist directly to Firestore even if server API fails
+      }
       const syncResult = await syncUserStatsToFirestore(id, {
-        xp: res.user.xp,
-        level: res.user.level,
-        points: res.user.points,
-        plan: res.user.plan,
-        planUntil: res.user.planUntil,
+        xp: updatedXp,
+        level: updatedLevel,
+        points: updatedPoints,
+        plan: updatedPlan,
+        ...(updatedPlanUntil !== undefined ? { planUntil: updatedPlanUntil } : {}),
         disabled: nextDisabled,
       });
       setData((prev) =>
@@ -678,10 +910,10 @@ export function AdminPanelPage({
                 u.id === id
                   ? {
                       ...u,
-                      plan: res.user.plan,
-                      points: res.user.points,
-                      xp: res.user.xp,
-                      level: res.user.level,
+                      plan: updatedPlan,
+                      points: updatedPoints,
+                      xp: updatedXp,
+                      level: updatedLevel,
                       disabled: nextDisabled,
                     }
                   : u
@@ -690,7 +922,15 @@ export function AdminPanelPage({
           : prev
       );
       if (id === user.id) {
-        onUserUpdated?.(res.user);
+        onUserUpdated?.(
+          serverUser || {
+            ...user,
+            plan: updatedPlan,
+            points: updatedPoints,
+            xp: updatedXp,
+            level: updatedLevel,
+          }
+        );
       }
       setEditingUserId(null);
       if (syncResult.userUpdated || syncResult.publicUpdated) {
@@ -713,7 +953,8 @@ export function AdminPanelPage({
   const handleDeleteUser = async (id: string) => {
     setBusy(true);
     try {
-      await apiRequest(`/api/admin/users/${id}`, { method: 'DELETE' });
+      await apiRequest(`/api/admin/users/${id}`, { method: 'DELETE' }).catch(() => {});
+      await deleteUserFromFirestore(id);
       setData((prev) =>
         prev ? { ...prev, users: prev.users.filter((u) => u.id !== id) } : prev
       );
@@ -736,7 +977,7 @@ export function AdminPanelPage({
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6">
+    <div className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -752,7 +993,7 @@ export function AdminPanelPage({
             type="button"
             disabled={busy}
             onClick={handleCloudSync}
-            className="sd-press inline-flex items-center gap-2 rounded-xl border border-[#14C8A5]/40 bg-[#14C8A5]/10 px-3.5 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-50"
+            className="sd-press inline-flex items-center gap-2 rounded-xl border border-[#14C8A5]/40 bg-[#14C8A5]/10 px-3 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-50 sm:px-3.5"
           >
             <Cloud className="h-4 w-4" />
             {ar ? 'مزامنة / حفظ في السحابة' : 'Sync / Backup Cloud'}
@@ -760,7 +1001,7 @@ export function AdminPanelPage({
           <button
             type="button"
             onClick={onOpenOwnerCodes}
-            className="sd-press inline-flex items-center gap-2 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 px-3.5 py-2 text-xs font-extrabold text-[#F5B942] hover:bg-[#F5B942]/20"
+            className="sd-press inline-flex items-center gap-2 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 px-3 py-2 text-xs font-extrabold text-[#F5B942] hover:bg-[#F5B942]/20 sm:px-3.5"
           >
             <KeyRound className="h-4 w-4" />
             {ar ? 'صانع الأكواد' : 'Code Generator'}
@@ -777,14 +1018,16 @@ export function AdminPanelPage({
       </div>
 
       {/* Header Banner */}
-      <section className="rounded-[22px] border border-[#F5B942]/35 bg-gradient-to-br from-[#1E293B] via-[#111827] to-[#0F172A] p-6 text-white">
+      <section className="rounded-[22px] border border-[#F5B942]/35 bg-gradient-to-br from-[#1E293B] via-[#111827] to-[#0F172A] p-4 text-white sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#F5B942]">
-              <ShieldCheck className="h-4 w-4" />
-              {ar ? 'صلاحية المالك ونائب المالك' : 'Owner & Co-Owner Access'} · {OWNER_EMAIL} · {CO_OWNER_EMAIL}
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5 break-all text-xs font-bold text-[#F5B942]">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>
+                {ar ? 'صلاحية المالك ونائب المالك' : 'Owner & Co-Owner Access'} · {OWNER_EMAIL} · {CO_OWNER_EMAIL}
+              </span>
             </div>
-            <h1 className="font-display text-2xl font-extrabold md:text-3xl">
+            <h1 className="font-display text-xl font-extrabold sm:text-2xl md:text-3xl">
               {ar ? 'لوحة تحكم الأدمن' : 'Admin Control Panel'}
             </h1>
             <p className="text-xs text-slate-300">
@@ -795,7 +1038,7 @@ export function AdminPanelPage({
           </div>
 
           {data && (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <div className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:grid-cols-5">
               {[
                 { label: ar ? 'الأعضاء' : 'Users', val: data.stats.usersCount },
                 { label: ar ? 'الحسابات' : 'Drops', val: data.stats.dropsCount },
@@ -803,9 +1046,9 @@ export function AdminPanelPage({
                 { label: ar ? 'السحوبات' : 'Giveaways', val: data.stats.giveawaysCount },
                 { label: ar ? 'التعليقات' : 'Comments', val: data.stats.commentsCount },
               ].map((s) => (
-                <div key={s.label} className="rounded-xl border border-slate-700/70 bg-[#0F172A]/80 px-3 py-2 text-center">
+                <div key={s.label} className="rounded-xl border border-slate-700/70 bg-[#0F172A]/80 px-2 py-2 text-center sm:px-3">
                   <p className="font-display text-lg font-extrabold text-[#14C8A5]">{s.val}</p>
-                  <p className="text-[10px] font-semibold text-slate-400">{s.label}</p>
+                  <p className="truncate text-[10px] font-semibold text-slate-400">{s.label}</p>
                 </div>
               ))}
             </div>
@@ -826,7 +1069,7 @@ export function AdminPanelPage({
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5 sm:gap-2">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -835,7 +1078,7 @@ export function AdminPanelPage({
               setTab(item.id);
               setConfirmDeleteId(null);
             }}
-            className={`sd-press inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold ${
+            className={`sd-press inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
               tab === item.id
                 ? 'bg-[#14C8A5] text-[#0B1120]'
                 : 'border border-slate-200 bg-white text-slate-700 hover:border-[#14C8A5]/50 dark:border-slate-700 dark:bg-[#1E293B] dark:text-slate-200'
@@ -856,7 +1099,7 @@ export function AdminPanelPage({
             <div className="space-y-5">
               <form
                 onSubmit={handleSaveConfig}
-                className="space-y-4 rounded-[22px] border border-slate-200 bg-white p-6 dark:border-slate-700/70 dark:bg-[#1E293B]"
+                className="space-y-4 rounded-[22px] border border-slate-200 bg-white p-4 dark:border-slate-700/70 dark:bg-[#1E293B] sm:p-6"
               >
                 <h2 className="font-display text-lg font-extrabold">{ar ? 'إعدادات الموقع العامة' : 'Global Site Settings'}</h2>
 
@@ -868,7 +1111,7 @@ export function AdminPanelPage({
                     value={announcement}
                     maxLength={300}
                     onChange={(e) => setAnnouncement(e.target.value)}
-                    placeholder={ar ? 'مثال: مرحباً بكم في SteamDrop — سحب جديد الليلة!' : 'e.g. Welcome to SteamDrop — new giveaway tonight!'}
+                    placeholder={ar ? 'مثال: مرحباً بكم في Steam Family — سحب جديد الليلة!' : 'e.g. Welcome to Steam Family — new giveaway tonight!'}
                     className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
                   />
                 </label>
@@ -1602,13 +1845,13 @@ export function AdminPanelPage({
                             value={winnerDrafts[g.id] ?? g.winner ?? ''}
                             onChange={(e) => setWinnerDrafts({ ...winnerDrafts, [g.id]: e.target.value })}
                             placeholder={ar ? 'اسم الفائز...' : 'Winner username...'}
-                            className="flex-1 rounded-lg border border-slate-700 bg-[#0F172A] px-3 py-1.5 text-xs text-white"
+                            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#0F172A] px-3 py-1.5 text-xs text-white"
                           />
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => handlePatchGiveaway(g.id, { winner: winnerDrafts[g.id] ?? '', status: 'ended' })}
-                            className="rounded-lg bg-[#F5B942] px-3 py-1.5 text-xs font-extrabold text-[#0B1120]"
+                            className="shrink-0 rounded-lg bg-[#F5B942] px-3 py-1.5 text-xs font-extrabold text-[#0B1120]"
                           >
                             {ar ? 'تعيين الفائز' : 'Set Winner'}
                           </button>

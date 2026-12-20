@@ -22,9 +22,9 @@ export function BottomNav({ page, lang, onNavigate }: BottomNavProps) {
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 backdrop-blur-lg dark:border-[#1E334D]/80 dark:bg-[#08111E]/95 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-[#1E334D]/80 dark:bg-[#08111E]/95 md:hidden"
     >
-      <div className="mx-auto grid h-14 max-w-lg grid-cols-5 items-center px-1">
+      <div className="mx-auto grid h-13 max-w-lg grid-cols-5 items-center px-1 sm:h-14">
         {items.map((item) => {
           const Icon = item.icon;
           const active = item.match.includes(page);

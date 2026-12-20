@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Coins, Disc3, PlayCircle, Search, ShoppingBag, Star } from 'lucide-react';
 import { AuthUser, Lang, StoreProduct } from '../types/steamdrop';
 import { ApiError, apiRequest } from '../lib/api';
+import { loadProductsFromFirestore } from '../lib/firebase';
 
 interface StorePageProps {
   lang?: Lang;
@@ -18,9 +19,31 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel }: Sto
   const [errNotice, setErrNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    apiRequest<{ products: StoreProduct[] }>('/api/store')
-      .then((d) => setProducts(d.products))
-      .catch(() => {});
+    Promise.all([
+      apiRequest<{ products: StoreProduct[] }>('/api/store').catch(() => ({ products: [] as StoreProduct[] })),
+      loadProductsFromFirestore().catch(() => []),
+    ]).then(([srv, cloud]) => {
+      const map = new Map<string, StoreProduct>();
+      for (const p of srv.products || []) {
+        map.set(p.id, p);
+      }
+      for (const cp of cloud) {
+        map.set(cp.id, {
+          id: cp.id,
+          title: cp.title,
+          category: cp.category || 'Item',
+          pricePoints: Number(cp.pricePoints) || 0,
+          inStock: Boolean(cp.inStock),
+          stockCount: Number(cp.stockCount) || 0,
+          rating: Number(cp.rating) || 5,
+          gradient: cp.gradient || 'from-teal-500/40 via-slate-800 to-indigo-900',
+          tag: cp.tag || 'ITEM',
+          description: cp.description || '',
+          imageUrl: cp.imageUrl || '',
+        });
+      }
+      setProducts(Array.from(map.values()));
+    });
   }, []);
 
   const filtered = products.filter((p) => {
@@ -76,7 +99,7 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel }: Sto
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6 lg:max-w-6xl xl:max-w-7xl">
+    <div className="mx-auto max-w-4xl space-y-5 px-3 py-4 sm:px-6 sm:py-6 lg:max-w-6xl xl:max-w-7xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
@@ -111,7 +134,7 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel }: Sto
       <button
         type="button"
         onClick={() => redirectToEarn(0)}
-        className="sd-fade-up sd-press sd-glass-teal flex w-full flex-wrap items-center justify-between gap-4 rounded-[20px] border border-[#14C8A5]/35 bg-[#14C8A5]/10 p-5 text-start hover:border-[#14C8A5]/65"
+        className="sd-fade-up sd-press sd-glass-teal flex w-full flex-wrap items-center justify-between gap-4 rounded-[20px] border border-[#14C8A5]/35 bg-[#14C8A5]/10 p-4 text-start hover:border-[#14C8A5]/65 sm:p-5"
       >
         <div className="flex items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#14C8A5]/20 text-[#14C8A5] ring-1 ring-[#14C8A5]/35">
@@ -139,12 +162,12 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel }: Sto
       </button>
 
       <div className="flex items-center gap-2.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 dark:border-slate-700 dark:bg-[#1E293B]">
-        <Search className="h-4 w-4 text-slate-400" />
+        <Search className="h-4 w-4 shrink-0 text-slate-400" />
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={ar ? 'ابحث في المتجر...' : 'Search products...'}
-          className="w-full bg-transparent text-sm outline-none"
+          className="min-w-0 w-full bg-transparent text-sm outline-none"
         />
       </div>
 
