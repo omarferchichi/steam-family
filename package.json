@@ -10,7 +10,7 @@
     "dev": "tsx server.ts",
     "start": "node server.ts",
     "build": "vite build",
-    "build:vercel": "vite build && esbuild server/vercelEntry.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outfile=api/index.js",
+    "build:vercel": "vite build && esbuild server/vercelEntry.ts --bundle --platform=node --format=esm --target=node26 --packages=external --outfile=api/index.js",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
