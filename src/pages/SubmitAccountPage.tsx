@@ -6,16 +6,12 @@ import {
   Italic,
   Underline,
   Link2,
-  CheckCircle2,
-  XCircle,
   Loader2,
-  ShieldCheck,
-  ExternalLink,
   Eye,
   EyeOff,
   ClipboardPaste,
 } from 'lucide-react';
-import { AuthUser, DropItem, Lang, VerifiedSteamProfile } from '../types/steamdrop';
+import { AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { apiRequest } from '../lib/api';
 import { saveDropWithSecretToFirestore, syncUserStatsToFirestore } from '../lib/firebase';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -40,11 +36,6 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [instructions, setInstructions] = useState('Switch to Offline Mode after downloading. Do not change password or email.');
 
-  const [checking, setChecking] = useState(false);
-  const [verifiedProfile, setVerifiedProfile] = useState<VerifiedSteamProfile | null>(null);
-  const [checkNotice, setCheckNotice] = useState<string | null>(null);
-  const [checkError, setCheckError] = useState<string | null>(null);
-
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -67,52 +58,6 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
     const stripped = digitsOnly.replace(/^0+(?=\d)/, '');
     const clamped = Math.min(500, Number(stripped));
     setPointsCostInput(String(clamped));
-  };
-
-  const handleCheckAccount = async () => {
-    const query = steamUsername.trim();
-    setCheckError(null);
-    setCheckNotice(null);
-    setVerifiedProfile(null);
-    if (!query) {
-      setCheckError(
-        lang === 'ar' ? 'أدخل اسم مستخدم Steam أولاً.' : 'Enter a Steam username first.'
-      );
-      return;
-    }
-    setChecking(true);
-    try {
-      const data = await apiRequest<{ exists: boolean; profile: VerifiedSteamProfile }>(
-        '/api/steam/check',
-        {
-          method: 'POST',
-          body: JSON.stringify({ steamIdentifier: query }),
-        }
-      );
-      if (data.exists && data.profile) {
-        setVerifiedProfile(data.profile);
-      } else {
-        setCheckNotice(
-          lang === 'ar'
-            ? `لم يُعثر على بروفايل عام لـ "${query}". يمكنك النشر الآن مباشرةً باسم المستخدم وكلمة المرور فقط (سيظهر كـ Login Only).`
-            : `No public profile found for "${query}". You can still publish right now with username & password only (listed as Login Only).`
-        );
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to check Steam right now.';
-      const isPrivateLogin = /no public steam profile|could not be found|does not exist/i.test(msg);
-      if (isPrivateLogin) {
-        setCheckNotice(
-          lang === 'ar'
-            ? `اسم الدخول "${query}" خاص ولا يظهر علنياً في Steam. يمكنك النشر الآن مباشرةً باسم المستخدم وكلمة المرور فقط (سيظهر كـ Login Only).`
-            : `"${query}" is a private Steam login (no public /id/ URL). You can publish right now with just username & password (listed honestly as Login Only).`
-        );
-      } else {
-        setCheckError(msg);
-      }
-    } finally {
-      setChecking(false);
-    }
   };
 
   const handlePublish = async (e: React.FormEvent) => {
@@ -194,8 +139,8 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           {lang === 'ar'
-            ? 'شارك حساب ستيم حقيقي واربح XP. يجب التحقق من وجود الحساب فعلياً في Steam قبل النشر.'
-            : 'Share your Steam account and earn XP. You must verify the account exists on Steam before posting.'}
+            ? 'شارك حساب ستيم واربح XP مباشرة.'
+            : 'Share a Steam account and earn XP immediately.'}
         </p>
       </div>
 
@@ -219,8 +164,8 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
           </h2>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {lang === 'ar'
-              ? 'املأ التفاصيل وضع اسم المستخدم وكلمة المرور فقط للنشر فوراً (يتم التحقق تلقائياً إن كان البروفايل عاماً).'
-              : 'Fill in the details with just username & password to publish immediately (auto-verifies if profile is public).'}
+              ? 'املأ التفاصيل وضع اسم المستخدم وكلمة المرور للنشر فوراً.'
+              : 'Fill in the details and enter the username & password to publish right away.'}
           </p>
         </div>
 
@@ -425,9 +370,6 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
             <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               STEAM CREDENTIALS
             </p>
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#14C8A5]">
-              <ShieldCheck className="h-3.5 w-3.5" /> Live Check
-            </span>
           </div>
 
           <label className="block">
@@ -439,9 +381,7 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
               value={steamUsername}
               onChange={(e) => {
                 setSteamUsername(e.target.value);
-                setVerifiedProfile(null);
-                setCheckNotice(null);
-                setCheckError(null);
+                setPublishError(null);
               }}
               placeholder="your_steam_username"
               className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
@@ -507,67 +447,10 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
             )}
           </label>
 
-          <button
-            type="button"
-            onClick={handleCheckAccount}
-            disabled={checking}
-            className="sd-press inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#14C8A5]/50 bg-[#14C8A5]/10 py-2.5 text-sm font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-60"
-          >
-            {checking && <Loader2 className="h-4 w-4 animate-spin" />}
-            {lang === 'ar' ? 'فحص الحساب في Steam (اختياري)' : 'Check Account on Steam (Optional)'}
-          </button>
-
-          {/* Real Steam verification result */}
-          {verifiedProfile && (
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs">
-              {verifiedProfile.avatarUrl && (
-                <img
-                  src={verifiedProfile.avatarUrl}
-                  alt={verifiedProfile.personaName}
-                  className="h-11 w-11 rounded-lg border border-emerald-400/40 object-cover"
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 font-extrabold text-emerald-400">
-                  <CheckCircle2 className="h-4 w-4" />
-                  {lang === 'ar' ? 'حساب Steam حقيقي وموجود!' : 'Real Steam Account Verified!'}
-                </p>
-                <p className="truncate font-semibold text-slate-900 dark:text-white">
-                  {verifiedProfile.personaName} · ID: {verifiedProfile.steamId64}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Privacy: {verifiedProfile.privacyState} · VAC: {verifiedProfile.vacBanned ? 'Banned' : 'Clean'}
-                </p>
-              </div>
-              <a
-                href={verifiedProfile.profileUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg bg-emerald-500/20 p-2 text-emerald-400 hover:bg-emerald-500/30"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            </div>
-          )}
-
-          {checkNotice && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-500 dark:text-amber-300">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{checkNotice}</span>
-            </div>
-          )}
-
-          {checkError && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-semibold text-red-500 dark:text-red-300">
-              <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{checkError}</span>
-            </div>
-          )}
-
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             {lang === 'ar'
-              ? 'يمكنك النشر فوراً باسم المستخدم وكلمة المرور فقط. تُشفّر كلمة المرور بـ AES-256-GCM ولا تُرسل إلى Valve أبداً.'
-              : 'You can publish immediately with just username & password. Passwords are never sent to Valve and are stored AES-256-GCM encrypted.'}
+              ? 'تُشفّر كلمة المرور بـ AES-256-GCM ولا تُرسل إلى Valve أبداً.'
+              : 'Passwords are never sent to Valve and are stored AES-256-GCM encrypted.'}
           </p>
         </div>
 

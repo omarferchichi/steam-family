@@ -1642,15 +1642,7 @@ ${urls.map(
       });
       return;
     }
-    const check = await verifySteamProfileOnSteam(steamLookup);
-    if ((!check.ok || !check.profile) && check.kind === "profiles") {
-      res.status(400).json({
-        error: check.error || "This Steam profile URL or SteamID64 does not exist on Steam."
-      });
-      return;
-    }
-    const isVerified = Boolean(check.ok && check.profile);
-    const verifiedProfile = isVerified ? check.profile : null;
+    const isVerified = false;
     const db = getDb();
     const user = db.users.find((u) => u.id === authUser.id);
     if (!user) {
@@ -1680,12 +1672,12 @@ ${urls.map(
       reports: [],
       unlockedBy: [user.id],
       steamVerified: isVerified,
-      steamId64: verifiedProfile?.steamId64 || "",
-      steamPersonaName: verifiedProfile?.personaName || steamUsername,
-      steamProfileUrl: verifiedProfile?.profileUrl || "",
-      steamAvatarUrl: verifiedProfile?.avatarUrl || "",
-      steamPrivacy: verifiedProfile?.privacyState || "login-only",
-      vacBanned: verifiedProfile?.vacBanned || false,
+      steamId64: "",
+      steamPersonaName: steamUsername,
+      steamProfileUrl: "",
+      steamAvatarUrl: "",
+      steamPrivacy: "login-only",
+      vacBanned: false,
       steamUsername,
       encryptedPassword: encryptCredential(steamPassword),
       instructions,
@@ -1698,7 +1690,7 @@ ${urls.map(
       id: newId("n"),
       uid: user.id,
       title: "+50 XP Earned!",
-      body: isVerified ? `Your verified Steam account "${newDrop.title}" is now live.` : `Your Steam account "${newDrop.title}" is now live (login-only, unverified publicly).`,
+      body: `Your Steam account "${newDrop.title}" is now live.`,
       createdAt: (/* @__PURE__ */ new Date()).toISOString(),
       read: false
     });

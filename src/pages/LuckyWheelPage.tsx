@@ -421,7 +421,7 @@ export function LuckyWheelPage({
       )}
 
       {/* Section 1: Watch Ad for Instant Points */}
-      <section className="sd-fade-up sd-glass-teal min-w-0 overflow-hidden rounded-[24px] border border-[#14C8A5]/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass-teal isolate min-w-0 overflow-hidden rounded-[24px] border border-[#14C8A5]/35 bg-white p-4 [contain:layout_paint] sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
@@ -480,7 +480,7 @@ export function LuckyWheelPage({
       </section>
 
       {/* Section 2: Lucky Wheel */}
-      <section className="sd-fade-up sd-glass flex min-w-0 flex-col items-center overflow-hidden rounded-[24px] border border-[#F5B942]/30 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass isolate flex min-w-0 flex-col items-center overflow-hidden rounded-[24px] border border-[#F5B942]/30 bg-white p-4 [contain:layout_paint] sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex w-full flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942] ring-1 ring-[#F5B942]/30">

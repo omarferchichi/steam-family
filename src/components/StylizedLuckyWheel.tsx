@@ -156,17 +156,18 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
   const showWinBurst = !spinning && lastPrize !== null;
 
   return (
-    <div className="relative mx-auto mt-4 flex h-[288px] w-[288px] max-w-full select-none items-center justify-center sm:h-[344px] sm:w-[344px]">
-      {/* Soft ambient aura glow behind wheel */}
+    <div className="relative isolate mx-auto mt-4 flex h-[288px] w-[288px] max-w-full select-none items-center justify-center overflow-hidden rounded-full [contain:layout_paint] sm:h-[344px] sm:w-[344px]">
+      {/* Soft ambient aura glow (radial-gradient instead of GPU-heavy blur-2xl) */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-4 rounded-full blur-2xl transition-all duration-500 ${
-          spinning
-            ? 'scale-105 bg-gradient-to-tr from-[#22D3EE]/35 via-[#A855F7]/25 to-[#F5B942]/35 opacity-100'
+        className="pointer-events-none absolute inset-0 rounded-full transition-opacity duration-500"
+        style={{
+          background: spinning
+            ? 'radial-gradient(circle, rgba(34,211,238,0.28) 0%, rgba(168,85,247,0.18) 46%, rgba(245,185,66,0.12) 66%, transparent 74%)'
             : showWinBurst
-            ? 'scale-105 bg-gradient-to-tr from-[#F5B942]/45 via-[#22D3EE]/35 to-[#A855F7]/30 opacity-100'
-            : 'bg-gradient-to-tr from-[#22D3EE]/20 via-[#6D28D9]/15 to-[#F5B942]/20 opacity-85'
-        }`}
+            ? 'radial-gradient(circle, rgba(245,185,66,0.34) 0%, rgba(34,211,238,0.2) 50%, rgba(168,85,247,0.12) 66%, transparent 74%)'
+            : 'radial-gradient(circle, rgba(34,211,238,0.16) 0%, rgba(109,40,217,0.12) 48%, transparent 72%)',
+        }}
       />
 
       {/* Win shockwave pulse ring */}
@@ -174,7 +175,7 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
         <div
           key={`win-ring-${lastPrize}-${Math.round(rotation)}`}
           aria-hidden="true"
-          className="sd-wheel-win-ring pointer-events-none absolute inset-8 rounded-full border-4 border-[#FDE047] shadow-[0_0_24px_rgba(253,224,71,0.8)]"
+          className="sd-wheel-win-ring pointer-events-none absolute inset-8 rounded-full border-4 border-[#FDE047]"
         />
       )}
 
@@ -182,7 +183,7 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
       <svg
         aria-hidden="true"
         viewBox="0 0 360 360"
-        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+        className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden"
       >
         <defs>
           <radialGradient id="wl-smoke-l" cx="50%" cy="50%" r="50%">
@@ -258,7 +259,7 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
       </svg>
 
       {/* Floating golden & cyan spark particles */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-visible">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
         {SPARKS.map((sp, i) => (
           <span
             key={i}
@@ -269,8 +270,7 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
                 left: sp.left,
                 width: `${sp.size}px`,
                 height: `${sp.size}px`,
-                background: `radial-gradient(circle, #FFF 0%, ${sp.color} 60%, transparent 100%)`,
-                boxShadow: `0 0 10px ${sp.color}`,
+                background: `radial-gradient(circle, #FFF 0%, ${sp.color} 65%, transparent 100%)`,
                 animationDelay: sp.delay,
                 '--spark-x': sp.dx,
                 '--spark-y': sp.dy,
@@ -287,7 +287,7 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
         <svg
           aria-hidden="true"
           viewBox="0 0 280 280"
-          className="pointer-events-none absolute inset-0 z-10 h-full w-full drop-shadow-[0_12px_28px_rgba(2,6,23,0.72)]"
+          className="pointer-events-none absolute inset-0 z-10 h-full w-full"
         >
           <defs>
             <linearGradient id="wl-bezel" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -329,7 +329,8 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
             transition: spinning
               ? 'transform 3.8s cubic-bezier(0.14, 0.72, 0.12, 1)'
               : 'transform 0.35s ease-out',
-            willChange: 'transform',
+            willChange: spinning ? 'transform' : 'auto',
+            backfaceVisibility: 'hidden',
           }}
         >
           <defs>
@@ -429,58 +430,66 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
           <circle cx="140" cy="140" r="120" fill="url(#wl-gloss)" pointerEvents="none" />
         </svg>
 
-        {/* Center Metallic Compass-Star Hub (stays crisp & upright with upward needle) */}
-        <svg
+        {/* Center Metallic Compass-Star Hub (static centering wrapper keeps pulse transform clean) */}
+        <div
           aria-hidden="true"
-          viewBox="0 0 120 120"
-          className="sd-wheel-hub-pulse pointer-events-none absolute top-1/2 left-1/2 z-20 h-[78px] w-[78px] -translate-x-1/2 -translate-y-1/2 sm:h-[92px] sm:w-[92px]"
-          style={{ marginLeft: 0, marginTop: 0 }}
+          className="pointer-events-none absolute top-1/2 left-1/2 z-20 h-[78px] w-[78px] -translate-x-1/2 -translate-y-1/2 sm:h-[92px] sm:w-[92px]"
         >
-          <defs>
-            <linearGradient id="wl-hub-ring" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#67E8F9" />
-              <stop offset="50%" stopColor="#A855F7" />
-              <stop offset="100%" stopColor="#38BDF8" />
-            </linearGradient>
-            <radialGradient id="wl-hub-gem" cx="35%" cy="30%" r="70%">
-              <stop offset="0%" stopColor="#FFFFFF" />
-              <stop offset="38%" stopColor="#67E8F9" />
-              <stop offset="78%" stopColor="#0EA5E9" />
-              <stop offset="100%" stopColor="#4C1D95" />
-            </radialGradient>
-            <linearGradient id="wl-needle" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#E2E8F0" />
-              <stop offset="50%" stopColor="#FFFFFF" />
-              <stop offset="100%" stopColor="#64748B" />
-            </linearGradient>
-          </defs>
+          {/* Soft radial glow halo instead of animated drop-shadow filter */}
+          <span
+            className="sd-wheel-hub-pulse absolute -inset-2 rounded-full"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(103,232,249,0.42) 0%, rgba(56,189,248,0.18) 45%, transparent 72%)',
+            }}
+          />
+          <svg viewBox="0 0 120 120" className="relative h-full w-full">
+            <defs>
+              <linearGradient id="wl-hub-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#67E8F9" />
+                <stop offset="50%" stopColor="#A855F7" />
+                <stop offset="100%" stopColor="#38BDF8" />
+              </linearGradient>
+              <radialGradient id="wl-hub-gem" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="38%" stopColor="#67E8F9" />
+                <stop offset="78%" stopColor="#0EA5E9" />
+                <stop offset="100%" stopColor="#4C1D95" />
+              </radialGradient>
+              <linearGradient id="wl-needle" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#E2E8F0" />
+                <stop offset="50%" stopColor="#FFFFFF" />
+                <stop offset="100%" stopColor="#64748B" />
+              </linearGradient>
+            </defs>
 
-          {/* Outer metallic base */}
-          <circle cx="60" cy="60" r="36" fill="#0F172A" stroke="url(#wl-hub-ring)" strokeWidth="4" />
-          <circle cx="60" cy="60" r="28" fill="#1E293B" stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.2" />
+            {/* Outer metallic base */}
+            <circle cx="60" cy="60" r="36" fill="#0F172A" stroke="url(#wl-hub-ring)" strokeWidth="4" />
+            <circle cx="60" cy="60" r="28" fill="#1E293B" stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="1.2" />
 
-          {/* 8 compass spikes */}
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-            <g key={a} transform={`translate(60 60) rotate(${a})`}>
-              <path
-                d={a === 0 ? 'M -7 -10 L 0 -54 L 7 -10 Z' : 'M -4.5 -16 L 0 -27 L 4.5 -16 Z'}
-                fill={a === 0 ? 'url(#wl-needle)' : '#67E8F9'}
-                stroke="#0F172A"
-                strokeWidth="1.2"
-              />
-            </g>
-          ))}
+            {/* 8 compass spikes */}
+            {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+              <g key={a} transform={`translate(60 60) rotate(${a})`}>
+                <path
+                  d={a === 0 ? 'M -7 -10 L 0 -54 L 7 -10 Z' : 'M -4.5 -16 L 0 -27 L 4.5 -16 Z'}
+                  fill={a === 0 ? 'url(#wl-needle)' : '#67E8F9'}
+                  stroke="#0F172A"
+                  strokeWidth="1.2"
+                />
+              </g>
+            ))}
 
-          {/* Glowing cyan/violet center gem */}
-          <circle cx="60" cy="60" r="14" fill="url(#wl-hub-gem)" stroke="#0F172A" strokeWidth="2.5" />
-          <circle cx="55.5" cy="55.5" r="3.5" fill="#FFFFFF" opacity="0.8" />
-        </svg>
+            {/* Glowing cyan/violet center gem */}
+            <circle cx="60" cy="60" r="14" fill="url(#wl-hub-gem)" stroke="#0F172A" strokeWidth="2.5" />
+            <circle cx="55.5" cy="55.5" r="3.5" fill="#FFFFFF" opacity="0.8" />
+          </svg>
+        </div>
 
-        {/* Top Faceted Gold/Cyan Pointer (ticks while spinning) */}
+        {/* Top Faceted Gold/Cyan Pointer (ticks while spinning, zero SVG drop-shadow filter) */}
         <svg
           aria-hidden="true"
           viewBox="0 0 48 44"
-          className={`pointer-events-none absolute -top-4 left-1/2 z-30 h-10 w-10 drop-shadow-[0_4px_10px_rgba(245,185,66,0.65)] sm:-top-5 sm:h-12 sm:w-12 ${
+          className={`pointer-events-none absolute -top-4 left-1/2 z-30 h-10 w-10 sm:-top-5 sm:h-12 sm:w-12 ${
             spinning ? 'sd-wheel-pointer-tick' : '-translate-x-1/2'
           }`}
         >

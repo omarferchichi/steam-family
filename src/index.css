@@ -343,11 +343,11 @@ html:not(.dark) .sd-shimmer {
 @keyframes sd-wheel-hub-pulse {
   0%, 100% {
     transform: scale(1);
-    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.55));
+    opacity: 0.92;
   }
   50% {
-    transform: scale(1.045);
-    filter: drop-shadow(0 0 18px rgba(103, 232, 249, 0.95));
+    transform: scale(1.06);
+    opacity: 1;
   }
 }
 .sd-wheel-hub-pulse {
@@ -373,10 +373,12 @@ html:not(.dark) .sd-shimmer {
   to { transform: rotate(360deg); }
 }
 .sd-wheel-arc-slow {
+  transform-box: view-box;
   transform-origin: center;
   animation: sd-wheel-arc-spin 18s linear infinite;
 }
 .sd-wheel-arc-fast {
+  transform-box: view-box;
   transform-origin: center;
   animation: sd-wheel-arc-spin 2.1s linear infinite;
 }
@@ -386,10 +388,12 @@ html:not(.dark) .sd-shimmer {
   to { transform: rotate(0deg); }
 }
 .sd-wheel-arc-rev-slow {
+  transform-box: view-box;
   transform-origin: center;
   animation: sd-wheel-arc-rev 24s linear infinite;
 }
 .sd-wheel-arc-rev-fast {
+  transform-box: view-box;
   transform-origin: center;
   animation: sd-wheel-arc-rev 2.6s linear infinite;
 }
