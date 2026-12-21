@@ -33,6 +33,7 @@ interface HomePageProps {
   onSearch: (q: string, filter: 'all' | 'free' | 'points' | 'vip') => void;
   onOpenDrop: (id: string) => void;
   onOpenProfile?: (userId: string) => void;
+  onToggleLike?: (drop: DropItem) => void;
   onNavigate: (page: AppPage) => void;
 }
 
@@ -171,6 +172,7 @@ export function HomePage({
   onSearch,
   onOpenDrop,
   onOpenProfile,
+  onToggleLike,
   onNavigate,
 }: HomePageProps) {
   const t = TRANSLATIONS[lang];
@@ -755,7 +757,7 @@ export function HomePage({
           <div className="grid items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
             {drops.map((drop, i) => (
               <div key={drop.id} className="sd-fade-up h-full min-w-0" style={{ animationDelay: `${i * 50}ms` }}>
-                <DropCard drop={drop} onOpen={onOpenDrop} onOpenProfile={onOpenProfile} />
+                <DropCard drop={drop} onOpen={onOpenDrop} onOpenProfile={onOpenProfile} onToggleLike={onToggleLike} />
               </div>
             ))}
           </div>

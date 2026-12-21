@@ -128,6 +128,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'title', 'description', 'games', 'gamesCount', 'pointsCost', 'unlockRequirement',
           'access', 'status', 'pinned', 'publisherId', 'publisherName', 'instructions',
+          'likesCount',
           'steamVerified', 'steamPersonaName', 'steamProfileUrl', 'steamAvatarUrl',
           'createdAt', 'updatedAt'
         ])
@@ -143,6 +144,7 @@ service cloud.firestore {
         && isValidId(data.publisherId)
         && (!('publisherName' in data) || (data.publisherName is string && data.publisherName.size() <= 32))
         && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 600))
+        && (!('likesCount' in data) || (data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000))
         && (!('steamVerified' in data) || data.steamVerified is bool)
         && (!('steamPersonaName' in data) || (data.steamPersonaName is string && data.steamPersonaName.size() <= 64))
         && (!('steamProfileUrl' in data) || (data.steamProfileUrl is string && data.steamProfileUrl.size() <= 300))
@@ -295,6 +297,29 @@ service cloud.firestore {
       );
     }
 
+    function isDropLikeIncrement(dropId) {
+      let prev = ('likesCount' in existing() && existing().likesCount is number) ? existing().likesCount : 0;
+      return isVerified()
+        && existing().status == 'active'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+        && incoming().publisherId == existing().publisherId
+        && incoming().likesCount == prev + 1
+        && !exists(/databases/$(database)/documents/likes/$(dropId)/users/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/likes/$(dropId)/users/$(request.auth.uid));
+    }
+
+    function isDropLikeDecrement(dropId) {
+      let prev = ('likesCount' in existing() && existing().likesCount is number) ? existing().likesCount : 0;
+      let expected = prev > 0 ? prev - 1 : 0;
+      return isVerified()
+        && existing().status == 'active'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+        && incoming().publisherId == existing().publisherId
+        && incoming().likesCount == expected
+        && exists(/databases/$(database)/documents/likes/$(dropId)/users/$(request.auth.uid))
+        && !existsAfter(/databases/$(database)/documents/likes/$(dropId)/users/$(request.auth.uid));
+    }
+
     // ---------------- Users (Private PII - Owner/Admin Only) ----------------
     match /users/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
@@ -437,7 +462,7 @@ service cloud.firestore {
         && (existing().uid == request.auth.uid || isAdmin());
     }
 
-    // ---------------- Drops Catalog (No Passwords; ONLY owner can edit/delete) ----------------
+    // ---------------- Drops Catalog (No Passwords; ONLY owner can edit/delete, verified users can atomically like/unlike) ----------------
     match /drops/{dropId} {
       allow get: if isValidId(dropId) && (existing().status == 'active' || isAdmin());
       allow list: if existing().status == 'active' || isAdmin();
@@ -445,13 +470,19 @@ service cloud.firestore {
         && isValidId(dropId)
         && isValidDrop(incoming())
         && (incoming().publisherId == request.auth.uid || isAdmin())
+        && (!('likesCount' in incoming()) || incoming().likesCount == 0 || isAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if isSignedIn()
         && isValidId(dropId)
         && isValidDrop(incoming())
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          isDropLikeIncrement(dropId) ||
+          isDropLikeDecrement(dropId)
+        );
       allow delete: if isAdmin() && isValidId(dropId);
     }
 

@@ -25,6 +25,7 @@ import {
   getDocFromServer,
   onSnapshot,
   writeBatch,
+  runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -629,7 +630,8 @@ export async function loadConfigFromFirestore(): Promise<CloudAppConfig | null> 
 function buildFirestoreDropPayload(
   drop: DropItem,
   publisherId: string,
-  createdAtVal: unknown
+  createdAtVal: unknown,
+  likesCount = 0
 ): Record<string, unknown> {
   const games = Array.isArray(drop.games)
     ? drop.games.map((g) => String(g).trim().slice(0, 80)).filter(Boolean).slice(0, 40)
@@ -658,6 +660,7 @@ function buildFirestoreDropPayload(
     publisherId,
     publisherName: String(drop.publisherName || '').trim().slice(0, 32),
     instructions: String(drop.instructions || '').trim().slice(0, 600),
+    likesCount: Math.max(0, Math.min(10_000_000, Math.floor(Number(likesCount) || 0))),
     steamVerified: Boolean(drop.steamVerified),
     steamPersonaName: String(drop.steamPersonaName || '').trim().slice(0, 64),
     steamProfileUrl: String(drop.steamProfileUrl || '').trim().slice(0, 300),
@@ -689,8 +692,14 @@ export async function saveDropToFirestore(drop: DropItem, isUpdate = false): Pro
         : isAdminUser && VALID_DOC_ID.test(drop.publisherId)
         ? drop.publisherId
         : fbUser.uid;
+    const existingLikes = existingSnap?.exists() ? Number(existingSnap.data()?.likesCount) || 0 : 0;
+    const preservedLikes = existingSnap?.exists()
+      ? Math.max(existingLikes, isAdminUser ? Number(drop.likesCount) || 0 : 0)
+      : isAdminUser
+      ? Number(drop.likesCount) || 0
+      : 0;
 
-    await setDoc(ref, buildFirestoreDropPayload(drop, resolvedPub, createdAtVal));
+    await setDoc(ref, buildFirestoreDropPayload(drop, resolvedPub, createdAtVal, preservedLikes));
   } catch (error) {
     console.warn('Firestore drop mirror warning:', error);
   }
@@ -995,13 +1004,28 @@ function toIsoString(val: unknown): string {
 function mapDocToDropItem(
   id: string,
   d: Record<string, unknown>,
-  profiles: Record<string, CloudPublicProfile>
+  profiles: Record<string, CloudPublicProfile>,
+  likesInfo?: { count: number; likedByMe: boolean },
+  publisherTotals?: { uploadsCount: number; totalLikes: number }
 ): DropItem {
   const publisherId = typeof d.publisherId === 'string' ? d.publisherId : '';
   const pub = profiles[publisherId];
   const games = Array.isArray(d.games) ? d.games.map((g) => String(g)) : [];
   const createdAt = toIsoString(d.createdAt);
   const access = d.access === 'vip' ? 'vip' : 'free';
+  const docLikesCount =
+    typeof d.likesCount === 'number' && Number.isFinite(d.likesCount)
+      ? Math.max(0, Math.floor(d.likesCount))
+      : 0;
+  const resolvedLikesCount = likesInfo ? Math.max(0, likesInfo.count) : docLikesCount;
+  const resolvedPublisherTotalLikes =
+    publisherTotals !== undefined
+      ? Math.max(pub?.totalLikes || 0, publisherTotals.totalLikes)
+      : pub?.totalLikes;
+  const resolvedPublisherUploads =
+    publisherTotals !== undefined
+      ? Math.max(pub?.uploadsCount || 0, publisherTotals.uploadsCount)
+      : pub?.uploadsCount;
   return {
     id,
     title: typeof d.title === 'string' ? d.title : 'Steam Drop',
@@ -1027,11 +1051,11 @@ function mapDocToDropItem(
     publisherColor: pub?.nameColor || '#E2E8F0',
     publisherBadge: pub?.badge || '',
     publisherJoinedAt: pub?.createdAt || createdAt,
-    publisherUploadsCount: pub?.uploadsCount,
-    publisherTotalLikes: pub?.totalLikes,
+    publisherUploadsCount: resolvedPublisherUploads,
+    publisherTotalLikes: resolvedPublisherTotalLikes,
     views: 0,
-    likesCount: 0,
-    likedByMe: false,
+    likesCount: resolvedLikesCount,
+    likedByMe: Boolean(likesInfo?.likedByMe),
     commentsCount: 0,
     salesCount: 0,
     reportsCount: 0,
@@ -1112,7 +1136,8 @@ export async function saveDropWithSecretToFirestore(
   if (!isUpdate && steamUsername && steamPassword) {
     const batch = writeBatch(db);
     const now = serverTimestamp();
-    batch.set(doc(db, 'drops', drop.id), buildFirestoreDropPayload(drop, safePublisherId, now));
+    const initialLikes = isAdminUser ? Math.max(0, Number(drop.likesCount) || 0) : 0;
+    batch.set(doc(db, 'drops', drop.id), buildFirestoreDropPayload(drop, safePublisherId, now, initialLikes));
     batch.set(doc(db, 'dropSecrets', drop.id), {
       dropId: drop.id,
       publisherId: safePublisherId,
@@ -1216,32 +1241,116 @@ export async function unlockDropInFirestore(
   };
 }
 
-export async function toggleLikeInFirestore(dropId: string, liked: boolean): Promise<void> {
+export async function toggleLikeInFirestore(
+  dropId: string,
+  liked: boolean
+): Promise<{ liked: boolean; likesCount: number; ok: boolean }> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(dropId)) return;
+  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(dropId)) {
+    return { liked: false, likesCount: 0, ok: false };
+  }
+  const dropRef = doc(db, 'drops', dropId);
+  const likeRef = doc(db, 'likes', dropId, 'users', fbUser.uid);
   try {
-    const ref = doc(db, 'likes', dropId, 'users', fbUser.uid);
-    if (liked) {
-      await setDoc(ref, { uid: fbUser.uid, createdAt: serverTimestamp() });
-    } else {
-      await deleteDoc(ref);
+    const txRes = await runTransaction(db, async (tx) => {
+      const [dropSnap, likeSnap] = await Promise.all([tx.get(dropRef), tx.get(likeRef)]);
+      if (!dropSnap.exists()) {
+        return null;
+      }
+      const rawCount = dropSnap.data()?.likesCount;
+      const currentCount =
+        typeof rawCount === 'number' && Number.isFinite(rawCount)
+          ? Math.max(0, Math.floor(rawCount))
+          : 0;
+      const currentlyLiked = likeSnap.exists();
+
+      if (liked && !currentlyLiked) {
+        tx.set(likeRef, { uid: fbUser.uid, createdAt: serverTimestamp() });
+        tx.update(dropRef, {
+          likesCount: currentCount + 1,
+          updatedAt: serverTimestamp(),
+        });
+        return { liked: true, likesCount: currentCount + 1 };
+      }
+      if (!liked && currentlyLiked) {
+        const nextCount = Math.max(0, currentCount - 1);
+        tx.delete(likeRef);
+        tx.update(dropRef, {
+          likesCount: nextCount,
+          updatedAt: serverTimestamp(),
+        });
+        return { liked: false, likesCount: nextCount };
+      }
+      return { liked: currentlyLiked, likesCount: currentCount };
+    });
+
+    if (!txRes) {
+      return { liked, likesCount: 0, ok: false };
     }
-  } catch {
-    // non-fatal mirror
+
+    // Reconcile against /likes/{dropId}/users in case older likes existed before likesCount field was added
+    const likesCheck = await loadLikesFromFirestore(dropId);
+    const reconciledCount = likesCheck.ok
+      ? Math.max(likesCheck.count, txRes.likesCount)
+      : txRes.likesCount;
+
+    if (likesCheck.ok && isOwnerEmail(fbUser.email) && likesCheck.count !== txRes.likesCount) {
+      void updateDoc(dropRef, { likesCount: likesCheck.count, updatedAt: serverTimestamp() }).catch(() => {});
+    }
+
+    return {
+      liked: likesCheck.ok ? likesCheck.likedByMe : txRes.liked,
+      likesCount: likesCheck.ok ? likesCheck.count : reconciledCount,
+      ok: true,
+    };
+  } catch (err) {
+    // Fallback: write user's own like doc directly if drop doc update failed (e.g., legacy doc schema mismatch)
+    console.warn('Transactional like update fallback:', err);
+    try {
+      const existingLike = await getDoc(likeRef).catch(() => null);
+      if (liked && !existingLike?.exists()) {
+        await setDoc(likeRef, { uid: fbUser.uid, createdAt: serverTimestamp() });
+      } else if (!liked && existingLike?.exists()) {
+        await deleteDoc(likeRef);
+      }
+      const likesCheck = await loadLikesFromFirestore(dropId);
+      if (likesCheck.ok) {
+        return { liked: likesCheck.likedByMe, likesCount: likesCheck.count, ok: true };
+      }
+    } catch {
+      // non-fatal fallback
+    }
+    return { liked, likesCount: 0, ok: false };
   }
 }
 
-export async function loadLikesFromFirestore(dropId: string): Promise<{ count: number; likedByMe: boolean }> {
+export async function loadLikesFromFirestore(
+  dropId: string
+): Promise<{ count: number; likedByMe: boolean; ok: boolean }> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !VALID_DOC_ID.test(dropId)) return { count: 0, likedByMe: false };
+  if (!fbUser || !VALID_DOC_ID.test(dropId)) return { count: 0, likedByMe: false, ok: false };
   try {
     const snap = await getDocs(query(collection(db, 'likes', dropId, 'users'), limit(500)));
     return {
       count: snap.size,
       likedByMe: snap.docs.some((d) => d.id === fbUser.uid),
+      ok: true,
     };
   } catch {
-    return { count: 0, likedByMe: false };
+    return { count: 0, likedByMe: false, ok: false };
+  }
+}
+
+export async function syncDropLikesCountForAdmin(dropId: string, exactCount: number): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !isOwnerEmail(fbUser.email) || !VALID_DOC_ID.test(dropId)) return;
+  try {
+    await updateDoc(doc(db, 'drops', dropId), {
+      likesCount: Math.max(0, Math.floor(exactCount)),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // non-fatal sync
   }
 }
 
@@ -1582,15 +1691,74 @@ export async function loadPublicProfilesFromFirestore(): Promise<Record<string, 
 }
 
 export async function loadDropsFromFirestore(includeDisabled = false): Promise<DropItem[]> {
-  if (!auth.currentUser) return [];
+  const fbUser = auth.currentUser;
+  if (!fbUser) return [];
   try {
     const profiles = await loadPublicProfilesFromFirestore();
-    const dropsQuery = includeDisabled && isOwnerEmail(auth.currentUser.email)
+    const isAdminUser = isOwnerEmail(fbUser.email);
+    const dropsQuery = includeDisabled && isAdminUser
       ? query(collection(db, 'drops'), limit(200))
       : query(collection(db, 'drops'), where('status', '==', 'active'), limit(150));
     const snap = await getDocs(dropsQuery);
+
+    const likesByDropId = new Map<string, { count: number; likedByMe: boolean }>();
+    await Promise.allSettled(
+      snap.docs.map(async (d) => {
+        const data = d.data() as Record<string, unknown>;
+        const hasField = typeof data.likesCount === 'number' && Number.isFinite(data.likesCount);
+        const docCount = hasField ? Math.max(0, Math.floor(data.likesCount as number)) : 0;
+
+        if (!hasField) {
+          // Legacy drop without likesCount on doc: read /likes/{dropId}/users once
+          const res = await loadLikesFromFirestore(d.id);
+          if (res.ok) {
+            likesByDropId.set(d.id, { count: res.count, likedByMe: res.likedByMe });
+            if (isAdminUser && res.count > 0) {
+              void syncDropLikesCountForAdmin(d.id, res.count);
+            }
+          }
+        } else if (docCount > 0) {
+          const myLikeSnap = await getDoc(doc(db, 'likes', d.id, 'users', fbUser.uid)).catch(() => null);
+          likesByDropId.set(d.id, {
+            count: docCount,
+            likedByMe: Boolean(myLikeSnap?.exists()),
+          });
+        } else {
+          likesByDropId.set(d.id, { count: 0, likedByMe: false });
+        }
+      })
+    );
+
+    const publisherTotalsMap = new Map<string, { uploadsCount: number; totalLikes: number }>();
+    for (const d of snap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      if (data.status === 'disabled') continue;
+      const pubId = typeof data.publisherId === 'string' ? data.publisherId : '';
+      if (!pubId) continue;
+      const likesInfo = likesByDropId.get(d.id);
+      const docCount =
+        likesInfo?.count ??
+        (typeof data.likesCount === 'number' && Number.isFinite(data.likesCount)
+          ? Math.max(0, Math.floor(data.likesCount))
+          : 0);
+      const cur = publisherTotalsMap.get(pubId) || { uploadsCount: 0, totalLikes: 0 };
+      cur.uploadsCount += 1;
+      cur.totalLikes += docCount;
+      publisherTotalsMap.set(pubId, cur);
+    }
+
     return snap.docs
-      .map((d) => mapDocToDropItem(d.id, d.data() as Record<string, unknown>, profiles))
+      .map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        const pubId = typeof data.publisherId === 'string' ? data.publisherId : '';
+        return mapDocToDropItem(
+          d.id,
+          data,
+          profiles,
+          likesByDropId.get(d.id),
+          pubId ? publisherTotalsMap.get(pubId) : undefined
+        );
+      })
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt));
   } catch {
     return [];
@@ -1598,21 +1766,32 @@ export async function loadDropsFromFirestore(includeDisabled = false): Promise<D
 }
 
 export async function loadDropByIdFromFirestore(dropId: string): Promise<DropItem | null> {
-  if (!auth.currentUser || !VALID_DOC_ID.test(dropId)) return null;
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(dropId)) return null;
   try {
     const snap = await getDoc(doc(db, 'drops', dropId));
     if (!snap.exists()) return null;
     const data = snap.data() as Record<string, unknown>;
     const profiles: Record<string, CloudPublicProfile> = {};
     const publisherId = typeof data.publisherId === 'string' ? data.publisherId : '';
-    if (publisherId && VALID_DOC_ID.test(publisherId)) {
-      const pubSnap = await getDoc(doc(db, 'publicProfiles', publisherId)).catch(() => null);
-      if (pubSnap?.exists()) {
-        const p = pubSnap.data() as Record<string, unknown>;
-        profiles[publisherId] = mapDocToPublicProfile(publisherId, p);
-      }
+    const [pubSnap, likesRes] = await Promise.all([
+      publisherId && VALID_DOC_ID.test(publisherId)
+        ? getDoc(doc(db, 'publicProfiles', publisherId)).catch(() => null)
+        : Promise.resolve(null),
+      loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false, ok: false })),
+    ]);
+    if (pubSnap?.exists()) {
+      const p = pubSnap.data() as Record<string, unknown>;
+      profiles[publisherId] = mapDocToPublicProfile(publisherId, p);
     }
-    return mapDocToDropItem(snap.id, data, profiles);
+    const docCount =
+      typeof data.likesCount === 'number' && Number.isFinite(data.likesCount)
+        ? Math.max(0, Math.floor(data.likesCount))
+        : 0;
+    const likesInfo = likesRes.ok
+      ? { count: Math.max(likesRes.count, docCount), likedByMe: likesRes.likedByMe }
+      : { count: docCount, likedByMe: false };
+    return mapDocToDropItem(snap.id, data, profiles, likesInfo);
   } catch {
     return null;
   }

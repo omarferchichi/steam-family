@@ -82,6 +82,7 @@
         "publisherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "publisherName": { "type": "string", "maxLength": 32 },
         "instructions": { "type": "string", "maxLength": 600 },
+        "likesCount": { "type": "number" },
         "steamVerified": { "type": "boolean" },
         "steamPersonaName": { "type": "string", "maxLength": 64 },
         "steamProfileUrl": { "type": "string", "maxLength": 300 },

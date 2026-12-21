@@ -88,14 +88,19 @@ export function ProfilePage({
       ]).then(([serverStats, fsProfile, pubProfile, cloudDrops]) => {
         if (!active) return;
         const myCloudUploads = cloudDrops.filter((d) => d.publisherId === user.id);
+        const cloudById = new Map(myCloudUploads.map((cd) => [cd.id, cd]));
         const uploadsMap = new Map<string, DropItem>();
-        for (const u of serverStats?.uploads || []) uploadsMap.set(u.id, u);
+        for (const u of serverStats?.uploads || []) {
+          const cd = cloudById.get(u.id);
+          uploadsMap.set(u.id, cd ? { ...u, likesCount: cd.likesCount, likedByMe: cd.likedByMe } : u);
+        }
         for (const cd of myCloudUploads) {
           if (!uploadsMap.has(cd.id)) uploadsMap.set(cd.id, cd);
         }
         const mergedUploads = Array.from(uploadsMap.values()).sort((a, b) =>
           b.createdAt.localeCompare(a.createdAt)
         );
+        const uploadsLikesSum = mergedUploads.reduce((sum, d) => sum + Math.max(0, d.likesCount || 0), 0);
         const authCloud = fsProfile || pubProfile;
         const rawLevel = authCloud
           ? Math.max(1, Number(authCloud.level) || 1)
@@ -124,12 +129,16 @@ export function ProfilePage({
           fsProfile?.uploadsCount || 0,
           pubProfile?.uploadsCount || 0
         );
-        const totalLikes = Math.max(
-          0,
-          serverStats?.totalLikes || 0,
-          fsProfile?.totalLikes || 0,
-          pubProfile?.totalLikes || 0
-        );
+        const totalLikes =
+          myCloudUploads.length > 0
+            ? uploadsLikesSum
+            : Math.max(
+                0,
+                uploadsLikesSum,
+                serverStats?.totalLikes || 0,
+                fsProfile?.totalLikes || 0,
+                pubProfile?.totalLikes || 0
+              );
         setProfile({
           ...user,
           xp: finalXp,
@@ -148,16 +157,14 @@ export function ProfilePage({
           totalSales: serverStats?.totalSales || 0,
           uploads: mergedUploads,
         });
-        // Only write upward counts; never overwrite cloud XP/level/points during a passive mount.
-        if ((serverStats?.uploadsCount ?? 0) > 0 || (serverStats?.totalLikes ?? 0) > 0) {
-          void syncUserStatsToFirestore(
-            user.id,
-            {
-              ...(serverStats?.uploadsCount ? { uploadsCount: serverStats.uploadsCount } : {}),
-              ...(serverStats?.totalLikes ? { totalLikes: serverStats.totalLikes } : {}),
-            },
-            { onlyIfHigher: true }
-          );
+        const nextUploadsSync = Math.max(mergedUploads.length, serverStats?.uploadsCount || 0);
+        if (nextUploadsSync > 0 || totalLikes !== (fsProfile?.totalLikes ?? -1)) {
+          void syncUserStatsToFirestore(user.id, {
+            ...(nextUploadsSync > 0 ? { uploadsCount: Math.max(nextUploadsSync, fsProfile?.uploadsCount || 0) } : {}),
+            ...(myCloudUploads.length > 0 || totalLikes > (fsProfile?.totalLikes || 0)
+              ? { totalLikes }
+              : {}),
+          });
         }
       });
     } else if (targetUserId) {
@@ -178,15 +185,23 @@ export function ProfilePage({
           }
           const sp = serverOk ? serverRes.profile : null;
           const targetCloudUploads = cloudDrops.filter((d) => d.publisherId === targetUserId);
+          const targetCloudById = new Map(targetCloudUploads.map((cd) => [cd.id, cd]));
           const uploadsMap = new Map<string, DropItem>();
           if (serverOk) {
-            for (const u of serverRes.uploads || []) uploadsMap.set(u.id, u);
+            for (const u of serverRes.uploads || []) {
+              const cd = targetCloudById.get(u.id);
+              uploadsMap.set(u.id, cd ? { ...u, likesCount: cd.likesCount, likedByMe: cd.likedByMe } : u);
+            }
           }
           for (const cd of targetCloudUploads) {
             if (!uploadsMap.has(cd.id)) uploadsMap.set(cd.id, cd);
           }
           const mergedUploads = Array.from(uploadsMap.values()).sort((a, b) =>
             b.createdAt.localeCompare(a.createdAt)
+          );
+          const targetUploadsLikesSum = mergedUploads.reduce(
+            (sum, d) => sum + Math.max(0, d.likesCount || 0),
+            0
           );
           const rawLevel = cloudPub
             ? Math.max(1, Number(cloudPub.level) || 1)
@@ -227,7 +242,10 @@ export function ProfilePage({
               (serverOk ? serverRes.uploadsCount : 0) || 0,
               cloudPub?.uploadsCount || 0
             ),
-            totalLikes: Math.max(0, (serverOk ? serverRes.totalLikes : 0) || 0, cloudPub?.totalLikes || 0),
+            totalLikes:
+              targetCloudUploads.length > 0
+                ? targetUploadsLikesSum
+                : Math.max(0, targetUploadsLikesSum, (serverOk ? serverRes.totalLikes : 0) || 0, cloudPub?.totalLikes || 0),
             totalSales: serverOk ? serverRes.totalSales : 0,
             uploads: mergedUploads,
           });

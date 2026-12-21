@@ -7,9 +7,10 @@ interface DropCardProps {
   drop: DropItem;
   onOpen: (id: string) => void;
   onOpenProfile?: (userId: string) => void;
+  onToggleLike?: (drop: DropItem) => void;
 }
 
-export function DropCard({ drop, onOpen, onOpenProfile }: DropCardProps) {
+export function DropCard({ drop, onOpen, onOpenProfile, onToggleLike }: DropCardProps) {
   const shown = drop.games.slice(0, 2).join(' · ');
   const extra = Math.max(0, drop.gamesCount - 2);
   const publisherShownName = drop.publisherDisplayName || drop.publisherName;
@@ -127,16 +128,35 @@ export function DropCard({ drop, onOpen, onOpenProfile }: DropCardProps) {
           )}
         </button>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <span className="inline-flex items-center gap-1">
             <Eye className="h-3.5 w-3.5" /> {drop.views}
           </span>
           <span className="inline-flex items-center gap-1">
             <MessageSquare className="h-3.5 w-3.5" /> {drop.commentsCount}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <Heart className={`h-3.5 w-3.5 ${drop.likedByMe ? 'fill-red-400 text-red-400' : ''}`} /> {drop.likesCount}
-          </span>
+          {onToggleLike ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleLike(drop);
+              }}
+              aria-label={drop.likedByMe ? 'Unlike' : 'Like'}
+              className={`sd-press inline-flex items-center gap-1 rounded-lg px-1.5 py-1 font-semibold tabular-nums transition-colors ${
+                drop.likedByMe
+                  ? 'bg-rose-500/15 text-rose-500 dark:text-rose-400'
+                  : 'hover:bg-rose-500/10 hover:text-rose-400'
+              }`}
+            >
+              <Heart className={`h-3.5 w-3.5 ${drop.likedByMe ? 'fill-rose-500 text-rose-500' : ''}`} />
+              <span>{drop.likesCount}</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Heart className={`h-3.5 w-3.5 ${drop.likedByMe ? 'fill-rose-500 text-rose-500' : ''}`} /> {drop.likesCount}
+            </span>
+          )}
         </div>
       </div>
     </div>

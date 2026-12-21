@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { onAuthStateChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { AppPage, AuthUser, DropItem, Lang } from './types/steamdrop';
 import { apiRequest, setAuthToken, UNAUTHORIZED_EVENT } from './lib/api';
@@ -16,6 +16,7 @@ import {
   subscribeToAppConfig,
   subscribeToUserProfile,
   syncUserStatsToFirestore,
+  toggleLikeInFirestore,
   type CloudAppConfig,
 } from './lib/firebase';
 import { TopBar } from './components/TopBar';
@@ -83,6 +84,7 @@ export default function App() {
   const [messageRecipient, setMessageRecipient] = useState('Omar');
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [earnNotice, setEarnNotice] = useState<string | null>(null);
+  const likingDropIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -177,6 +179,10 @@ export default function App() {
             publisherColor: sd.publisherColor && sd.publisherColor !== '#E2E8F0' ? sd.publisherColor : cd.publisherColor,
             publisherBadge: sd.publisherBadge || cd.publisherBadge,
             publisherLevel: Math.max(sd.publisherLevel || 1, cd.publisherLevel || 1),
+            publisherUploadsCount: Math.max(sd.publisherUploadsCount || 0, cd.publisherUploadsCount || 0),
+            publisherTotalLikes: Math.max(sd.publisherTotalLikes || 0, cd.publisherTotalLikes || 0),
+            likesCount: cd.likesCount,
+            likedByMe: cd.likedByMe,
           };
         })
         .filter((d) => d.status === 'active');
@@ -369,6 +375,70 @@ export default function App() {
       ...(isAdminSelf ? { plan: updated.plan, planUntil: updated.planUntil } : {}),
     });
   }, []);
+
+  const handleDropLikeSynced = useCallback((dropId: string, liked: boolean, likesCount: number) => {
+    setDrops((prev) => {
+      const target = prev.find((item) => item.id === dropId);
+      if (!target) return prev;
+      if (target.likedByMe === liked && target.likesCount === likesCount) return prev;
+      const delta = likesCount - target.likesCount;
+      const pubId = target.publisherId;
+      return prev.map((item) => {
+        if (item.id === dropId) {
+          return {
+            ...item,
+            likedByMe: liked,
+            likesCount,
+            publisherTotalLikes: Math.max(0, (item.publisherTotalLikes ?? 0) + delta),
+          };
+        }
+        if (delta !== 0 && item.publisherId === pubId) {
+          return {
+            ...item,
+            publisherTotalLikes: Math.max(0, (item.publisherTotalLikes ?? 0) + delta),
+          };
+        }
+        return item;
+      });
+    });
+  }, []);
+
+  const handleToggleDropLike = useCallback(
+    async (drop: DropItem) => {
+      if (likingDropIdsRef.current.has(drop.id)) return;
+      likingDropIdsRef.current.add(drop.id);
+      const nextLiked = !drop.likedByMe;
+      const optimisticCount = Math.max(0, drop.likesCount + (nextLiked ? 1 : -1));
+      handleDropLikeSynced(drop.id, nextLiked, optimisticCount);
+
+      try {
+        const [cloudRes, serverRes] = await Promise.all([
+          toggleLikeInFirestore(drop.id, nextLiked).catch(() => ({
+            liked: nextLiked,
+            likesCount: optimisticCount,
+            ok: false,
+          })),
+          apiRequest<{ liked: boolean; likesCount: number; user: AuthUser }>(
+            `/api/drops/${drop.id}/like`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ liked: nextLiked }),
+            }
+          ).catch(() => null),
+        ]);
+
+        const finalLiked = cloudRes.ok ? cloudRes.liked : serverRes ? serverRes.liked : nextLiked;
+        const finalCount = cloudRes.ok ? cloudRes.likesCount : serverRes ? serverRes.likesCount : optimisticCount;
+        handleDropLikeSynced(drop.id, finalLiked, finalCount);
+        if (serverRes?.user) {
+          handleUserUpdated(serverRes.user);
+        }
+      } finally {
+        likingDropIdsRef.current.delete(drop.id);
+      }
+    },
+    [handleDropLikeSynced, handleUserUpdated]
+  );
 
   useEffect(() => {
     apiRequest<{
@@ -644,6 +714,7 @@ export default function App() {
               navigate('detail');
             }}
             onOpenProfile={openUserProfile}
+            onToggleLike={handleToggleDropLike}
             onNavigate={navigate}
           />
         )}
@@ -655,6 +726,7 @@ export default function App() {
             user={user}
             onBack={() => navigate('home')}
             onUserUpdated={handleUserUpdated}
+            onDropLikeSynced={handleDropLikeSynced}
             onMessagePublisher={(name) => {
               setMessageRecipient(name);
               navigate('messages');

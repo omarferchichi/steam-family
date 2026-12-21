@@ -38,6 +38,7 @@ import {
   recordUnlockReceiptInFirestore,
   saveCommentToFirestore,
   saveDropToFirestore,
+  syncDropLikesCountForAdmin,
   toggleLikeInFirestore,
   unlockDropInFirestore,
 } from '../lib/firebase';
@@ -49,6 +50,7 @@ interface DropDetailPageProps {
   user: AuthUser;
   onBack: () => void;
   onUserUpdated: (user: AuthUser) => void;
+  onDropLikeSynced?: (dropId: string, liked: boolean, likesCount: number) => void;
   onMessagePublisher: (username: string) => void;
   onOpenProfile?: (userId: string) => void;
   onOpenPremium: () => void;
@@ -62,6 +64,7 @@ export function DropDetailPage({
   user,
   onBack,
   onUserUpdated,
+  onDropLikeSynced,
   onMessagePublisher,
   onOpenProfile,
   onOpenPremium,
@@ -99,13 +102,24 @@ export function DropDetailPage({
         const [cloudDrop, cloudComments, cloudLikes] = await Promise.all([
           loadDropByIdFromFirestore(dropId).catch(() => null),
           loadCommentsFromFirestore(dropId).catch(() => [] as DropComment[]),
-          loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false })),
+          loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false, ok: false })),
         ]);
 
         const seenIds = new Set(data.comments.map((c) => c.id));
         const mergedComments = [...data.comments, ...cloudComments.filter((c) => !seenIds.has(c.id))].sort((a, b) =>
           a.createdAt.localeCompare(b.createdAt)
         );
+
+        const resolvedLikesCount = cloudLikes.ok
+          ? cloudLikes.count
+          : cloudDrop
+          ? Math.max(cloudDrop.likesCount, data.drop.likesCount)
+          : data.drop.likesCount;
+        const resolvedLikedByMe = cloudLikes.ok ? cloudLikes.likedByMe : data.drop.likedByMe;
+
+        if (isOwnerAdmin && cloudDrop && cloudLikes.ok && cloudLikes.count !== cloudDrop.likesCount) {
+          void syncDropLikesCountForAdmin(dropId, cloudLikes.count);
+        }
 
         const mergedDrop: DropItem = {
           ...data.drop,
@@ -121,14 +135,20 @@ export function DropDetailPage({
                 status: cloudDrop.status,
                 pinned: cloudDrop.pinned,
                 instructions: cloudDrop.instructions || data.drop.instructions,
+                publisherTotalLikes: Math.max(
+                  data.drop.publisherTotalLikes || 0,
+                  cloudDrop.publisherTotalLikes || 0,
+                  resolvedLikesCount
+                ),
               }
             : {}),
-          likedByMe: data.drop.likedByMe || cloudLikes.likedByMe,
-          likesCount: Math.max(data.drop.likesCount, cloudLikes.count),
+          likedByMe: resolvedLikedByMe,
+          likesCount: resolvedLikesCount,
           commentsCount: Math.max(data.drop.commentsCount, mergedComments.length),
         };
         setDrop(mergedDrop);
         setComments(mergedComments);
+        onDropLikeSynced?.(dropId, resolvedLikedByMe, resolvedLikesCount);
 
         if (mergedDrop.unlockedByMe && mergedDrop.credentialsAvailable !== false) {
           apiRequest<{ accountUsername: string; accountPassword: string; instructions: string; user: AuthUser }>(
@@ -159,27 +179,30 @@ export function DropDetailPage({
         const [cloudDrop, cloudComments, cloudLikes] = await Promise.all([
           loadDropByIdFromFirestore(dropId).catch(() => null),
           loadCommentsFromFirestore(dropId).catch(() => [] as DropComment[]),
-          loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false })),
+          loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false, ok: false })),
         ]);
         if (cloudDrop) {
           const cloudCreds = await checkCloudUnlockCredentials(dropId, cloudDrop.publisherId).catch(() => null);
           const isUnlockedForViewer = Boolean(cloudCreds) || isOwnerAdmin || cloudDrop.publisherId === user.id;
+          const resolvedLikesCount = cloudLikes.ok ? cloudLikes.count : cloudDrop.likesCount;
+          const resolvedLikedByMe = cloudLikes.ok ? cloudLikes.likedByMe : cloudDrop.likedByMe;
           setDrop({
             ...cloudDrop,
-            likedByMe: cloudLikes.likedByMe,
-            likesCount: cloudLikes.count,
+            likedByMe: resolvedLikedByMe,
+            likesCount: resolvedLikesCount,
             commentsCount: cloudComments.length,
             unlockedByMe: isUnlockedForViewer,
             credentialsAvailable: Boolean(cloudCreds),
           });
           setComments(cloudComments);
+          onDropLikeSynced?.(dropId, resolvedLikedByMe, resolvedLikesCount);
           if (cloudCreds) setCreds(cloudCreds);
         } else {
           setError(err instanceof Error ? err.message : 'Not found');
         }
       })
       .finally(() => setLoading(false));
-  }, [dropId, isOwnerAdmin, user.id]);
+  }, [dropId, isOwnerAdmin, onDropLikeSynced, user.id]);
 
   const redirectToEarnForDrop = (cost: number) => {
     const missing = Math.max(1, cost - user.points);
@@ -363,7 +386,10 @@ export function DropDetailPage({
 
   const handleLike = async () => {
     if (!drop) return;
+    if (likePendingRef.current) return;
     const optimisticNext = !drop.likedByMe;
+    const optimisticCount = Math.max(0, drop.likesCount + (optimisticNext ? 1 : -1));
+    const delta = optimisticCount - drop.likesCount;
     if (optimisticNext) {
       setUnlockError(null);
       setHighlightLike(false);
@@ -373,35 +399,49 @@ export function DropDetailPage({
         ? {
             ...prev,
             likedByMe: optimisticNext,
-            likesCount: Math.max(0, prev.likesCount + (optimisticNext ? 1 : -1)),
+            likesCount: optimisticCount,
+            publisherTotalLikes: Math.max(0, (prev.publisherTotalLikes ?? 0) + delta),
           }
         : prev
     );
+    onDropLikeSynced?.(drop.id, optimisticNext, optimisticCount);
 
     const run = async () => {
-      try {
-        const [data] = await Promise.all([
-          apiRequest<{ liked: boolean; likesCount: number; user: AuthUser }>(
-            `/api/drops/${drop.id}/like`,
-            {
-              method: 'POST',
-              body: JSON.stringify({ liked: optimisticNext }),
-            }
-          ),
-          toggleLikeInFirestore(drop.id, optimisticNext),
-        ]);
-        setDrop((prev) =>
-          prev
-            ? {
-                ...prev,
-                likedByMe: data.liked,
-                likesCount: Math.max(data.likesCount, prev.likesCount),
-              }
-            : prev
-        );
-        onUserUpdated(data.user);
-      } catch {
-        await toggleLikeInFirestore(drop.id, optimisticNext);
+      const [cloudRes, serverRes] = await Promise.all([
+        toggleLikeInFirestore(drop.id, optimisticNext).catch(() => ({
+          liked: optimisticNext,
+          likesCount: optimisticCount,
+          ok: false,
+        })),
+        apiRequest<{ liked: boolean; likesCount: number; user: AuthUser }>(
+          `/api/drops/${drop.id}/like`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ liked: optimisticNext }),
+          }
+        ).catch(() => null),
+      ]);
+
+      const finalLiked = cloudRes.ok ? cloudRes.liked : serverRes ? serverRes.liked : optimisticNext;
+      const finalCount = cloudRes.ok
+        ? cloudRes.likesCount
+        : serverRes
+        ? serverRes.likesCount
+        : optimisticCount;
+
+      setDrop((prev) => {
+        if (!prev) return prev;
+        const reconcileDelta = finalCount - prev.likesCount;
+        return {
+          ...prev,
+          likedByMe: finalLiked,
+          likesCount: finalCount,
+          publisherTotalLikes: Math.max(0, (prev.publisherTotalLikes ?? 0) + reconcileDelta),
+        };
+      });
+      onDropLikeSynced?.(drop.id, finalLiked, finalCount);
+      if (serverRes?.user) {
+        onUserUpdated(serverRes.user);
       }
     };
 
