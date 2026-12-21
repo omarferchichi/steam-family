@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BadgeCheck,
   Crown,
@@ -70,6 +71,14 @@ function RewardCelebrationModal({
     return () => cancelAnimationFrame(raf);
   }, [reward.pointsBonus]);
 
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
   const isPro = reward.rewardPlan === 'pro';
   const isPremium = reward.rewardPlan === 'premium';
   const accentColor = isPro
@@ -88,14 +97,16 @@ function RewardCelebrationModal({
     ? 'border-amber-400/45'
     : 'border-[#14C8A5]/50';
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`sd-pop-in relative w-full max-w-sm overflow-hidden rounded-[26px] border ${borderClass} bg-[#111827] p-6 text-center shadow-2xl`}
+        className={`sd-pop-in relative my-auto w-full max-w-sm max-h-[calc(100dvh-1.5rem)] overflow-x-hidden overflow-y-auto rounded-[24px] border ${borderClass} bg-[#111827] p-5 text-center shadow-2xl sm:rounded-[26px] sm:p-6`}
       >
         {/* Confetti burst */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-60 overflow-hidden">
@@ -210,6 +221,8 @@ function RewardCelebrationModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }
 
 interface PremiumPageProps {

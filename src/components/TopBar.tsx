@@ -29,6 +29,7 @@ import { AppPage, AuthUser, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { isOwnerEmail } from '../lib/firebase';
+import { GamingIconBadge, getTileAccent } from './GamingTile';
 
 interface TopBarProps {
   page: AppPage;
@@ -115,18 +116,18 @@ export function TopBar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-[#1E334D]/80 dark:bg-[#08111E]/92">
-        <div className="mx-auto flex h-12 max-w-7xl items-center justify-between gap-1.5 px-2.5 sm:h-14 sm:gap-2 sm:px-5">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-[#1E334D]/80 dark:bg-[#08111E]/92">
+        <div className="mx-auto flex h-12 w-full max-w-7xl items-center justify-between gap-1 px-2 sm:h-14 sm:gap-2 sm:px-5">
           {/* Left: Menu pill button + Desktop SteamDrop crest */}
-          <div className="flex min-w-0 shrink-0 items-center gap-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={t.menu}
-              className="sd-press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-100 px-2.5 text-xs font-bold text-slate-800 hover:border-[#14C8A5]/50 dark:border-[#243B55] dark:bg-[#101D30] dark:text-slate-100 sm:h-9 sm:gap-2 sm:px-3"
+              className="sd-press inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-100 px-2 text-xs font-bold text-slate-800 hover:border-[#14C8A5]/50 dark:border-[#243B55] dark:bg-[#101D30] dark:text-slate-100 min-[400px]:px-2.5 sm:h-9 sm:gap-2 sm:px-3"
             >
               <Menu className="h-4 w-4 shrink-0" />
-              <span className="hidden min-[360px]:inline">{t.menu}</span>
+              <span className="hidden min-[400px]:inline">{t.menu}</span>
             </button>
 
             <button
@@ -248,11 +249,11 @@ export function TopBar({
             </button>
 
             {/* Avatar dropdown */}
-            <div className="relative" ref={dropdownRef}>
+            <div className="relative shrink-0" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
-                className="sd-press inline-flex items-center gap-1 rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="sd-press inline-flex shrink-0 items-center gap-1 rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <span className="relative flex h-7 w-7 items-center justify-center rounded-full border border-[#14C8A5]/50 bg-[#0F1B2D] sm:h-8 sm:w-8">
                   <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-7 w-7 sm:h-8 sm:w-8 text-xs" />
@@ -384,9 +385,11 @@ export function TopBar({
               </p>
             </button>
 
-            <nav className="flex-1 overflow-y-auto px-3 py-3">
-              <div className="space-y-1">
-                {drawerLinks.map((item) => (
+            <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
+              {drawerLinks.map((item) => {
+                const active = page === item.id || (item.id === 'browse' && page === 'detail');
+                const accent = getTileAccent(item.id);
+                return (
                   <button
                     key={item.id}
                     type="button"
@@ -394,61 +397,61 @@ export function TopBar({
                       onNavigate(item.id);
                       setDrawerOpen(false);
                     }}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-sm font-semibold ${
-                      page === item.id
-                        ? 'bg-[#14C8A5]/15 text-[#14C8A5]'
-                        : 'text-slate-300 hover:bg-slate-800/80'
+                    style={
+                      active
+                        ? {
+                            background: `linear-gradient(90deg, ${accent.bgStart}cc 0%, ${accent.bgEnd}99 100%)`,
+                            borderColor: `${accent.frameOuter}88`,
+                            boxShadow: `0 0 14px ${accent.frameOuter}28, inset 0 1px 0 ${accent.flareColor}22`,
+                          }
+                        : undefined
+                    }
+                    className={`sd-press group flex w-full items-center gap-3 rounded-xl border px-2.5 py-2 text-start text-sm font-semibold transition-all duration-150 ${
+                      active
+                        ? 'text-white'
+                        : 'border-transparent text-slate-300 hover:border-slate-700/70 hover:bg-slate-800/60 hover:text-white'
                     }`}
                   >
-                    <span className="flex items-center gap-3">
-                      {item.icon}
-                      {item.label}
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+                    <GamingIconBadge page={item.id} active={active} />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
 
-              <div className="my-3 border-t border-slate-800" />
+              <div className="my-2.5 border-t border-slate-800/80" />
 
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('submit');
-                    setDrawerOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-sm font-semibold ${
-                    page === 'submit'
-                      ? 'bg-[#14C8A5]/15 text-[#14C8A5]'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Plus className="h-4 w-4 text-[#14C8A5]" />
-                    {t.submitAccount}
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onNavigate('messages');
-                    setDrawerOpen(false);
-                  }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3 py-3 text-sm font-semibold ${
-                    page === 'messages'
-                      ? 'bg-[#14C8A5]/15 text-[#14C8A5]'
-                      : 'text-slate-300 hover:bg-slate-800/80'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <MessageSquare className="h-4 w-4" />
-                    {t.messages}
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-                </button>
-              </div>
+              {(['submit', 'messages'] as const).map((itemId) => {
+                const active = page === itemId;
+                const accent = getTileAccent(itemId);
+                const label = itemId === 'submit' ? t.submitAccount : t.messages;
+                return (
+                  <button
+                    key={itemId}
+                    type="button"
+                    onClick={() => {
+                      onNavigate(itemId);
+                      setDrawerOpen(false);
+                    }}
+                    style={
+                      active
+                        ? {
+                            background: `linear-gradient(90deg, ${accent.bgStart}cc 0%, ${accent.bgEnd}99 100%)`,
+                            borderColor: `${accent.frameOuter}88`,
+                            boxShadow: `0 0 14px ${accent.frameOuter}28, inset 0 1px 0 ${accent.flareColor}22`,
+                          }
+                        : undefined
+                    }
+                    className={`sd-press group flex w-full items-center gap-3 rounded-xl border px-2.5 py-2 text-start text-sm font-semibold transition-all duration-150 ${
+                      active
+                        ? 'text-white'
+                        : 'border-transparent text-slate-300 hover:border-slate-700/70 hover:bg-slate-800/60 hover:text-white'
+                    }`}
+                  >
+                    <GamingIconBadge page={itemId} active={active} />
+                    <span className="min-w-0 flex-1 truncate">{label}</span>
+                  </button>
+                );
+              })}
             </nav>
 
             <div className="space-y-2 border-t border-slate-800 p-4">

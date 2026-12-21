@@ -18,6 +18,11 @@ import { AuthUser, Lang } from '../types/steamdrop';
 import { ApiError, apiRequest, timeAgo } from '../lib/api';
 import { loadInviterReferralsFromFirestore, recordReferralInFirestore } from '../lib/firebase';
 import { RewardedAdModal } from '../components/RewardedAdModal';
+import {
+  StylizedLuckyWheel,
+  WHEEL_PRIZE_META,
+  WHEEL_SEGMENTS,
+} from '../components/StylizedLuckyWheel';
 
 interface ReferralItem {
   id: string;
@@ -56,25 +61,7 @@ interface LuckyWheelPageProps {
   onUserUpdated: (user: AuthUser) => void;
 }
 
-// Segments match exact server odds: 1 = 80%, 2 = 12%, 3 = 5%, 4 = 3%
-const SEGMENTS: Array<{ value: 1 | 2 | 3 | 4; chance: string; color: string; startAngle: number; endAngle: number }> = [
-  { value: 1, chance: '80%', color: '#14C8A5', startAngle: 0, endAngle: 288 },
-  { value: 2, chance: '12%', color: '#38BDF8', startAngle: 288, endAngle: 331.2 },
-  { value: 3, chance: '5%', color: '#F5B942', startAngle: 331.2, endAngle: 349.2 },
-  { value: 4, chance: '3%', color: '#A78BFA', startAngle: 349.2, endAngle: 360 },
-];
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-
-function describeArcSlice(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
-  const start = polarToCartesian(cx, cy, r, endAngle);
-  const end = polarToCartesian(cx, cy, r, startAngle);
-  const largeArc = endAngle - startAngle <= 180 ? 0 : 1;
-  return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y} Z`;
-}
+// Visual wheel uses 12 equal 30° wedges (3 per prize); server odds remain 1=80%, 2=12%, 3=5%, 4=3%.
 
 export function LuckyWheelPage({
   lang,
@@ -363,9 +350,11 @@ export function LuckyWheelPage({
         body: JSON.stringify({ sessionId, adGranted: true }),
       });
 
-      const seg = SEGMENTS.find((s) => s.value === res.prize) || SEGMENTS[0];
+      const matching = WHEEL_SEGMENTS.filter((s) => s.value === res.prize);
+      const seg =
+        matching[Math.floor(Math.random() * matching.length)] || WHEEL_SEGMENTS[0];
       const mid = (seg.startAngle + seg.endAngle) / 2;
-      const targetAngle = 360 * 6 + (360 - mid);
+      const targetAngle = 360 * 7 + (360 - mid);
       setRotation((prev) => prev + targetAngle - (prev % 360));
 
       window.setTimeout(() => {
@@ -379,7 +368,7 @@ export function LuckyWheelPage({
         }));
         onUserUpdated(res.user);
         setAdSessionId(null);
-      }, 3600);
+      }, 3900);
     } catch (err) {
       setSpinning(false);
       setAdSessionId(null);
@@ -388,15 +377,15 @@ export function LuckyWheelPage({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 px-3 py-4 sm:space-y-6 sm:px-4 sm:py-6">
+    <div className="mx-auto w-full max-w-3xl min-w-0 space-y-5 overflow-x-clip px-3 py-4 sm:space-y-6 sm:px-4 sm:py-6">
       {/* Header + Current Points Balance */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
-            <Coins className="h-6 w-6 text-[#F5B942]" />
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30 sm:h-12 sm:w-12">
+            <Coins className="h-5 w-5 text-[#F5B942] sm:h-6 sm:w-6" />
           </span>
-          <div>
-            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+          <div className="min-w-0">
+            <h1 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
               {ar ? 'ربح نقاط' : 'Earn Points'}
             </h1>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -433,13 +422,13 @@ export function LuckyWheelPage({
       )}
 
       {/* Section 1: Watch Ad for Instant Points */}
-      <section className="sd-fade-up sd-glass-teal rounded-[24px] border border-[#14C8A5]/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass-teal min-w-0 overflow-hidden rounded-[24px] border border-[#14C8A5]/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
               <PlayCircle className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#14C8A5]">
                 {ar ? 'مكافأة سريعة ومباشرة' : 'Instant Reward'}
               </p>
@@ -492,13 +481,13 @@ export function LuckyWheelPage({
       </section>
 
       {/* Section 2: Lucky Wheel */}
-      <section className="sd-fade-up sd-glass flex flex-col items-center rounded-[24px] border border-[#F5B942]/30 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass flex min-w-0 flex-col items-center overflow-hidden rounded-[24px] border border-[#F5B942]/30 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex w-full flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F5B942]/15 text-[#F5B942] ring-1 ring-[#F5B942]/30">
               <Disc3 className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#F5B942]">
                 {ar ? 'اربح حتى 4 نقاط باللفة' : 'Win Up to 4 pts Per Spin'}
               </p>
@@ -522,73 +511,24 @@ export function LuckyWheelPage({
           </div>
         </div>
 
-        {/* Wheel SVG */}
-        <div className="relative mt-6 flex items-center justify-center">
-          <div className="absolute -top-2 z-10 h-0 w-0 border-l-[12px] border-r-[12px] border-t-[20px] border-l-transparent border-r-transparent border-t-[#F5B942] drop-shadow" />
-          <svg
-            viewBox="0 0 260 260"
-            className="h-56 w-56 max-w-full drop-shadow-xl sm:h-68 sm:w-68"
-            style={{
-              transform: `rotate(${rotation}deg)`,
-              transition: spinning ? 'transform 3.5s cubic-bezier(0.17, 0.67, 0.14, 1)' : 'none',
-            }}
-          >
-            <circle cx="130" cy="130" r="126" fill="#0F172A" stroke="#334155" strokeWidth="4" />
-            {SEGMENTS.map((seg) => {
-              const mid = (seg.startAngle + seg.endAngle) / 2;
-              const labelPos = polarToCartesian(130, 130, seg.value === 1 ? 78 : 96, mid);
-              return (
-                <g key={seg.value}>
-                  <path
-                    d={describeArcSlice(130, 130, 120, seg.startAngle, seg.endAngle)}
-                    fill={seg.color}
-                    stroke="#0F172A"
-                    strokeWidth="2.5"
-                  />
-                  <text
-                    x={labelPos.x}
-                    y={labelPos.y}
-                    fill="#0B1120"
-                    fontSize={seg.value === 1 ? '28' : '15'}
-                    fontWeight="900"
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                  >
-                    {seg.value}
-                  </text>
-                </g>
-              );
-            })}
-            <circle cx="130" cy="130" r="24" fill="#0F172A" stroke="#E2E8F0" strokeWidth="3" />
-            <text
-              x="130"
-              y="130"
-              fill="#14C8A5"
-              fontSize="11"
-              fontWeight="800"
-              textAnchor="middle"
-              dominantBaseline="central"
-            >
-              SPIN
-            </text>
-          </svg>
-        </div>
+        {/* Stylized Animated Wheel */}
+        <StylizedLuckyWheel rotation={rotation} spinning={spinning} lastPrize={lastPrize} />
 
-        {/* Exact probability legend */}
+        {/* Exact probability legend (colors match wheel slices) */}
         <div className="mt-6 grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
-          {SEGMENTS.map((seg) => (
+          {WHEEL_PRIZE_META.map((item) => (
             <div
-              key={seg.value}
+              key={item.value}
               className="rounded-xl border border-slate-700/70 bg-[#0F172A] px-2 py-2.5 text-center"
             >
               <span
-                className="mx-auto block h-2.5 w-8 rounded-full"
-                style={{ backgroundColor: seg.color }}
+                className="mx-auto block h-2.5 w-9 rounded-full ring-1 ring-white/15"
+                style={{ background: item.swatch }}
               />
-              <p className="mt-1.5 font-display text-base font-extrabold text-white">
-                +{seg.value} {ar ? 'نقطة' : 'pt'}
+              <p className="mt-1.5 font-display text-base font-extrabold text-white tabular-nums">
+                +{item.value} {ar ? 'نقطة' : 'pt'}
               </p>
-              <p className="text-[11px] font-bold text-slate-400">{seg.chance}</p>
+              <p className="text-[11px] font-bold text-slate-400 tabular-nums">{item.chance}</p>
             </div>
           ))}
         </div>
@@ -643,13 +583,13 @@ export function LuckyWheelPage({
       </section>
 
       {/* Section 3: Referral Program (Invite Friends & Earn Points) */}
-      <section className="sd-fade-up sd-glass rounded-[24px] border border-sky-500/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
+      <section className="sd-fade-up sd-glass min-w-0 overflow-hidden rounded-[24px] border border-sky-500/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30">
               <Users className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
                 {ar ? 'نظام الإحالة والدعوات' : 'Referral Program'}
               </p>

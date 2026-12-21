@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Flag, X } from 'lucide-react';
 
 interface ReportModalProps {
@@ -17,15 +18,31 @@ const QUICK_REASONS = [
 export function ReportModal({ dropTitle, onClose, onSubmit }: ReportModalProps) {
   const [reason, setReason] = useState(QUICK_REASONS[0]);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-[22px] border border-red-500/30 bg-[#1E293B] p-6 text-slate-100 shadow-2xl">
-        <div className="mb-3 flex items-center justify-between">
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  const modal = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="my-auto w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-[22px] border border-red-500/30 bg-[#1E293B] p-4 text-slate-100 shadow-2xl sm:p-6"
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-red-400">
-            <Flag className="h-4 w-4" />
+            <Flag className="h-4 w-4 shrink-0" />
             <h3 className="font-display text-lg font-bold">Report Drop</h3>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-800">
+          <button type="button" onClick={onClose} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-800">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -63,4 +80,6 @@ export function ReportModal({ dropTitle, onClose, onSubmit }: ReportModalProps) 
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
 }

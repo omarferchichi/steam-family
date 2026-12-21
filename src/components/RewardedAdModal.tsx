@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, Clock, ExternalLink, RotateCcw, Sparkles, X } from 'lucide-react';
 import { Lang } from '../types/steamdrop';
 
@@ -48,6 +49,12 @@ export function RewardedAdModal({
     openedAtRef.current = null;
     leftTabRef.current = false;
     grantedRef.current = false;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open]);
 
   // Keep counting while the user is visiting the ad page in another tab
@@ -109,15 +116,23 @@ export function RewardedAdModal({
     onGranted();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
-      <div className="sd-pop-in w-full max-w-md rounded-[24px] border border-[#14C8A5]/35 bg-gradient-to-b from-[#132238] to-[#0B1526] p-6 text-white shadow-[0_0_45px_rgba(20,200,165,0.18)]">
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-md sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="sd-pop-in relative my-auto w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-[22px] border border-[#14C8A5]/35 bg-gradient-to-b from-[#132238] to-[#0B1526] p-4 text-white shadow-[0_0_45px_rgba(20,200,165,0.18)] sm:max-h-[calc(100dvh-2rem)] sm:rounded-[24px] sm:p-6"
+      >
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#14C8A5]">
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#14C8A5] sm:text-xs">
               {ar ? 'إعلان مكافأة' : 'Rewarded Ad'}
             </p>
-            <h2 className="mt-1 font-display text-xl font-extrabold">
+            <h2 className="mt-0.5 font-display text-lg font-extrabold leading-snug sm:mt-1 sm:text-xl">
               {ar ? 'افتح الإعلان ثم عد للمكافأة' : 'Open Ad & Return to Claim'}
             </h2>
           </div>
@@ -125,7 +140,7 @@ export function RewardedAdModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="shrink-0 rounded-xl p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -234,4 +249,6 @@ export function RewardedAdModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

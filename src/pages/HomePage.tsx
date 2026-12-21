@@ -18,6 +18,7 @@ import { DropCard } from '../components/DropCard';
 import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
 import { isOwnerEmail } from '../lib/firebase';
 import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
+import { GamingTile } from '../components/GamingTile';
 
 interface HomePageProps {
   mode?: 'home' | 'browse';
@@ -449,19 +450,19 @@ export function HomePage({
               </button>
 
               {/* Dual action buttons: Lucky Wheel & Telegram */}
-              <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+              <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => onNavigate('wheel')}
-                  className="sd-press flex min-w-0 items-center gap-2 rounded-2xl border border-[#F5B942]/40 bg-gradient-to-br from-[#F5B942]/16 to-[#F5B942]/5 px-2.5 py-2 text-start hover:border-[#F5B942]/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
+                  className="sd-press flex min-w-0 items-center gap-1.5 rounded-2xl border border-[#F5B942]/40 bg-gradient-to-br from-[#F5B942]/16 to-[#F5B942]/5 px-2 py-2 text-start hover:border-[#F5B942]/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
                 >
-                  <WheelEmblem className="h-8 w-8 shrink-0 sm:h-9 sm:w-9" />
+                  <WheelEmblem className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-extrabold text-slate-900 dark:text-[#FDE68A] sm:text-sm">
+                    <p className="truncate text-[11px] font-extrabold text-slate-900 dark:text-[#FDE68A] sm:text-sm">
                       {t.luckyWheel}
                     </p>
-                    <p className="truncate text-[10px] font-semibold text-slate-500 dark:text-[#F5B942]/80">
-                      {ar ? 'إعلانات وعجلة الحظ' : 'Ads & Lucky Wheel'}
+                    <p className="truncate text-[9.5px] font-semibold text-slate-500 dark:text-[#F5B942]/80 sm:text-[10px]">
+                      {ar ? 'إعلانات وعجلة الحظ' : 'Ads & Wheel'}
                     </p>
                   </div>
                 </button>
@@ -470,17 +471,17 @@ export function HomePage({
                   href={TELEGRAM_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="sd-press flex min-w-0 items-center gap-2 rounded-2xl border border-sky-400/40 bg-gradient-to-br from-sky-500/16 to-sky-500/5 px-2.5 py-2 text-start hover:border-sky-400/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
+                  className="sd-press flex min-w-0 items-center gap-1.5 rounded-2xl border border-sky-400/40 bg-gradient-to-br from-sky-500/16 to-sky-500/5 px-2 py-2 text-start hover:border-sky-400/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/35 sm:h-9 sm:w-9">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/35 sm:h-9 sm:w-9">
                     <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-extrabold text-slate-900 dark:text-white sm:text-sm">
+                    <p className="truncate text-[11px] font-extrabold text-slate-900 dark:text-white sm:text-sm">
                       {TELEGRAM_HANDLE}
                     </p>
-                    <p className="truncate text-[10px] font-semibold text-slate-500 dark:text-sky-300/80">
-                      {ar ? 'طلبات تيليغرام' : 'Telegram orders'}
+                    <p className="truncate text-[9.5px] font-semibold text-slate-500 dark:text-sky-300/80 sm:text-[10px]">
+                      {ar ? 'طلبات تيليغرام' : 'Telegram'}
                     </p>
                   </div>
                 </a>
@@ -559,22 +560,16 @@ export function HomePage({
       )}
 
       {/* Quick Action Tiles: 3x2 on mobile/tablet, sleek 6-across row on desktop */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3.5 lg:grid-cols-6 lg:gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6 lg:gap-3.5">
         {quickTiles.map((item, idx) => (
-          <button
+          <GamingTile
             key={item.id}
-            type="button"
+            page={item.id}
+            label={item.label}
+            size="home"
+            animationDelay={`${110 + idx * 45}ms`}
             onClick={() => onNavigate(item.id)}
-            style={{ animationDelay: `${110 + idx * 45}ms` }}
-            className="sd-press sd-fade-up sd-glass group flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-[18px] border border-slate-200 bg-white px-1.5 py-2.5 text-center shadow-sm hover:-translate-y-0.5 hover:border-[#14C8A5]/50 dark:border-[#243B55] sm:min-h-[108px] sm:gap-2 sm:px-2 sm:py-3 lg:min-h-[116px]"
-          >
-            <div className="sd-float-gentle transition-transform duration-200 group-hover:scale-110">
-              {item.emblem}
-            </div>
-            <span className="line-clamp-2 max-w-full text-[10.5px] font-extrabold leading-tight text-slate-800 dark:text-slate-100 sm:text-xs">
-              {item.label}
-            </span>
-          </button>
+          />
         ))}
       </div>
         </>
