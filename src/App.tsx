@@ -12,6 +12,7 @@ import {
   loadDropSecretsForAdmin,
   loadFirestoreUserProfile,
   loadPublicProfileById,
+  loadTotalMembersCountFromFirestore,
   recordReferralInFirestore,
   subscribeToAppConfig,
   subscribeToUserProfile,
@@ -140,6 +141,21 @@ export default function App() {
     };
     document.title = user ? titles[page] || titles.home : titles.home;
   }, [page, user]);
+
+  const refreshTotalMembers = useCallback(async () => {
+    const [serverRes, cloudCount] = await Promise.all([
+      apiRequest<{ totalMembers: number }>('/api/config').catch(() => null),
+      auth.currentUser ? loadTotalMembersCountFromFirestore().catch(() => 0) : Promise.resolve(0),
+    ]);
+    const serverCount =
+      serverRes && typeof serverRes.totalMembers === 'number' && Number.isFinite(serverRes.totalMembers)
+        ? Math.max(0, Math.floor(serverRes.totalMembers))
+        : 0;
+    const best = Math.max(serverCount, cloudCount);
+    if (best > 0) {
+      setTotalMembers(best);
+    }
+  }, []);
 
   const loadDrops = useCallback(async (q = '', filter: 'all' | 'free' | 'points' | 'vip' = 'all') => {
     setDropsLoading(true);
@@ -448,7 +464,9 @@ export default function App() {
       maintenanceMode?: boolean;
     }>('/api/config')
       .then((c) => {
-        setTotalMembers(c.totalMembers);
+        if (typeof c.totalMembers === 'number' && c.totalMembers > 0) {
+          setTotalMembers((prev) => Math.max(prev, Math.floor(c.totalMembers)));
+        }
         setSiteConfig((prev) => ({
           ...prev,
           announcement: c.announcement ?? prev.announcement,
@@ -579,6 +597,12 @@ export default function App() {
   }, [user?.id]);
 
   useEffect(() => {
+    if (user?.id) {
+      void refreshTotalMembers();
+    }
+  }, [user?.id, refreshTotalMembers]);
+
+  useEffect(() => {
     if (user) {
       loadDrops();
     }
@@ -653,18 +677,14 @@ export default function App() {
           setAuthNotice(null);
           await syncFirebaseUser(fbUser);
           setPage(initialUrlPage);
-          apiRequest<{ totalMembers: number }>('/api/config')
-            .then((c) => setTotalMembers(c.totalMembers))
-            .catch(() => {});
+          void refreshTotalMembers();
         }}
         onAuthenticated={(u) => {
           setAuthNotice(null);
           setPendingVerifyUser(null);
           setUser(u);
           setPage(initialUrlPage);
-          apiRequest<{ totalMembers: number }>('/api/config')
-            .then((c) => setTotalMembers(c.totalMembers))
-            .catch(() => {});
+          void refreshTotalMembers();
         }}
       />
     );

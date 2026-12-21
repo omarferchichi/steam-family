@@ -27,6 +27,7 @@ import {
   writeBatch,
   runTransaction,
   serverTimestamp,
+  getCountFromServer,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { DropItem, Lang } from '../types/steamdrop';
@@ -1672,6 +1673,19 @@ export async function restoreFullBackupToFirestore(backup: FullBackupPayload): P
   }
 
   return { dropsSaved, secretsSaved, commentsSaved, usersSaved };
+}
+
+export async function loadTotalMembersCountFromFirestore(): Promise<number> {
+  if (!auth.currentUser) return 0;
+  try {
+    const snap = await getCountFromServer(collection(db, 'publicProfiles'));
+    const count = snap.data().count;
+    return typeof count === 'number' && Number.isFinite(count) && count >= 0
+      ? Math.floor(count)
+      : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export async function loadPublicProfilesFromFirestore(): Promise<Record<string, CloudPublicProfile>> {
