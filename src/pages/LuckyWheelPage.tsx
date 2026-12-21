@@ -20,7 +20,6 @@ import { loadInviterReferralsFromFirestore, recordReferralInFirestore } from '..
 import { RewardedAdModal } from '../components/RewardedAdModal';
 import {
   StylizedLuckyWheel,
-  WHEEL_PRIZE_META,
   WHEEL_SEGMENTS,
 } from '../components/StylizedLuckyWheel';
 
@@ -513,25 +512,6 @@ export function LuckyWheelPage({
 
         {/* Stylized Animated Wheel */}
         <StylizedLuckyWheel rotation={rotation} spinning={spinning} lastPrize={lastPrize} />
-
-        {/* Exact probability legend (colors match wheel slices) */}
-        <div className="mt-6 grid w-full grid-cols-2 gap-2 sm:grid-cols-4">
-          {WHEEL_PRIZE_META.map((item) => (
-            <div
-              key={item.value}
-              className="rounded-xl border border-slate-700/70 bg-[#0F172A] px-2 py-2.5 text-center"
-            >
-              <span
-                className="mx-auto block h-2.5 w-9 rounded-full ring-1 ring-white/15"
-                style={{ background: item.swatch }}
-              />
-              <p className="mt-1.5 font-display text-base font-extrabold text-white tabular-nums">
-                +{item.value} {ar ? 'نقطة' : 'pt'}
-              </p>
-              <p className="text-[11px] font-bold text-slate-400 tabular-nums">{item.chance}</p>
-            </div>
-          ))}
-        </div>
 
         {lastPrize !== null && (
           <div className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-extrabold text-emerald-300">
