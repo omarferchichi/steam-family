@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   Crown,
   ArrowRight,
-  Gamepad2,
   X,
 } from 'lucide-react';
 import { AppPage, AuthUser, DropItem, Lang } from '../types/steamdrop';
@@ -290,9 +289,11 @@ export function HomePage({
         <>
           {/* Centered SteamDrop Brand Crest matching mockup */}
           <div className="sd-fade-up flex items-center justify-center gap-2 pt-0.5 sm:hidden">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/35 shadow-[0_0_14px_rgba(20,200,165,0.25)]">
-              <Gamepad2 className="h-4 w-4" />
-            </span>
+            <img
+              src="/logo.png"
+              alt="Steam Family"
+              className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/20"
+            />
             <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-[#14C8A5]">
               Steam <span className="text-[#14C8A5] dark:text-white">Family</span>
             </span>

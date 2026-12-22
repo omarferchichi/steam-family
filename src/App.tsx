@@ -657,8 +657,18 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0F172A] text-[#14C8A5]">
-        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#14C8A5] border-t-transparent" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#070E19] text-[#14C8A5]">
+        <div className="relative flex h-20 w-20 items-center justify-center">
+          <div className="absolute inset-0 animate-spin rounded-full border-2 border-[#14C8A5]/25 border-t-[#14C8A5]" />
+          <img
+            src="/logo.png"
+            alt="Steam Family"
+            className="h-14 w-14 rounded-2xl bg-black object-cover ring-1 ring-white/20"
+          />
+        </div>
+        <p className="font-display text-sm font-extrabold tracking-wide text-white">
+          Steam <span className="text-[#14C8A5]">Family</span>
+        </p>
       </div>
     );
   }

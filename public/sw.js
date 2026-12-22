@@ -1,11 +1,11 @@
-const CACHE_NAME = 'steamdrop-static-v2';
+const CACHE_NAME = 'steamdrop-static-v3';
 const PRECACHE_ASSETS = [
   '/logo.png',
-  '/favicon.svg',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/apple-touch-icon.png',
-  '/manifest.webmanifest',
+  '/favicon.svg?v=2',
+  '/icon-192.png?v=2',
+  '/icon-512.png?v=2',
+  '/apple-touch-icon.png?v=2',
+  '/manifest.webmanifest?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  if (PRECACHE_ASSETS.includes(url.pathname)) {
+  if (PRECACHE_ASSETS.includes(url.pathname + url.search)) {
     event.respondWith(
       caches.match(request).then((cached) => cached || fetch(request))
     );

@@ -15,8 +15,7 @@ import { Lang } from '../types/steamdrop';
 
 // Real HTML Direct Link ad URLs (rotated on each reward open — zero JS injected into SteamDrop).
 const REWARD_DIRECT_LINKS = [
-  'https://asiafilm.org/4/b194089f9cce37ff3e7927dfcf1f7d1c',
-  'https://asiafilm.org/4/b7143e4ba0d374025d36d2e6e6404763',
+  'https://arwf.org/4/efc806d11878d91aef5761ab00e1fcb0',
 ] as const;
 
 const AD_DURATION_SECONDS = 8;
