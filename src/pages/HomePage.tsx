@@ -18,6 +18,9 @@ import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
 import { isOwnerEmail } from '../lib/firebase';
 import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { GamingTile } from '../components/GamingTile';
+import { Pagination } from '../components/Pagination';
+
+const DROPS_PER_PAGE = 12;
 
 interface HomePageProps {
   mode?: 'home' | 'browse';
@@ -180,6 +183,7 @@ export function HomePage({
   const [query, setQuery] = useState(initialQuery);
   const [activeQuery, setActiveQuery] = useState(initialQuery.trim());
   const [filter, setFilter] = useState<'all' | 'free' | 'points' | 'vip'>('all');
+  const [currentPage, setCurrentPage] = useState(1);
   const resultsRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const firstMountRef = useRef(true);
@@ -249,11 +253,26 @@ export function HomePage({
   const handleClearSearch = () => {
     setQuery('');
     setActiveQuery('');
+    setCurrentPage(1);
     onSearch('', filter);
   };
 
   const handleFilter = (next: 'all' | 'free' | 'points' | 'vip') => {
     setFilter(next);
+    setCurrentPage(1);
+  };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeQuery, mode]);
+
+  const totalPages = Math.max(1, Math.ceil(drops.length / DROPS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedDrops = drops.slice((safePage - 1) * DROPS_PER_PAGE, safePage * DROPS_PER_PAGE);
+
+  const handlePageChange = (nextPage: number) => {
+    setCurrentPage(nextPage);
+    resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const quickTiles: Array<{
@@ -757,13 +776,21 @@ export function HomePage({
             )}
           </div>
         ) : (
-          <div className="grid items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {drops.map((drop, i) => (
-              <div key={drop.id} className="sd-fade-up h-full min-w-0" style={{ animationDelay: `${i * 50}ms` }}>
-                <DropCard drop={drop} onOpen={onOpenDrop} onOpenProfile={onOpenProfile} onToggleLike={onToggleLike} />
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="grid items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {pagedDrops.map((drop, i) => (
+                <div key={drop.id} className="sd-fade-up h-full min-w-0" style={{ animationDelay: `${i * 50}ms` }}>
+                  <DropCard drop={drop} onOpen={onOpenDrop} onOpenProfile={onOpenProfile} onToggleLike={onToggleLike} />
+                </div>
+              ))}
+            </div>
+            <Pagination
+              currentPage={safePage}
+              totalPages={totalPages}
+              onPageChange={handlePageChange}
+              lang={lang}
+            />
+          </>
         )}
       </section>
     </div>
