@@ -26,6 +26,10 @@ import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { BannerAd } from './components/BannerAd';
+import { AdsterraBanner728 } from './components/AdsterraBanner728';
+import { NativeBannerAd } from './components/NativeBannerAd';
+import { AdsterraScripts } from './components/AdsterraScripts';
+import { DISPLAY_AD_PAGES } from './lib/adsConfig';
 import { LoginPage } from './pages/LoginPage';
 import { HomePage } from './pages/HomePage';
 import { DropDetailPage } from './pages/DropDetailPage';
@@ -897,6 +901,10 @@ export default function App() {
           />
         )}
       </main>
+
+      {DISPLAY_AD_PAGES.has(page) && <NativeBannerAd lang={lang} />}
+      {DISPLAY_AD_PAGES.has(page) && <AdsterraBanner728 lang={lang} />}
+      <AdsterraScripts page={page} isAuthenticated={Boolean(user)} />
 
       <Footer onNavigate={navigate} />
       <BottomNav page={page} lang={lang} onNavigate={navigate} />
