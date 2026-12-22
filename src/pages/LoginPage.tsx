@@ -49,6 +49,7 @@ import {
   syncUserStatsToFirestore,
 } from '../lib/firebase';
 import { TRANSLATIONS } from '../i18n/translations';
+import { BannerAd } from '../components/BannerAd';
 
 interface LoginPageProps {
   lang: Lang;
@@ -913,6 +914,10 @@ export function LoginPage({
           </div>
         )}
         </div>
+      </div>
+
+      <div className="relative z-10 mt-5 w-full max-w-[468px]">
+        <BannerAd lang={lang} />
       </div>
     </div>
   );
