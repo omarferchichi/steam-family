@@ -19,7 +19,11 @@ import {
 } from 'lucide-react';
 import { AuthUser, Lang } from '../types/steamdrop';
 import { ApiError, apiRequest, TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
-import { isOwnerEmail } from '../lib/firebase';
+import {
+  isOwnerEmail,
+  recordStoreOrderInFirestore,
+  saveNotificationToFirestore,
+} from '../lib/firebase';
 
 interface CelebrationReward {
   rewardPlan: 'premium' | 'pro' | 'points';
@@ -301,6 +305,18 @@ export function PremiumPage({
         pointsBonus: res.pointsBonus ?? 0,
         durationDays: res.durationDays ?? 0,
       });
+      void saveNotificationToFirestore({
+        recipientUid: res.user.id,
+        actorUid: res.user.id,
+        actorName: res.user.displayName || res.user.username,
+        type: 'redeem_code',
+        title:
+          res.rewardPlan === 'points'
+            ? `Code Redeemed (+${res.pointsBonus ?? 0} pts)`
+            : `${(res.rewardPlan || 'pro').toUpperCase()} Plan Activated!`,
+        body: res.message,
+        pointsDelta: res.pointsBonus ?? 0,
+      });
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : 'Invalid code.';
       const isUsed =
@@ -341,6 +357,13 @@ export function PremiumPage({
         method: 'POST',
       });
       onUserUpdated(res.user);
+      void recordStoreOrderInFirestore({
+        kind: 'premium',
+        productId: 'premium_30d',
+        productTitle: 'Premium (30 Days)',
+        pricePoints: 499,
+        buyerName: res.user.displayName || res.user.username,
+      });
       setCelebration({
         rewardPlan: 'premium',
         pointsBonus: 0,

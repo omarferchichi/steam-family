@@ -13,17 +13,24 @@ import {
 } from 'lucide-react';
 import { Lang } from '../types/steamdrop';
 
-// Real HTML Direct Link ad URLs (rotated on each reward open — zero JS injected into SteamDrop).
-const REWARD_DIRECT_LINKS = [
+// Direct Link ad URLs per reward type (zero JS injected into SteamDrop).
+const WHEEL_DIRECT_LINKS = [
   'https://arwf.org/4/efc806d11878d91aef5761ab00e1fcb0',
 ] as const;
 
+const REWARD_DIRECT_LINKS = [
+  'https://asiafilm.org/4/b194089f9cce37ff3e7927dfcf1f7d1c',
+  'https://asiafilm.org/4/b7143e4ba0d374025d36d2e6e6404763',
+] as const;
+
 const AD_DURATION_SECONDS = 8;
-let adRotationIndex = 0;
+let rewardRotationIndex = 0;
+let wheelRotationIndex = 0;
 
 interface RewardedAdModalProps {
   open: boolean;
   lang: Lang;
+  mode?: 'wheel' | 'store';
   rewardLabel: string;
   onGranted: () => void;
   onClose: () => void;
@@ -98,6 +105,7 @@ async function detectAdBlocker(adUrl: string): Promise<boolean> {
 export function RewardedAdModal({
   open,
   lang,
+  mode = 'store',
   rewardLabel,
   onGranted,
   onClose,
@@ -106,7 +114,9 @@ export function RewardedAdModal({
   const [stage, setStage] = useState<ModalStage>('checking');
   const [secondsLeft, setSecondsLeft] = useState(AD_DURATION_SECONDS);
   const [stayedSeconds, setStayedSeconds] = useState(0);
-  const [adUrl, setAdUrl] = useState<string>(REWARD_DIRECT_LINKS[0]);
+  const [adUrl, setAdUrl] = useState<string>(
+    mode === 'wheel' ? WHEEL_DIRECT_LINKS[0] : REWARD_DIRECT_LINKS[0]
+  );
   const [hasLeftTab, setHasLeftTab] = useState(false);
 
   const leftAtRef = useRef<number | null>(null);
@@ -124,8 +134,10 @@ export function RewardedAdModal({
   useEffect(() => {
     if (!open) return;
     cancelledRef.current = false;
-    const nextUrl = REWARD_DIRECT_LINKS[adRotationIndex % REWARD_DIRECT_LINKS.length];
-    adRotationIndex += 1;
+    const nextUrl =
+      mode === 'wheel'
+        ? WHEEL_DIRECT_LINKS[wheelRotationIndex++ % WHEEL_DIRECT_LINKS.length]
+        : REWARD_DIRECT_LINKS[rewardRotationIndex++ % REWARD_DIRECT_LINKS.length];
     setAdUrl(nextUrl);
     setSecondsLeft(AD_DURATION_SECONDS);
     setStayedSeconds(0);
@@ -142,7 +154,7 @@ export function RewardedAdModal({
       cancelledRef.current = true;
       document.body.style.overflow = prevOverflow;
     };
-  }, [open, runAdBlockCheck]);
+  }, [open, mode, runAdBlockCheck]);
 
   // Strictly enforce staying INSIDE the ad tab for the full 8 seconds.
   // If the user returns early, reset immediately and grant NO reward.

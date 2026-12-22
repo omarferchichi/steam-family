@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Coins, Disc3, PlayCircle, Search, ShoppingBag, Star } from 'lucide-react';
 import { AuthUser, Lang, StoreProduct } from '../types/steamdrop';
 import { ApiError, apiRequest } from '../lib/api';
-import { loadProductsFromFirestore } from '../lib/firebase';
+import { loadProductsFromFirestore, recordStoreOrderInFirestore } from '../lib/firebase';
 
 interface StorePageProps {
   lang?: Lang;
@@ -82,6 +82,13 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel }: Sto
       );
       onUserUpdated(res.user);
       setProducts((prev) => prev.map((x) => (x.id === p.id ? res.product : x)));
+      void recordStoreOrderInFirestore({
+        kind: 'store',
+        productId: p.id,
+        productTitle: p.title,
+        pricePoints: p.pricePoints,
+        buyerName: res.user.displayName || res.user.username,
+      });
       setNotice(
         ar
           ? `تم شراء "${p.title}"! تحقق من الإشعارات.`

@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import { AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { apiRequest } from '../lib/api';
-import { saveDropWithSecretToFirestore, syncUserStatsToFirestore } from '../lib/firebase';
+import {
+  saveDropWithSecretToFirestore,
+  saveNotificationToFirestore,
+  syncUserStatsToFirestore,
+} from '../lib/firebase';
 import { TRANSLATIONS } from '../i18n/translations';
 
 interface SubmitAccountPageProps {
@@ -114,6 +118,17 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
           { onlyIfHigher: true }
         );
       }
+      void saveNotificationToFirestore({
+        recipientUid: data.user.id,
+        actorUid: data.user.id,
+        actorName: data.user.displayName || data.user.username,
+        type: 'drop_published',
+        title: '+50 XP Earned!',
+        body: `Your Steam account "${data.drop.title}" is now live.`,
+        pointsDelta: 0,
+        dropId: data.drop.id,
+        itemTitle: data.drop.title,
+      });
       onPublished(data.drop, data.user);
     } catch (err) {
       setPublishError(err instanceof Error ? err.message : 'Publishing failed.');

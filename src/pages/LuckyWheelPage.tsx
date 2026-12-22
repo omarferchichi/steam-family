@@ -16,7 +16,12 @@ import {
 } from 'lucide-react';
 import { AuthUser, Lang } from '../types/steamdrop';
 import { ApiError, apiRequest, timeAgo } from '../lib/api';
-import { loadInviterReferralsFromFirestore, recordReferralInFirestore } from '../lib/firebase';
+import {
+  loadInviterReferralsFromFirestore,
+  recordReferralInFirestore,
+  recordReferralNotificationInFirestore,
+  saveNotificationToFirestore,
+} from '../lib/firebase';
 import { RewardedAdModal } from '../components/RewardedAdModal';
 import {
   StylizedLuckyWheel,
@@ -240,7 +245,16 @@ export function LuckyWheelPage({
         inviteeUid: res.user.id,
         referralCode: res.referralCode,
         inviteeName: res.user.displayName || res.user.username,
-      });
+      }).then(() =>
+        recordReferralNotificationInFirestore({
+          inviterUid: res.inviterUid,
+          inviterName: res.inviterName,
+          inviteeUid: res.user.id,
+          inviteeName: res.user.displayName || res.user.username,
+          inviterPts: 15,
+          inviteePts: res.ptsEarned,
+        })
+      );
       setRefStatus((prev) => ({
         ...prev,
         canClaimCode: false,
@@ -325,6 +339,15 @@ export function LuckyWheelPage({
             ? `تمت إضافة +${res.rewardPts} نقطة و +5 XP لحسابك!`
             : `Added +${res.rewardPts} pt and +5 XP to your account!`
         );
+        void saveNotificationToFirestore({
+          recipientUid: res.user.id,
+          actorUid: res.user.id,
+          actorName: res.user.displayName || res.user.username,
+          type: 'ad_reward',
+          title: `+${res.rewardPts} pt Earned!`,
+          body: `Rewarded ad completed (#${res.storeAdsToday ?? status.storeAdsToday + 1} today) — +${res.rewardPts} pt & +5 XP.`,
+          pointsDelta: res.rewardPts,
+        });
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) return;
         setAdError(err instanceof Error ? err.message : 'Failed to claim reward.');
@@ -367,6 +390,15 @@ export function LuckyWheelPage({
         }));
         onUserUpdated(res.user);
         setAdSessionId(null);
+        void saveNotificationToFirestore({
+          recipientUid: res.user.id,
+          actorUid: res.user.id,
+          actorName: res.user.displayName || res.user.username,
+          type: 'wheel_win',
+          title: `Lucky Wheel: +${res.prize} pt${res.prize > 1 ? 's' : ''}!`,
+          body: `Spin ${res.spinsUsedToday}/${res.spinsLimit} awarded +${res.prize} point${res.prize > 1 ? 's' : ''} and +5 XP.`,
+          pointsDelta: res.prize,
+        });
       }, 3900);
     } catch (err) {
       setSpinning(false);
@@ -754,6 +786,7 @@ export function LuckyWheelPage({
       <RewardedAdModal
         open={adMode !== null}
         lang={lang}
+        mode={adMode ?? 'store'}
         rewardLabel={
           adMode === 'store'
             ? ar

@@ -35,6 +35,7 @@ import {
   loadCommentsFromFirestore,
   loadDropByIdFromFirestore,
   loadLikesFromFirestore,
+  recordDropSaleNotificationInFirestore,
   recordUnlockReceiptInFirestore,
   saveCommentToFirestore,
   saveDropToFirestore,
@@ -259,6 +260,7 @@ export function DropDetailPage({
       return;
     }
 
+    const wasAlreadyUnlocked = Boolean(drop.unlockedByMe);
     setUnlocking(true);
     try {
       const data = await apiRequest<{
@@ -284,6 +286,9 @@ export function DropDetailPage({
           : prev
       );
       await recordUnlockReceiptInFirestore(drop);
+      if (!wasAlreadyUnlocked) {
+        void recordDropSaleNotificationInFirestore(drop, data.user);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not unlock.';
       if (/not enough points|insufficient/i.test(msg) && onOpenEarnPoints) {
@@ -335,6 +340,9 @@ export function DropDetailPage({
                 }
               : prev
           );
+          if (!wasAlreadyUnlocked) {
+            void recordDropSaleNotificationInFirestore(drop, user);
+          }
           return;
         }
 
@@ -367,6 +375,10 @@ export function DropDetailPage({
                   }
                 : prev
             );
+            await recordUnlockReceiptInFirestore(drop);
+            if (!wasAlreadyUnlocked) {
+              void recordDropSaleNotificationInFirestore(drop, retried.user);
+            }
             return;
           }
         }

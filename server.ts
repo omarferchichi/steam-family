@@ -1277,25 +1277,38 @@ export function buildApp(): express.Express {
           publisher.points += drop.pointsCost;
         }
       }
-      // Every sale/unlock boosts the publisher's XP & Level!
-      if (publisher && publisher.id !== user.id) {
-        const prevLevel = levelFromXp(publisher.xp);
-        publisher.xp += 20;
-        const nextLevel = levelFromXp(publisher.xp);
-        // Keep drop's cached publisher level fresh
-        db.drops.forEach((d) => {
-          if (d.publisherId === publisher.id) d.publisherLevel = nextLevel;
-        });
+      // Every sale/unlock boosts the publisher's XP & Level and notifies them (even if publisher isn't cached yet on serverless)!
+      if (drop.publisherId !== user.id) {
+        let leveledUpTo: number | null = null;
+        if (publisher) {
+          const prevLevel = levelFromXp(publisher.xp);
+          publisher.xp += 20;
+          const nextLevel = levelFromXp(publisher.xp);
+          if (nextLevel > prevLevel) leveledUpTo = nextLevel;
+          db.drops.forEach((d) => {
+            if (d.publisherId === publisher.id) d.publisherLevel = nextLevel;
+          });
+        }
+        const buyerLabel = user.displayName || user.username;
         db.notifications.unshift({
           id: newId('n'),
-          uid: publisher.id,
-          title:
-            nextLevel > prevLevel
-              ? `Level Up! Lv.${nextLevel}`
-              : drop.pointsCost > 0
-              ? `+${drop.pointsCost} pts & +20 XP earned`
-              : '+20 XP from unlock',
-          body: `${user.username} unlocked "${drop.title}".${nextLevel > prevLevel ? ` You reached Level ${nextLevel}!` : ''}`,
+          uid: drop.publisherId,
+          title: leveledUpTo
+            ? `Level Up! Lv.${leveledUpTo}`
+            : drop.pointsCost > 0
+            ? `${buyerLabel} bought your account (+${drop.pointsCost} pts)`
+            : `${buyerLabel} unlocked your account (+20 XP)`,
+          body: `${buyerLabel} unlocked "${drop.title}"${drop.pointsCost > 0 ? ` for ${drop.pointsCost} pts` : ''}.${leveledUpTo ? ` You reached Level ${leveledUpTo}!` : ''}`,
+          createdAt: new Date().toISOString(),
+          read: false,
+        });
+      }
+      if (drop.pointsCost > 0) {
+        db.notifications.unshift({
+          id: newId('n'),
+          uid: user.id,
+          title: `Purchased Account (-${drop.pointsCost} pts)`,
+          body: `You unlocked "${drop.title}" for ${drop.pointsCost} pts.`,
           createdAt: new Date().toISOString(),
           read: false,
         });
@@ -1571,13 +1584,26 @@ export function buildApp(): express.Express {
     user.statsUpdatedAt = Date.now();
     product.stockCount -= 1;
     if (product.stockCount === 0) product.inStock = false;
+    const buyerLabel = user.displayName || user.username;
+    const nowIso = new Date().toISOString();
     db.notifications.unshift({
       id: newId('n'),
       uid: user.id,
-      title: 'Store Order Placed',
+      title: `Store Order Placed (-${product.pricePoints} pts)`,
       body: `You redeemed "${product.title}" for ${product.pricePoints} pts. Contact @omarr_rr1 on Telegram to claim if needed.`,
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
       read: false,
+    });
+    // Notify owner/admin accounts about the store buyer
+    db.users.filter((u) => isOwnerUser(u) && u.id !== user.id).forEach((adminUser) => {
+      db.notifications.unshift({
+        id: newId('n'),
+        uid: adminUser.id,
+        title: `${buyerLabel} bought "${product.title}" (${product.pricePoints} pts)`,
+        body: `${buyerLabel} purchased "${product.title}" from the Store for ${product.pricePoints} pts.`,
+        createdAt: nowIso,
+        read: false,
+      });
     });
     saveDb(db);
     res.json({ ok: true, user: sanitizeUser(user), product });
@@ -2756,6 +2782,26 @@ export function buildApp(): express.Express {
     user.plan = 'premium';
     user.planUntil = new Date(Date.now() + 30 * 86400_000).toISOString();
     user.statsUpdatedAt = Date.now();
+    const buyerLabel = user.displayName || user.username;
+    const nowIso = new Date().toISOString();
+    db.notifications.unshift({
+      id: newId('n'),
+      uid: user.id,
+      title: 'Premium Activated (-499 pts)',
+      body: 'Your Premium plan is active for 30 days (499 pts).',
+      createdAt: nowIso,
+      read: false,
+    });
+    db.users.filter((u) => isOwnerUser(u) && u.id !== user.id).forEach((adminUser) => {
+      db.notifications.unshift({
+        id: newId('n'),
+        uid: adminUser.id,
+        title: `${buyerLabel} bought Premium (499 pts)`,
+        body: `${buyerLabel} upgraded to Premium (30 days) for 499 pts.`,
+        createdAt: nowIso,
+        read: false,
+      });
+    });
     saveDb(db);
     res.json({ ok: true, user: sanitizeUser(user) });
   });

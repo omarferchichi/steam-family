@@ -170,6 +170,21 @@ export interface DirectMessage {
   read: boolean;
 }
 
+export type NotificationType =
+  | 'drop_sale'
+  | 'drop_buy'
+  | 'store_buy'
+  | 'premium_buy'
+  | 'wheel_win'
+  | 'ad_reward'
+  | 'referral'
+  | 'referral_welcome'
+  | 'redeem_code'
+  | 'drop_published'
+  | 'welcome'
+  | 'system'
+  | 'store_order_admin';
+
 export interface NotificationItem {
   id: string;
   uid: string;
@@ -177,4 +192,11 @@ export interface NotificationItem {
   body: string;
   createdAt: string;
   read: boolean;
+  type?: NotificationType;
+  actorUid?: string;
+  actorName?: string;
+  pointsDelta?: number;
+  dropId?: string;
+  itemTitle?: string;
+  source?: 'cloud_notif' | 'cloud_order' | 'server';
 }

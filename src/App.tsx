@@ -13,7 +13,9 @@ import {
   loadFirestoreUserProfile,
   loadPublicProfileById,
   loadTotalMembersCountFromFirestore,
+  loadUnreadNotificationsCountFromFirestore,
   recordReferralInFirestore,
+  recordReferralNotificationInFirestore,
   subscribeToAppConfig,
   subscribeToUserProfile,
   syncUserStatsToFirestore,
@@ -290,6 +292,14 @@ export default function App() {
         referralCode: d.referralReward.referralCode,
         inviteeName: d.user.displayName || d.user.username,
       }).catch(() => {});
+      await recordReferralNotificationInFirestore({
+        inviterUid: d.referralReward.inviterUid,
+        inviterName: d.referralReward.inviterName,
+        inviteeUid: d.user.id,
+        inviteeName: d.user.displayName || d.user.username,
+        inviterPts: 15,
+        inviteePts: d.referralReward.ptsEarned,
+      }).catch(() => {});
       await syncUserStatsToFirestore(d.user.id, {
         xp: d.user.xp,
         level: d.user.level,
@@ -347,6 +357,12 @@ export default function App() {
     setUser(mergedUser);
     setUnreadNotifs(d.unreadNotifs ?? 0);
     setUnreadMsgs(d.unreadMsgs ?? 0);
+    void loadUnreadNotificationsCountFromFirestore(
+      fbUser.uid,
+      isOwnerEmail(fbUser.email)
+    ).then((cloudUnread) => {
+      setUnreadNotifs((prev) => Math.max(prev, cloudUnread));
+    });
 
     // Keep server cache aligned with Firestore automatically for owner/admin sessions
     if (isOwnerEmail(fbUser.email)) {
@@ -868,7 +884,18 @@ export default function App() {
         {page === 'messages' && (
           <MessagesPage user={user} lang={lang} initialRecipient={messageRecipient} />
         )}
-        {page === 'notifications' && <NotificationsPage />}
+        {page === 'notifications' && (
+          <NotificationsPage
+            lang={lang}
+            user={user}
+            onOpenProfile={openUserProfile}
+            onOpenDrop={(id) => {
+              setSelectedDropId(id);
+              navigate('detail');
+            }}
+            onUnreadCleared={() => setUnreadNotifs(0)}
+          />
+        )}
       </main>
 
       <Footer onNavigate={navigate} />

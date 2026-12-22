@@ -30,7 +30,7 @@ import {
   getCountFromServer,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { DropItem, Lang } from '../types/steamdrop';
+import type { DropItem, Lang, NotificationItem, NotificationType } from '../types/steamdrop';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -2166,4 +2166,364 @@ export function subscribeToAppConfig(onUpdate: (cfg: CloudAppConfig) => void): (
     }
   );
 }
+
+type FirestoreNotifType = Exclude<NotificationType, 'store_order_admin'>;
+
+function makeSafeNotifId(prefix: string): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+}
+
+function makeDeterministicId(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+}
+
+export async function saveNotificationToFirestore(params: {
+  id?: string;
+  recipientUid: string;
+  actorUid?: string;
+  actorName?: string;
+  type: FirestoreNotifType;
+  title: string;
+  body: string;
+  pointsDelta?: number;
+  dropId?: string;
+  itemTitle?: string;
+}): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return false;
+  const recipientUid = params.recipientUid;
+  const actorUid = params.actorUid || fbUser.uid;
+  if (!VALID_DOC_ID.test(recipientUid) || !VALID_DOC_ID.test(actorUid)) return false;
+
+  const notifId = params.id ? makeDeterministicId(params.id) : makeSafeNotifId('n');
+  if (!VALID_DOC_ID.test(notifId)) return false;
+
+  const safeTitle = String(params.title || 'Notification').trim().slice(0, 120) || 'Notification';
+  const safeBody = String(params.body || safeTitle).trim().slice(0, 400) || safeTitle;
+  const payload: Record<string, unknown> = {
+    recipientUid,
+    actorUid,
+    type: params.type,
+    title: safeTitle,
+    body: safeBody,
+    read: false,
+    createdAt: serverTimestamp(),
+  };
+
+  if (typeof params.actorName === 'string' && params.actorName.trim()) {
+    payload.actorName = params.actorName.trim().slice(0, 40);
+  }
+  if (typeof params.pointsDelta === 'number' && Number.isFinite(params.pointsDelta)) {
+    payload.pointsDelta = Math.max(-1_000_000, Math.min(1_000_000, Math.floor(params.pointsDelta)));
+  }
+  if (typeof params.dropId === 'string' && VALID_DOC_ID.test(params.dropId)) {
+    payload.dropId = params.dropId;
+  }
+  if (typeof params.itemTitle === 'string' && params.itemTitle.trim()) {
+    payload.itemTitle = params.itemTitle.trim().slice(0, 120);
+  }
+
+  try {
+    const ref = doc(db, 'users', recipientUid, 'notifications', notifId);
+    if (params.id) {
+      const existing = await getDoc(ref).catch(() => null);
+      if (existing?.exists()) return true;
+    }
+    await setDoc(ref, payload);
+    return true;
+  } catch (err) {
+    console.warn('saveNotificationToFirestore warning:', err);
+    return false;
+  }
+}
+
+export async function recordDropSaleNotificationInFirestore(
+  drop: DropItem,
+  buyer: { id: string; username: string; displayName?: string }
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(drop.id)) return;
+  const buyerName = (buyer.displayName || buyer.username || 'Member').trim().slice(0, 40);
+  const cost = Math.max(0, Math.floor(Number(drop.pointsCost) || 0));
+
+  // Notify buyer (persistent receipt / points spent)
+  await saveNotificationToFirestore({
+    id: `buy_${drop.id}_${fbUser.uid}`,
+    recipientUid: fbUser.uid,
+    actorUid: fbUser.uid,
+    actorName: buyerName,
+    type: 'drop_buy',
+    title: cost > 0 ? `Purchased Account (-${cost} pts)` : 'Account Unlocked (+15 XP)',
+    body:
+      cost > 0
+        ? `You unlocked "${drop.title}" for ${cost} pts.`
+        : `You unlocked "${drop.title}" and earned +15 XP.`,
+    pointsDelta: cost > 0 ? -cost : 0,
+    dropId: drop.id,
+    itemTitle: drop.title,
+  });
+
+  // Notify publisher/seller who bought their account & points earned
+  if (VALID_DOC_ID.test(drop.publisherId) && drop.publisherId !== fbUser.uid) {
+    await saveNotificationToFirestore({
+      id: `sale_${drop.id}_${fbUser.uid}`,
+      recipientUid: drop.publisherId,
+      actorUid: fbUser.uid,
+      actorName: buyerName,
+      type: 'drop_sale',
+      title: cost > 0 ? `${buyerName} bought your account (+${cost} pts)` : `${buyerName} unlocked your account (+20 XP)`,
+      body:
+        cost > 0
+          ? `${buyerName} unlocked "${drop.title}" for ${cost} pts (+20 XP).`
+          : `${buyerName} unlocked "${drop.title}" (+20 XP).`,
+      pointsDelta: cost,
+      dropId: drop.id,
+      itemTitle: drop.title,
+    });
+  }
+}
+
+export async function recordReferralNotificationInFirestore(params: {
+  inviterUid: string;
+  inviterName: string;
+  inviteeUid: string;
+  inviteeName: string;
+  inviterPts: number;
+  inviteePts: number;
+}): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || fbUser.uid !== params.inviteeUid) return;
+  const inviteeName = (params.inviteeName || 'Member').trim().slice(0, 40);
+  const inviterName = (params.inviterName || 'Member').trim().slice(0, 40);
+
+  await saveNotificationToFirestore({
+    id: `ref_welcome_${fbUser.uid}`,
+    recipientUid: fbUser.uid,
+    actorUid: fbUser.uid,
+    actorName: inviterName,
+    type: 'referral_welcome',
+    title: `Welcome Bonus: +${params.inviteePts} pts!`,
+    body: `Joined with ${inviterName}'s invite code (+${params.inviteePts} pts).`,
+    pointsDelta: params.inviteePts,
+  });
+
+  if (VALID_DOC_ID.test(params.inviterUid) && params.inviterUid !== fbUser.uid) {
+    await saveNotificationToFirestore({
+      id: `ref_${fbUser.uid}`,
+      recipientUid: params.inviterUid,
+      actorUid: fbUser.uid,
+      actorName: inviteeName,
+      type: 'referral',
+      title: `${inviteeName} joined via your invite (+${params.inviterPts} pts)`,
+      body: `${inviteeName} used your referral link. You earned +${params.inviterPts} pts!`,
+      pointsDelta: params.inviterPts,
+    });
+  }
+}
+
+export async function recordStoreOrderInFirestore(params: {
+  kind: 'store' | 'premium';
+  productId: string;
+  productTitle: string;
+  pricePoints: number;
+  buyerName: string;
+}): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+  const productId = makeDeterministicId(params.productId);
+  if (!VALID_DOC_ID.test(productId)) return;
+
+  const safeTitle = String(params.productTitle || 'Store Item').trim().slice(0, 120) || 'Store Item';
+  const safeBuyer = String(params.buyerName || fbUser.displayName || 'Member').trim().slice(0, 40) || 'Member';
+  const safePrice =
+    params.kind === 'premium'
+      ? 499
+      : Math.max(0, Math.min(1_000_000, Math.floor(Number(params.pricePoints) || 0)));
+  const orderId = makeSafeNotifId(params.kind === 'premium' ? 'prem' : 'ord');
+
+  try {
+    await setDoc(doc(db, 'storeOrders', orderId), {
+      buyerUid: fbUser.uid,
+      buyerName: safeBuyer,
+      kind: params.kind,
+      productId,
+      productTitle: safeTitle,
+      pricePoints: safePrice,
+      status: 'pending',
+      readByAdmin: false,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('recordStoreOrderInFirestore warning:', err);
+  }
+
+  await saveNotificationToFirestore({
+    id: orderId,
+    recipientUid: fbUser.uid,
+    actorUid: fbUser.uid,
+    actorName: safeBuyer,
+    type: params.kind === 'premium' ? 'premium_buy' : 'store_buy',
+    title:
+      params.kind === 'premium'
+        ? `Premium Activated (-${safePrice} pts)`
+        : `Store Order Placed (-${safePrice} pts)`,
+    body:
+      params.kind === 'premium'
+        ? `You activated "${safeTitle}" for ${safePrice} pts.`
+        : `You redeemed "${safeTitle}" for ${safePrice} pts. Contact @omarr_rr1 on Telegram to claim if needed.`,
+    pointsDelta: safePrice > 0 ? -safePrice : 0,
+    itemTitle: safeTitle,
+  });
+}
+
+export async function loadNotificationsFromFirestore(
+  uid: string,
+  isAdminUser: boolean
+): Promise<{
+  items: NotificationItem[];
+  unreadNotifIds: string[];
+  unreadOrderIds: string[];
+  unreadCount: number;
+}> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(uid)) {
+    return { items: [], unreadNotifIds: [], unreadOrderIds: [], unreadCount: 0 };
+  }
+
+  const items: NotificationItem[] = [];
+  const unreadNotifIds: string[] = [];
+  const unreadOrderIds: string[] = [];
+
+  const [notifSnap, ordersSnap] = await Promise.all([
+    getDocs(query(collection(db, 'users', uid, 'notifications'), limit(60))).catch(() => null),
+    isAdminUser
+      ? getDocs(query(collection(db, 'storeOrders'), limit(60))).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (notifSnap) {
+    for (const d of notifSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const isRead = Boolean(data.read);
+      if (!isRead) unreadNotifIds.push(d.id);
+      items.push({
+        id: d.id,
+        uid: typeof data.recipientUid === 'string' ? data.recipientUid : uid,
+        title: typeof data.title === 'string' ? data.title : 'Notification',
+        body: typeof data.body === 'string' ? data.body : '',
+        createdAt: toIsoString(data.createdAt),
+        read: isRead,
+        type: (typeof data.type === 'string' ? data.type : 'system') as NotificationType,
+        actorUid: typeof data.actorUid === 'string' ? data.actorUid : undefined,
+        actorName: typeof data.actorName === 'string' ? data.actorName : undefined,
+        pointsDelta:
+          typeof data.pointsDelta === 'number' && Number.isFinite(data.pointsDelta)
+            ? data.pointsDelta
+            : undefined,
+        dropId: typeof data.dropId === 'string' && data.dropId ? data.dropId : undefined,
+        itemTitle: typeof data.itemTitle === 'string' && data.itemTitle ? data.itemTitle : undefined,
+        source: 'cloud_notif',
+      });
+    }
+  }
+
+  if (ordersSnap && isAdminUser) {
+    for (const d of ordersSnap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const buyerName = typeof data.buyerName === 'string' ? data.buyerName : 'Member';
+      const buyerUid = typeof data.buyerUid === 'string' ? data.buyerUid : '';
+      const productTitle = typeof data.productTitle === 'string' ? data.productTitle : 'Store Item';
+      const pricePoints =
+        typeof data.pricePoints === 'number' && Number.isFinite(data.pricePoints)
+          ? Math.max(0, Math.floor(data.pricePoints))
+          : 0;
+      const isPremium = data.kind === 'premium';
+      const isRead = Boolean(data.readByAdmin);
+      if (!isRead) unreadOrderIds.push(d.id);
+
+      items.push({
+        id: `order_${d.id}`,
+        uid,
+        title: isPremium
+          ? `${buyerName} bought Premium (${pricePoints} pts)`
+          : `${buyerName} bought "${productTitle}" (${pricePoints} pts)`,
+        body: isPremium
+          ? `${buyerName} upgraded to Premium (30 days) for ${pricePoints} pts.`
+          : `${buyerName} purchased "${productTitle}" from the Store for ${pricePoints} pts.`,
+        createdAt: toIsoString(data.createdAt),
+        read: isRead,
+        type: 'store_order_admin',
+        actorUid: buyerUid || undefined,
+        actorName: buyerName,
+        pointsDelta: pricePoints,
+        itemTitle: productTitle,
+        source: 'cloud_order',
+      });
+    }
+  }
+
+  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return {
+    items,
+    unreadNotifIds,
+    unreadOrderIds,
+    unreadCount: unreadNotifIds.length + unreadOrderIds.length,
+  };
+}
+
+export async function loadUnreadNotificationsCountFromFirestore(
+  uid: string,
+  isAdminUser: boolean
+): Promise<number> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(uid)) return 0;
+  try {
+    const [notifCountSnap, orderCountSnap] = await Promise.all([
+      getCountFromServer(
+        query(collection(db, 'users', uid, 'notifications'), where('read', '==', false))
+      ).catch(() => null),
+      isAdminUser
+        ? getCountFromServer(
+            query(collection(db, 'storeOrders'), where('readByAdmin', '==', false))
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const n = notifCountSnap?.data().count ?? 0;
+    const o = orderCountSnap?.data().count ?? 0;
+    return Math.max(0, Math.floor(n + o));
+  } catch {
+    return 0;
+  }
+}
+
+export async function markNotificationsReadInFirestore(
+  uid: string,
+  unreadNotifIds: string[],
+  unreadOrderIds: string[],
+  isAdminUser: boolean
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(uid)) return;
+  const tasks: Promise<unknown>[] = [];
+
+  for (const id of unreadNotifIds.slice(0, 60)) {
+    if (!VALID_DOC_ID.test(id)) continue;
+    tasks.push(
+      updateDoc(doc(db, 'users', uid, 'notifications', id), { read: true }).catch(() => {})
+    );
+  }
+  if (isAdminUser) {
+    for (const id of unreadOrderIds.slice(0, 60)) {
+      if (!VALID_DOC_ID.test(id)) continue;
+      tasks.push(
+        updateDoc(doc(db, 'storeOrders', id), { readByAdmin: true }).catch(() => {})
+      );
+    }
+  }
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
+  }
+}
+
 

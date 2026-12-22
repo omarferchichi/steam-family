@@ -10,6 +10,7 @@
 6. **Strict Keys & Types**: Every `create` verifies `keys().hasAll(...)` and `keys().hasOnly(...)` with strict string `.size()` bounds, regex guards on IDs/usernames, and exact server timestamp checks (`createdAt == request.time`, `updatedAt == request.time`).
 7. **Action-Based Updates**: Every `allow update` calls `isValid[Entity](incoming())` first and explicitly allowlists changeable keys via `incoming().diff(existing()).affectedKeys().hasOnly(...)`.
 8. **Unlock-Gated Secret Access**: `/dropSecrets/{dropId}` strictly forbids `list` queries (`allow list: if false;`) and allows `get` ONLY to the verified publisher, verified owner admin, or a verified buyer possessing a validated unlock receipt at `/users/{uid}/unlocks/{dropId}` (whose creation enforces VIP/like requirements and atomic point deduction).
+9. **Verified Notification & Store Order Integrity**: `/users/{uid}/notifications/{notifId}` only allows read/update/delete by the recipient owner or verified admin; cross-user `drop_sale` notifications require an actual unlock receipt and matching drop `publisherId`, and `referral` notifications require an actual `/referrals/{inviteeUid}` doc. `/storeOrders/{orderId}` is readable only by the buyer or verified admin, and creation requires matching buyer UID and existing store product (or valid 499-pt Premium upgrade).
 
 ## 2. The "Dirty Dozen" Attack Payloads
 

@@ -223,11 +223,49 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["inviterUid", "inviteeUid", "referralCode", "inviteeName", "inviterRewardPts", "inviteeRewardPts", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Persistent user notification for sales, purchases, points, and referrals",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "type": { "type": "string", "enum": ["drop_sale", "drop_buy", "store_buy", "premium_buy", "wheel_win", "ad_reward", "referral", "referral_welcome", "redeem_code", "drop_published", "welcome", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "pointsDelta": { "type": "number" },
+        "dropId": { "type": "string", "maxLength": 128 },
+        "itemTitle": { "type": "string", "maxLength": 120 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "actorUid", "type", "title", "body", "read", "createdAt"]
+    },
+    "StoreOrder": {
+      "title": "StoreOrder",
+      "description": "Persistent store and premium-by-points purchase receipt visible to buyer and admins",
+      "type": "object",
+      "properties": {
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kind": { "type": "string", "enum": ["store", "premium"] },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pricePoints": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "fulfilled"] },
+        "readByAdmin": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerUid", "buyerName", "kind", "productId", "productTitle", "pricePoints", "status", "readByAdmin", "createdAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Private member profiles (owner/admin only)" },
     "/users/{uid}/unlocks/{dropId}": { "schema": { "$ref": "#/entities/UnlockReceipt" }, "description": "Verified unlock receipts for drop secrets" },
+    "/users/{uid}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Persistent per-user notifications for sales, purchases, points, and referrals" },
+    "/storeOrders/{orderId}": { "schema": { "$ref": "#/entities/StoreOrder" }, "description": "Store and Premium-by-points orders visible to buyer and owner admins" },
     "/publicProfiles/{uid}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public member display profiles (no email/PII)" },
     "/usernames/{usernameLower}": { "schema": { "$ref": "#/entities/UsernameIndex" }, "description": "Exact-ID username lookup for sign-in (list forbidden)" },
     "/drops/{dropId}": { "schema": { "$ref": "#/entities/Drop" }, "description": "Public drops catalog (no credentials)" },

@@ -278,6 +278,72 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'recipientUid', 'actorUid', 'type', 'title', 'body', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'recipientUid', 'actorUid', 'actorName', 'type', 'title', 'body',
+          'pointsDelta', 'dropId', 'itemTitle', 'read', 'createdAt'
+        ])
+        && isValidId(data.recipientUid)
+        && isValidId(data.actorUid)
+        && (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 40))
+        && data.type in [
+          'drop_sale', 'drop_buy', 'store_buy', 'premium_buy', 'wheel_win',
+          'ad_reward', 'referral', 'referral_welcome', 'redeem_code',
+          'drop_published', 'welcome', 'system'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 400
+        && (!('pointsDelta' in data) || (data.pointsDelta is number && data.pointsDelta >= -1000000 && data.pointsDelta <= 1000000))
+        && (!('dropId' in data) || data.dropId == '' || isValidId(data.dropId))
+        && (!('itemTitle' in data) || (data.itemTitle is string && data.itemTitle.size() <= 120))
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStoreOrder(data) {
+      return data.keys().hasAll([
+          'buyerUid', 'buyerName', 'kind', 'productId', 'productTitle',
+          'pricePoints', 'status', 'readByAdmin', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'buyerUid', 'buyerName', 'kind', 'productId', 'productTitle',
+          'pricePoints', 'status', 'readByAdmin', 'createdAt'
+        ])
+        && isValidId(data.buyerUid)
+        && data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 40
+        && data.kind in ['store', 'premium']
+        && isValidId(data.productId)
+        && data.productTitle is string && data.productTitle.size() >= 1 && data.productTitle.size() <= 120
+        && data.pricePoints is number && data.pricePoints >= 0 && data.pricePoints <= 1000000
+        && data.status in ['pending', 'fulfilled']
+        && data.readByAdmin is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCrossUserNotification(recipientUid, data) {
+      return data.actorUid == request.auth.uid
+        && data.recipientUid == recipientUid
+        && data.recipientUid != request.auth.uid
+        && (
+          (
+            data.type == 'drop_sale'
+            && ('dropId' in data)
+            && isValidId(data.dropId)
+            && exists(/databases/$(database)/documents/drops/$(data.dropId))
+            && get(/databases/$(database)/documents/drops/$(data.dropId)).data.publisherId == recipientUid
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocks/$(data.dropId))
+          )
+          || (
+            data.type == 'referral'
+            && exists(/databases/$(database)/documents/referrals/$(request.auth.uid))
+            && get(/databases/$(database)/documents/referrals/$(request.auth.uid)).data.inviterUid == recipientUid
+          )
+        );
+    }
+
     function canUnlockDrop(uid, dropId) {
       let d = get(/databases/$(database)/documents/drops/$(dropId)).data;
       let u = get(/databases/$(database)/documents/users/$(uid)).data;
@@ -392,6 +458,58 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin() && isValidId(uid) && isValidId(dropId);
       }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
+        allow list: if isSignedIn() && (isOwner(uid) || isAdmin());
+        allow create: if isVerified()
+          && isValidId(uid)
+          && isValidId(notifId)
+          && isValidNotification(incoming())
+          && incoming().recipientUid == uid
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && (
+            isAdmin()
+            || (isOwner(uid) && incoming().actorUid == request.auth.uid && incoming().type != 'drop_sale')
+            || isValidCrossUserNotification(uid, incoming())
+          );
+        allow update: if isSignedIn()
+          && isValidId(uid)
+          && isValidId(notifId)
+          && isValidNotification(incoming())
+          && (isOwner(uid) || isAdmin())
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().actorUid == existing().actorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(uid) && isValidId(notifId) && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    // ---------------- Store & Premium Orders (Visible to Buyer & Owner Admins Only) ----------------
+    match /storeOrders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (isAdmin() || existing().buyerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().buyerUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(orderId)
+        && isValidStoreOrder(incoming())
+        && incoming().buyerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().readByAdmin == false
+        && incoming().createdAt == request.time
+        && (
+          (incoming().kind == 'store' && exists(/databases/$(database)/documents/products/$(incoming().productId)))
+          || (incoming().kind == 'premium' && incoming().productId == 'premium_30d' && incoming().pricePoints == 499)
+        );
+      allow update: if isAdmin()
+        && isValidId(orderId)
+        && isValidStoreOrder(incoming())
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['readByAdmin', 'status']);
+      allow delete: if isAdmin() && isValidId(orderId);
     }
 
     // ---------------- Public Profiles (Strictly No Email / PII) ----------------
