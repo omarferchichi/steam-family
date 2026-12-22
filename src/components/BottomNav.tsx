@@ -22,7 +22,7 @@ export function BottomNav({ page, lang, onNavigate }: BottomNavProps) {
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg dark:border-[#1E334D]/80 dark:bg-[#08111E]/95 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white pb-[env(safe-area-inset-bottom)] dark:border-[#1E334D]/85 dark:bg-[#08111E] md:hidden"
     >
       <div className="mx-auto grid h-13 max-w-lg grid-cols-5 items-center px-1 sm:h-14">
         {items.map((item) => {
@@ -42,7 +42,7 @@ export function BottomNav({ page, lang, onNavigate }: BottomNavProps) {
               {active && (
                 <span className="absolute top-0 h-0.5 w-8 rounded-full bg-[#14C8A5] shadow-[0_0_10px_rgba(20,200,165,0.9)]" />
               )}
-              <Icon className={`h-[19px] w-[19px] ${active ? 'drop-shadow-[0_0_8px_rgba(20,200,165,0.55)]' : ''}`} />
+              <Icon className="h-[19px] w-[19px]" />
               <span className="max-w-full truncate text-[10px] font-bold tracking-tight">
                 {item.label}
               </span>

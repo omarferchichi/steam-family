@@ -1,6 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Clock, ExternalLink, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Loader2,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { Lang } from '../types/steamdrop';
 
 // Real HTML Direct Link ad URLs (rotated on each reward open — zero JS injected into SteamDrop).
@@ -20,7 +30,71 @@ interface RewardedAdModalProps {
   onClose: () => void;
 }
 
-type ModalStage = 'ready' | 'watching' | 'complete';
+type ModalStage = 'checking' | 'adblock' | 'ready' | 'watching' | 'too_early' | 'complete';
+
+async function checkCosmeticBaitBlocked(): Promise<boolean> {
+  if (typeof document === 'undefined' || !document.body) return false;
+  const bait = document.createElement('div');
+  bait.className = 'adsbox ad-banner ad_unit text-ad sponsor-banner doubleclick pub_300x250 pub_728x90';
+  bait.setAttribute('aria-hidden', 'true');
+  bait.style.position = 'absolute';
+  bait.style.left = '-9999px';
+  bait.style.top = '-9999px';
+  bait.style.width = '10px';
+  bait.style.height = '10px';
+  bait.style.pointerEvents = 'none';
+  bait.textContent = ' ';
+  document.body.appendChild(bait);
+
+  await new Promise((resolve) => window.setTimeout(resolve, 120));
+
+  let blocked = false;
+  try {
+    const cs = window.getComputedStyle(bait);
+    blocked =
+      cs.display === 'none' ||
+      cs.visibility === 'hidden' ||
+      bait.offsetHeight === 0 ||
+      bait.offsetWidth === 0 ||
+      bait.offsetParent === null;
+  } catch {
+    blocked = false;
+  } finally {
+    bait.remove();
+  }
+  return blocked;
+}
+
+async function checkNetworkAdBlocked(url: string): Promise<boolean> {
+  if (typeof fetch === 'undefined') return false;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 2500);
+  const startedAt = Date.now();
+  try {
+    await fetch(url, {
+      method: 'HEAD',
+      mode: 'no-cors',
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: controller.signal,
+    });
+    return false;
+  } catch (err) {
+    // Slow mobile connections time out — do not falsely accuse them of ad-blocking.
+    if (err instanceof DOMException && err.name === 'AbortError') return false;
+    return Date.now() - startedAt < 2200;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function detectAdBlocker(adUrl: string): Promise<boolean> {
+  const [cosmeticBlocked, networkBlocked] = await Promise.all([
+    checkCosmeticBaitBlocked(),
+    checkNetworkAdBlocked(adUrl),
+  ]);
+  return cosmeticBlocked || networkBlocked;
+}
 
 export function RewardedAdModal({
   open,
@@ -30,69 +104,110 @@ export function RewardedAdModal({
   onClose,
 }: RewardedAdModalProps) {
   const ar = lang === 'ar';
-  const [stage, setStage] = useState<ModalStage>('ready');
+  const [stage, setStage] = useState<ModalStage>('checking');
   const [secondsLeft, setSecondsLeft] = useState(AD_DURATION_SECONDS);
+  const [stayedSeconds, setStayedSeconds] = useState(0);
   const [adUrl, setAdUrl] = useState<string>(REWARD_DIRECT_LINKS[0]);
-  const [returnedFromAd, setReturnedFromAd] = useState(false);
-  const openedAtRef = useRef<number | null>(null);
+  const [hasLeftTab, setHasLeftTab] = useState(false);
+
+  const leftAtRef = useRef<number | null>(null);
   const leftTabRef = useRef(false);
   const grantedRef = useRef(false);
+  const cancelledRef = useRef(false);
+
+  const runAdBlockCheck = useCallback(async (urlToCheck: string) => {
+    setStage('checking');
+    const blocked = await detectAdBlocker(urlToCheck);
+    if (cancelledRef.current) return;
+    setStage(blocked ? 'adblock' : 'ready');
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    cancelledRef.current = false;
     const nextUrl = REWARD_DIRECT_LINKS[adRotationIndex % REWARD_DIRECT_LINKS.length];
     adRotationIndex += 1;
     setAdUrl(nextUrl);
-    setStage('ready');
     setSecondsLeft(AD_DURATION_SECONDS);
-    setReturnedFromAd(false);
-    openedAtRef.current = null;
+    setStayedSeconds(0);
+    setHasLeftTab(false);
+    leftAtRef.current = null;
     leftTabRef.current = false;
     grantedRef.current = false;
+
+    void runAdBlockCheck(nextUrl);
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
+      cancelledRef.current = true;
       document.body.style.overflow = prevOverflow;
     };
-  }, [open]);
+  }, [open, runAdBlockCheck]);
 
-  // Keep counting while the user is visiting the ad page in another tab
+  // Strictly enforce staying INSIDE the ad tab for the full 8 seconds.
+  // If the user returns early, reset immediately and grant NO reward.
   useEffect(() => {
     if (!open || stage !== 'watching') return;
 
-    const updateRemaining = () => {
-      if (!openedAtRef.current) return;
-      const elapsedSec = Math.floor((Date.now() - openedAtRef.current) / 1000);
-      const remaining = Math.max(0, AD_DURATION_SECONDS - elapsedSec);
-      setSecondsLeft(remaining);
-      if (remaining === 0) {
+    const markLeft = () => {
+      if (!leftTabRef.current) {
+        leftTabRef.current = true;
+        leftAtRef.current = Date.now();
+        setHasLeftTab(true);
+      }
+    };
+
+    const handleReturned = () => {
+      if (!leftTabRef.current || leftAtRef.current === null) return;
+      const elapsedSec = Math.floor((Date.now() - leftAtRef.current) / 1000);
+      leftTabRef.current = false;
+      leftAtRef.current = null;
+      setHasLeftTab(false);
+
+      if (elapsedSec >= AD_DURATION_SECONDS) {
+        setSecondsLeft(0);
         setStage('complete');
+      } else {
+        setStayedSeconds(Math.max(0, elapsedSec));
+        setSecondsLeft(AD_DURATION_SECONDS);
+        setStage('too_early');
       }
     };
 
     const handleVisibility = () => {
       if (document.hidden) {
-        leftTabRef.current = true;
-      } else if (leftTabRef.current) {
-        setReturnedFromAd(true);
-        updateRemaining();
+        markLeft();
+      } else {
+        handleReturned();
       }
     };
 
+    const handleBlur = () => {
+      markLeft();
+    };
+
     const handleFocus = () => {
-      if (leftTabRef.current) {
-        setReturnedFromAd(true);
-        updateRemaining();
+      if (!document.hidden) {
+        handleReturned();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', handleBlur);
     window.addEventListener('focus', handleFocus);
-    const interval = window.setInterval(updateRemaining, 500);
+
+    // Update countdown visually while the user is away in the ad tab.
+    // Never auto-complete unless they actually left and came back after >= 8s.
+    const interval = window.setInterval(() => {
+      if (!leftTabRef.current || leftAtRef.current === null) return;
+      const elapsedSec = Math.floor((Date.now() - leftAtRef.current) / 1000);
+      setSecondsLeft(Math.max(0, AD_DURATION_SECONDS - elapsedSec));
+    }, 500);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', handleBlur);
       window.removeEventListener('focus', handleFocus);
       window.clearInterval(interval);
     };
@@ -103,11 +218,16 @@ export function RewardedAdModal({
   const progressPct = Math.round(((AD_DURATION_SECONDS - secondsLeft) / AD_DURATION_SECONDS) * 100);
 
   const handleOpenAdClick = () => {
-    if (!openedAtRef.current) {
-      openedAtRef.current = Date.now();
-    }
+    leftTabRef.current = false;
+    leftAtRef.current = null;
+    setHasLeftTab(false);
     setSecondsLeft(AD_DURATION_SECONDS);
+    setStayedSeconds(0);
     setStage('watching');
+  };
+
+  const handleRecheckAdBlock = () => {
+    void runAdBlockCheck(adUrl);
   };
 
   const handleClaim = () => {
@@ -133,7 +253,7 @@ export function RewardedAdModal({
               {ar ? 'إعلان مكافأة' : 'Rewarded Ad'}
             </p>
             <h2 className="mt-0.5 font-display text-lg font-extrabold leading-snug sm:mt-1 sm:text-xl">
-              {ar ? 'افتح الإعلان ثم عد للمكافأة' : 'Open Ad & Return to Claim'}
+              {ar ? 'ابقَ في الإعلان 8 ثوانٍ للمكافأة' : 'Stay 8s in Ad to Claim'}
             </h2>
           </div>
           <button
@@ -152,10 +272,43 @@ export function RewardedAdModal({
           <span className="text-slate-600">•</span>
           <span>
             {ar
-              ? `المدة: ${AD_DURATION_SECONDS} ثانية`
-              : `Duration: ${AD_DURATION_SECONDS}s`}
+              ? `المدة المطلوبة: ${AD_DURATION_SECONDS} ثوانٍ كاملة`
+              : `Required: Full ${AD_DURATION_SECONDS}s inside ad`}
           </span>
         </div>
+
+        {stage === 'checking' && (
+          <div className="mt-5 flex min-h-[195px] flex-col items-center justify-center rounded-2xl border border-slate-700/70 bg-[#08101E]/90 p-5 text-center">
+            <Loader2 className="h-9 w-9 animate-spin text-[#14C8A5]" />
+            <p className="mt-3 text-xs font-bold text-slate-300">
+              {ar ? 'جاري التحقق من الإعلان...' : 'Checking ad availability...'}
+            </p>
+          </div>
+        )}
+
+        {stage === 'adblock' && (
+          <div className="mt-5 flex min-h-[195px] flex-col items-center justify-center rounded-2xl border border-rose-500/45 bg-rose-500/10 p-5 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/40">
+              <ShieldAlert className="h-7 w-7" />
+            </div>
+            <h3 className="mt-3 text-base font-extrabold text-rose-300">
+              {ar ? 'يرجى إيقاف مانع الإعلانات!' : 'Please Disable Your Ad Blocker!'}
+            </h3>
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-200">
+              {ar
+                ? 'تم اكتشاف مانع إعلانات (مثل AdBlock أو AdGuard أو درع Brave). قم بإيقافه ثم اضغط إعادة التحقق لتتمكن من مشاهدة الإعلان والحصول على المكافأة.'
+                : 'An ad blocker (such as AdBlock, AdGuard, or Brave Shields) was detected. Disable it and tap Check Again to watch the ad and earn your reward.'}
+            </p>
+            <button
+              type="button"
+              onClick={handleRecheckAdBlock}
+              className="sd-press mt-4 inline-flex items-center gap-2 rounded-xl bg-rose-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-rose-400"
+            >
+              <RotateCcw className="h-4 w-4" />
+              {ar ? 'إعادة التحقق' : 'Check Again'}
+            </button>
+          </div>
+        )}
 
         {stage === 'ready' && (
           <div className="mt-5 flex min-h-[195px] flex-col items-center justify-center rounded-2xl border border-[#14C8A5]/25 bg-[#08101E]/90 p-5 text-center">
@@ -165,8 +318,8 @@ export function RewardedAdModal({
             </div>
             <p className="mt-3 max-w-xs text-xs leading-relaxed text-slate-300">
               {ar
-                ? 'اضغط الزر بالأسفل للدخول إلى صفحة الإعلان، انتظر 8 ثوانٍ هناك، ثم ارجع إلى هنا لاستلام مكافأتك.'
-                : 'Tap below to visit the ad page, wait 8 seconds there, then return here to claim your reward.'}
+                ? 'اضغط الزر بالأسفل للدخول إلى صفحة الإعلان، وابقَ بداخلها 8 ثوانٍ كاملة ثم ارجع. إذا رجعت قبل انتهاء 8 ثوانٍ فلن تُمنح المكافأة.'
+                : 'Tap below to open the ad page and stay inside it for a full 8 seconds before returning. Returning early will not grant the reward.'}
             </p>
             <a
               href={adUrl}
@@ -189,18 +342,18 @@ export function RewardedAdModal({
 
             <div>
               <h3 className="text-sm font-extrabold text-white">
-                {returnedFromAd
+                {hasLeftTab
                   ? ar
-                    ? `أهلاً بعودتك! تبقّى ${secondsLeft} ثانية`
-                    : `Welcome back! ${secondsLeft}s remaining`
+                    ? `ابقَ داخل الإعلان (${secondsLeft} ثانية متبقية)`
+                    : `Stay inside the ad (${secondsLeft}s remaining)`
                   : ar
-                  ? `ابقَ في الإعلان ثم عد (${secondsLeft} ثانية)`
-                  : `Stay on the ad, then return (${secondsLeft}s)`}
+                  ? 'افتح الإعلان وابقَ فيه 8 ثوانٍ كاملة'
+                  : 'Open the ad and stay for a full 8 seconds'}
               </h3>
               <p className="mt-1 text-xs text-slate-400">
                 {ar
-                  ? 'فور انتهاء العد سيظهر لك زر استلام المكافأة.'
-                  : 'Once the timer hits 0, the claim button will appear.'}
+                  ? 'لا ترجع قبل مرور 8 ثوانٍ كاملة داخل صفحة الإعلان حتى تُحتسب المكافأة.'
+                  : 'Do not return before 8 full seconds have passed on the ad page.'}
               </p>
             </div>
 
@@ -221,10 +374,37 @@ export function RewardedAdModal({
               href={adUrl}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={handleOpenAdClick}
               className="inline-flex items-center gap-1.5 text-xs font-bold text-[#38BDF8] hover:underline"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              {ar ? 'إعادة فتح الإعلان' : 'Re-open ad'}
+              {ar ? 'فتح صفحة الإعلان من جديد' : 'Open ad page again'}
+            </a>
+          </div>
+        )}
+
+        {stage === 'too_early' && (
+          <div className="mt-5 flex min-h-[195px] flex-col items-center justify-center rounded-2xl border border-amber-500/45 bg-amber-500/10 p-5 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40">
+              <AlertTriangle className="h-7 w-7" />
+            </div>
+            <h3 className="mt-3 text-base font-extrabold text-amber-300">
+              {ar ? 'رجعت قبل مرور 8 ثوانٍ!' : 'You Returned Too Early!'}
+            </h3>
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-200">
+              {ar
+                ? `بقيت في الإعلان ${stayedSeconds} ثانية فقط. لازم تبقى في الإعلان 8 ثوانٍ كاملة قبل الرجوع — لم تحصل على المكافأة.`
+                : `You stayed on the ad for only ${stayedSeconds}s. You must remain on the ad for a full 8 seconds before returning — no reward was granted.`}
+            </p>
+            <a
+              href={adUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleOpenAdClick}
+              className="sd-press mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-extrabold text-[#0B1120] hover:bg-amber-300"
+            >
+              <ExternalLink className="h-4 w-4" />
+              {ar ? 'حاول مرة أخرى (8 ثوانٍ)' : 'Try Again (8s)'}
             </a>
           </div>
         )}

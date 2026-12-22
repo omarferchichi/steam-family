@@ -116,7 +116,7 @@ export function TopBar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-[#1E334D]/80 dark:bg-[#08111E]/92">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/80 bg-white dark:border-[#1E334D]/85 dark:bg-[#08111E]">
         <div className="mx-auto flex h-12 w-full max-w-7xl items-center justify-between gap-1 px-2 sm:h-14 sm:gap-2 sm:px-5">
           {/* Left: Menu pill button + Desktop SteamDrop crest */}
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">

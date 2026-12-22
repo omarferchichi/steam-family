@@ -408,7 +408,14 @@ export function HomePage({
           className="sd-fade-up sd-glass-teal order-2 relative overflow-hidden rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm dark:border-[#14C8A5]/30 sm:rounded-[24px] sm:p-5 md:p-7 lg:order-1 lg:col-span-8 lg:p-8"
           style={{ animationDelay: '70ms' }}
         >
-          <div className="pointer-events-none absolute -top-24 start-1/2 h-48 w-72 -translate-x-1/2 rounded-full bg-[#14C8A5]/12 blur-3xl rtl:translate-x-1/2" />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 start-1/2 h-48 w-80 -translate-x-1/2 rounded-full rtl:translate-x-1/2"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(20, 200, 165, 0.22) 0%, rgba(20, 200, 165, 0.06) 45%, transparent 72%)',
+            }}
+          />
 
           <div className="relative space-y-3.5 text-center sm:space-y-4 lg:text-start">
             {/* Member count pill with subtle teal pulse waves */}
@@ -555,7 +562,7 @@ export function HomePage({
             </>
           )}
           <Megaphone className="relative z-10 h-4 w-4 shrink-0 text-[#14C8A5]" />
-          {announcement && <span className="relative z-10 drop-shadow-sm">{announcement}</span>}
+          {announcement && <span className="relative z-10 [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]">{announcement}</span>}
         </div>
       )}
 

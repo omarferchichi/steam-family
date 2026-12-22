@@ -20,7 +20,6 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    overflow-x: clip;
     -webkit-text-size-adjust: 100%;
   }
   body {
@@ -28,7 +27,6 @@
     min-height: 100dvh;
   }
   #root {
-    overflow-x: clip;
     max-width: 100%;
   }
   html[dir="rtl"] {
@@ -266,17 +264,17 @@ html:not(.dark) .sd-shimmer {
   pointer-events: none;
 }
 
-/* Dark glass card surface matching mockup */
+/* Dark glass card surface matching mockup (opaque base prevents Android Chrome scroll tile blending bugs) */
 .dark .sd-glass {
-  background: linear-gradient(160deg, rgba(16, 30, 50, 0.92), rgba(10, 20, 35, 0.94));
-  border-color: rgba(56, 189, 248, 0.14);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: linear-gradient(160deg, #101E32, #0A1423);
+  border-color: rgba(56, 189, 248, 0.16);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .dark .sd-glass-teal {
-  background: linear-gradient(165deg, rgba(15, 33, 52, 0.94), rgba(8, 18, 32, 0.96));
-  border-color: rgba(20, 200, 165, 0.28);
-  box-shadow: 0 0 36px rgba(20, 200, 165, 0.08), 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(20, 200, 165, 0.14);
+  background: linear-gradient(165deg, #0F2134, #081220);
+  border-color: rgba(20, 200, 165, 0.3);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(20, 200, 165, 0.14);
 }
 
 /* Subtle custom scrollbar */
@@ -396,6 +394,21 @@ html:not(.dark) .sd-shimmer {
   transform-box: view-box;
   transform-origin: center;
   animation: sd-wheel-arc-rev 2.6s linear infinite;
+}
+
+/* On touch phones (especially Mali/Adreno Android Chrome), disable continuous repaint animations
+   that invalidate GPU raster tiles during touch scrolling while keeping full static colors. */
+@media (hover: none) and (pointer: coarse) {
+  .sd-name-gradient,
+  .sd-swatch-animated,
+  .sd-name-neon-green,
+  .sd-glow-pulse,
+  .sd-sheen::after {
+    animation: none !important;
+  }
+  .sd-sheen::after {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

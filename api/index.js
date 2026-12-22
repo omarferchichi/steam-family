@@ -3160,7 +3160,7 @@ ${urls.map(
     res.json({ uploadsCount, totalLikes, totalSales, uploads });
   });
   const WHEEL_DAILY_LIMIT = 5;
-  const AD_MIN_ELAPSED_MS = 7500;
+  const AD_MIN_ELAPSED_MS = 8e3;
   function syncDailyCounters(u) {
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     if (u.spinsDate !== today) {

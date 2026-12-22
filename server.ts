@@ -2838,7 +2838,7 @@ export function buildApp(): express.Express {
 
   // ---------------- GOOGLE REWARDED AD SESSIONS ----------------
   const WHEEL_DAILY_LIMIT = 5;
-  const AD_MIN_ELAPSED_MS = 7_500;
+  const AD_MIN_ELAPSED_MS = 8_000;
 
   function syncDailyCounters(u: StoredUser) {
     const today = new Date().toISOString().slice(0, 10);

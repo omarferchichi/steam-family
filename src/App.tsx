@@ -23,6 +23,7 @@ import {
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
+import { BannerAd } from './components/BannerAd';
 import { LoginPage } from './pages/LoginPage';
 import { HomePage } from './pages/HomePage';
 import { DropDetailPage } from './pages/DropDetailPage';
@@ -691,15 +692,22 @@ export default function App() {
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#F4F7FB] text-slate-900 transition-colors dark:bg-[#070E19] dark:text-slate-100">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 hidden dark:block"
-        style={{
-          background:
-            'radial-gradient(ellipse 85% 45% at 50% 0%, rgba(20, 200, 165, 0.14), transparent 70%), radial-gradient(circle at 15% 85%, rgba(56, 189, 248, 0.08), transparent 45%)',
-        }}
-      />
+    <div
+      className={`relative flex min-h-dvh flex-col text-slate-900 dark:text-slate-100 ${
+        dark
+          ? 'bg-[#070E19]'
+          : 'bg-[#F4F7FB]'
+      }`}
+      style={
+        dark
+          ? {
+              backgroundImage:
+                'radial-gradient(ellipse 90% 420px at 50% 0%, rgba(20, 200, 165, 0.13), transparent 72%)',
+              backgroundRepeat: 'no-repeat',
+            }
+          : undefined
+      }
+    >
       <TopBar
         page={page}
         lang={lang}
@@ -715,7 +723,9 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main key={page} className="sd-page-enter min-w-0 flex-1 overflow-x-clip">
+      {page !== 'admin' && page !== 'owner-codes' && <BannerAd lang={lang} />}
+
+      <main key={page} className="sd-page-enter min-w-0 flex-1">
         {(page === 'home' || page === 'browse') && (
           <HomePage
             mode={page === 'browse' ? 'browse' : 'home'}
