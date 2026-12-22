@@ -421,10 +421,22 @@ export function LoginPage({
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#F4F7FB] px-3.5 py-5 text-slate-900 dark:bg-[#070E19] dark:text-slate-100 sm:px-4 sm:py-10">
-      {/* Ambient subtle accents */}
-      <div className="pointer-events-none fixed -top-32 start-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-[#14C8A5]/15 blur-3xl rtl:translate-x-1/2" />
-      <div className="pointer-events-none fixed bottom-0 end-0 h-80 w-80 rounded-full bg-sky-500/10 blur-3xl" />
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#060C16] px-3.5 py-5 text-slate-900 dark:text-slate-100 sm:px-4 sm:py-10">
+      {/* Steam games collage background */}
+      <img
+        src="/login-bg.jpg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 85% 65% at 50% 45%, rgba(7, 14, 25, 0.58) 0%, rgba(5, 10, 18, 0.84) 100%)',
+        }}
+      />
 
       {/* Top corner toggles (in flow on mobile to avoid overlapping logo, fixed on desktop) */}
       <div className="relative z-10 mb-4 flex w-full max-w-md items-center justify-end gap-2 lg:fixed lg:end-4 lg:top-4 lg:mb-0 lg:w-auto">
@@ -449,7 +461,7 @@ export function LoginPage({
       <div className="relative z-10 w-full max-w-md space-y-5 sm:space-y-6 lg:grid lg:max-w-5xl lg:grid-cols-12 lg:items-center lg:gap-12 lg:space-y-0">
         {/* Desktop / PC Showcase Panel */}
         <section className="hidden lg:col-span-7 lg:block lg:space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3.5 py-1.5 text-xs font-bold text-[#0EA587] dark:text-[#7CEAD4]">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/45 bg-[#070E19]/75 px-3.5 py-1.5 text-xs font-bold text-[#7CEAD4]">
             <Monitor className="h-3.5 w-3.5 text-[#14C8A5]" />
             <span>{ar ? 'متاح على الكمبيوتر والهاتف' : 'Built for PC & Mobile'}</span>
             {totalMembers > 0 && (
@@ -465,21 +477,21 @@ export function LoginPage({
 
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/40 shadow-[0_0_20px_rgba(20,200,165,0.22)]">
-                <svg viewBox="0 0 24 24" className="h-6 w-6 fill-current" aria-hidden="true">
-                  <path d="M12 2 21 7v10l-9 5-9-5V7l9-5Zm0 3.2L6 8.6v6.8l6 3.4 6-3.4V8.6l-6-3.4Zm-1.5 3.6L16 12l-5.5 3.2V8.8Z" />
-                </svg>
-              </div>
-              <h1 className="font-display text-4xl font-extrabold tracking-tight">
+              <img
+                src="/logo.png"
+                alt="Steam Family"
+                className="h-12 w-12 rounded-2xl bg-black object-cover ring-1 ring-white/20 shadow-[0_0_20px_rgba(255,255,255,0.12)]"
+              />
+              <h1 className="font-display text-4xl font-extrabold tracking-tight text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.65)]">
                 Steam <span className="text-[#14C8A5]">Family</span>
               </h1>
             </div>
-            <h2 className="text-balance font-display text-2xl font-bold leading-snug text-slate-800 dark:text-slate-100">
+            <h2 className="text-balance font-display text-2xl font-bold leading-snug text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.6)]">
               {ar
                 ? 'منصة الحسابات الموثّقة والمكافآت اليومية على الكمبيوتر والهاتف'
                 : 'Verified Steam Accounts, Lucky Wheel & Digital Store — Ready on PC'}
             </h2>
-            <p className="max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="max-w-xl text-sm leading-relaxed text-slate-200 [text-shadow:0_1px_4px_rgba(0,0,0,0.65)]">
               {ar
                 ? 'تصفّح حسابات ستيم موثوقة، اجمع النقاط عبر عجلة الحظ والمهام، شارك في السحوبات واستبدل مكافآتك من أي متصفح كمبيوتر أو هاتف بحساب سحابي دائم.'
                 : 'Browse verified Steam game accounts, spin the daily Lucky Wheel, join community giveaways, and redeem store rewards seamlessly across Windows, macOS, Linux, and mobile.'}
@@ -525,7 +537,7 @@ export function LoginPage({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-200 [text-shadow:0_1px_4px_rgba(0,0,0,0.6)]">
             <span className="inline-flex items-center gap-1.5">
               <Monitor className="h-3.5 w-3.5 text-[#14C8A5]" /> Windows / macOS / Linux
             </span>
@@ -539,15 +551,15 @@ export function LoginPage({
         <div className="space-y-6 lg:col-span-5">
         {/* Brand mark (mobile / compact viewports) */}
         <div className="text-center lg:hidden">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/40">
-            <svg viewBox="0 0 24 24" className="h-7 w-7 fill-current" aria-hidden="true">
-              <path d="M12 2 21 7v10l-9 5-9-5V7l9-5Zm0 3.2L6 8.6v6.8l6 3.4 6-3.4V8.6l-6-3.4Zm-1.5 3.6L16 12l-5.5 3.2V8.8Z" />
-            </svg>
-          </div>
-          <p className="font-display text-3xl font-extrabold tracking-tight">
+          <img
+            src="/logo.png"
+            alt="Steam Family"
+            className="mx-auto mb-3 h-14 w-14 rounded-2xl bg-black object-cover ring-1 ring-white/25"
+          />
+          <p className="font-display text-3xl font-extrabold tracking-tight text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.65)]">
             Steam <span className="text-[#14C8A5]">Family</span>
           </p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-sm text-slate-200 [text-shadow:0_1px_4px_rgba(0,0,0,0.65)]">
             {pendingVerifyUser
               ? ar
                 ? 'أكّد بريدك الإلكتروني لتفعيل حسابك'

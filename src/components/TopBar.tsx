@@ -22,7 +22,6 @@ import {
   Coins,
   KeyRound,
   ShieldCheck,
-  Gamepad2,
   Download,
 } from 'lucide-react';
 import { AppPage, AuthUser, Lang } from '../types/steamdrop';
@@ -135,9 +134,11 @@ export function TopBar({
               onClick={() => onNavigate('home')}
               className="hidden shrink-0 items-center gap-2 whitespace-nowrap font-display text-base font-extrabold text-slate-900 dark:text-white sm:flex"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#14C8A5]/15 text-[#14C8A5] ring-1 ring-[#14C8A5]/35 shadow-[0_0_12px_rgba(20,200,165,0.25)]">
-                <Gamepad2 className="h-4 w-4" />
-              </span>
+              <img
+                src="/logo.png"
+                alt="Steam Family"
+                className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/15"
+              />
               <span>
                 Steam <span className="text-[#14C8A5]">Family</span>
               </span>
@@ -329,7 +330,16 @@ export function TopBar({
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
           <aside className="sd-drawer-in relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-e border-[#1E334D] bg-[#0B1525] text-slate-100 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-              <span className="font-display text-lg font-extrabold">{t.menu}</span>
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/logo.png"
+                  alt="Steam Family"
+                  className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/15"
+                />
+                <span className="font-display text-lg font-extrabold">
+                  Steam <span className="text-[#14C8A5]">Family</span>
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

@@ -1,5 +1,6 @@
-const CACHE_NAME = 'steamdrop-static-v1';
+const CACHE_NAME = 'steamdrop-static-v2';
 const PRECACHE_ASSETS = [
+  '/logo.png',
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',

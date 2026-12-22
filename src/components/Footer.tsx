@@ -8,8 +8,15 @@ export function Footer({ onNavigate }: { onNavigate: (page: AppPage) => void }) 
       <div className="mx-auto max-w-7xl px-3.5 py-8 sm:px-6 sm:py-10">
         <div className="grid grid-cols-2 gap-5 sm:gap-8 md:grid-cols-4">
           <div className="space-y-2.5">
-            <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Steam <span className="text-[#14C8A5]">Family</span>
+            <h3 className="flex items-center gap-2 font-display text-lg font-extrabold text-slate-900 dark:text-white">
+              <img
+                src="/logo.png"
+                alt="Steam Family"
+                className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/15"
+              />
+              <span>
+                Steam <span className="text-[#14C8A5]">Family</span>
+              </span>
             </h3>
             <button
               type="button"
