@@ -61,8 +61,7 @@ async function checkCosmeticBaitBlocked(): Promise<boolean> {
       cs.display === 'none' ||
       cs.visibility === 'hidden' ||
       bait.offsetHeight === 0 ||
-      bait.offsetWidth === 0 ||
-      bait.offsetParent === null;
+      bait.offsetWidth === 0;
   } catch {
     blocked = false;
   } finally {
@@ -71,35 +70,11 @@ async function checkCosmeticBaitBlocked(): Promise<boolean> {
   return blocked;
 }
 
-async function checkNetworkAdBlocked(url: string): Promise<boolean> {
-  if (typeof fetch === 'undefined') return false;
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 2500);
-  const startedAt = Date.now();
-  try {
-    await fetch(url, {
-      method: 'HEAD',
-      mode: 'no-cors',
-      cache: 'no-store',
-      credentials: 'omit',
-      signal: controller.signal,
-    });
-    return false;
-  } catch (err) {
-    // Slow mobile connections time out — do not falsely accuse them of ad-blocking.
-    if (err instanceof DOMException && err.name === 'AbortError') return false;
-    return Date.now() - startedAt < 2200;
-  } finally {
-    window.clearTimeout(timeout);
-  }
-}
-
-async function detectAdBlocker(adUrl: string): Promise<boolean> {
-  const [cosmeticBlocked, networkBlocked] = await Promise.all([
-    checkCosmeticBaitBlocked(),
-    checkNetworkAdBlocked(adUrl),
-  ]);
-  return cosmeticBlocked || networkBlocked;
+async function detectAdBlocker(): Promise<boolean> {
+  // Use cosmetic bait check only — direct-link ad servers (e.g. asiafilm.org / arwf.org)
+  // often reject background HEAD requests or trigger Edge tracking warnings even when
+  // no ad blocker is installed, causing false positives.
+  return checkCosmeticBaitBlocked();
 }
 
 export function RewardedAdModal({
@@ -124,9 +99,9 @@ export function RewardedAdModal({
   const grantedRef = useRef(false);
   const cancelledRef = useRef(false);
 
-  const runAdBlockCheck = useCallback(async (urlToCheck: string) => {
+  const runAdBlockCheck = useCallback(async () => {
     setStage('checking');
-    const blocked = await detectAdBlocker(urlToCheck);
+    const blocked = await detectAdBlocker();
     if (cancelledRef.current) return;
     setStage(blocked ? 'adblock' : 'ready');
   }, []);
@@ -146,7 +121,7 @@ export function RewardedAdModal({
     leftTabRef.current = false;
     grantedRef.current = false;
 
-    void runAdBlockCheck(nextUrl);
+    void runAdBlockCheck();
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -238,7 +213,7 @@ export function RewardedAdModal({
   };
 
   const handleRecheckAdBlock = () => {
-    void runAdBlockCheck(adUrl);
+    void runAdBlockCheck();
   };
 
   const handleClaim = () => {
