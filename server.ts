@@ -1155,6 +1155,26 @@ export function buildApp(): express.Express {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
+    const normalizeSteamKey = (raw: string) => raw.trim().toLowerCase().replace(/\s+/g, '');
+    const targetKey = normalizeSteamKey(steamUsername);
+    const duplicateDrop = db.drops.find(
+      (d) =>
+        d.status === 'active' &&
+        typeof d.steamUsername === 'string' &&
+        d.steamUsername.trim() !== '' &&
+        normalizeSteamKey(d.steamUsername) === targetKey
+    );
+    if (duplicateDrop) {
+      res.status(409).json({
+        error:
+          duplicateDrop.publisherId !== user.id
+            ? 'Another user already posted this Steam account on the site.'
+            : 'You already posted this Steam account on the site.',
+        code: 'DUPLICATE_STEAM_ACCOUNT',
+        byOther: duplicateDrop.publisherId !== user.id,
+      });
+      return;
+    }
     await syncUserFromFirestoreIfPossible(user, req);
 
     const newDrop: StoredDrop = {

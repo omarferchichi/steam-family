@@ -48,6 +48,10 @@ service cloud.firestore {
       return id is string && id.size() >= 3 && id.size() <= 24 && id.matches('^[a-z0-9._\\-]+$');
     }
 
+    function isValidKeyHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]{64}$');
+    }
+
     // ---------------- Validation Blueprints ----------------
     function isValidUser(data) {
       return data.keys().hasAll([
@@ -343,6 +347,15 @@ service cloud.firestore {
         && (!('claimedAt' in data) || data.claimedAt is timestamp);
     }
 
+    function isValidSteamAccountKey(data) {
+      return data.keys().hasAll(['keyHash', 'dropId', 'publisherId', 'createdAt'])
+        && data.keys().hasOnly(['keyHash', 'dropId', 'publisherId', 'createdAt'])
+        && isValidKeyHash(data.keyHash)
+        && isValidId(data.dropId)
+        && isValidId(data.publisherId)
+        && data.createdAt is timestamp;
+    }
+
     function isValidCrossUserNotification(recipientUid, data) {
       return data.actorUid == request.auth.uid
         && data.recipientUid == recipientUid
@@ -570,6 +583,22 @@ service cloud.firestore {
         && incoming().claimedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'claimedAt']);
       allow delete: if isAdmin() && isValidId(payoutId);
+    }
+
+    // ---------------- Hashed Steam Account Duplicate Index (No Plaintext Credentials) ----------------
+    match /steamAccountKeys/{keyHash} {
+      allow get: if isVerified() && isValidKeyHash(keyHash);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidKeyHash(keyHash)
+        && isValidSteamAccountKey(incoming())
+        && incoming().keyHash == keyHash
+        && (isAdmin() || incoming().publisherId == request.auth.uid)
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/steamAccountKeys/$(keyHash))
+        && existsAfter(/databases/$(database)/documents/drops/$(incoming().dropId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidKeyHash(keyHash);
     }
 
     // ---------------- Public Profiles (Strictly No Email / PII) ----------------

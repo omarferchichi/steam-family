@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Info,
@@ -10,10 +10,12 @@ import {
   Eye,
   EyeOff,
   ClipboardPaste,
+  AlertTriangle,
 } from 'lucide-react';
 import { AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { apiRequest } from '../lib/api';
 import {
+  checkSteamAccountStatusInFirestore,
   saveDropWithSecretToFirestore,
   saveNotificationToFirestore,
   syncUserStatsToFirestore,
@@ -42,6 +44,38 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
 
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [duplicateStatus, setDuplicateStatus] = useState<'none' | 'checking' | 'self' | 'other'>('none');
+
+  const getDuplicateMsg = (status: 'self' | 'other') => {
+    if (lang === 'ar') {
+      return status === 'self'
+        ? 'أنت وضعت هذا الحساب من قبل في الموقع.'
+        : 'هذا الحساب وضعه شخص آخر من قبل في الموقع.';
+    }
+    return status === 'self'
+      ? 'You already posted this Steam account on the site.'
+      : 'Another user already posted this Steam account on the site.';
+  };
+
+  useEffect(() => {
+    const cleaned = steamUsername.trim();
+    if (cleaned.length < 2) {
+      setDuplicateStatus('none');
+      return;
+    }
+    let cancelled = false;
+    setDuplicateStatus('checking');
+    const timer = window.setTimeout(async () => {
+      const status = await checkSteamAccountStatusInFirestore(cleaned);
+      if (!cancelled) {
+        setDuplicateStatus(status);
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [steamUsername]);
 
   const insertFormat = (wrap: string) => {
     setDescription((prev) => `${prev}${prev ? ' ' : ''}${wrap}`);
@@ -75,8 +109,16 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
       );
       return;
     }
+    const trimmedUsername = steamUsername.trim();
     setPublishing(true);
     try {
+      const statusInCloud = await checkSteamAccountStatusInFirestore(trimmedUsername);
+      if (statusInCloud !== 'none') {
+        setDuplicateStatus(statusInCloud);
+        setPublishError(getDuplicateMsg(statusInCloud));
+        return;
+      }
+
       const data = await apiRequest<{ drop: DropItem; user: AuthUser }>('/api/drops', {
         method: 'POST',
         body: JSON.stringify({
@@ -86,24 +128,43 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
           pointsCost,
           unlockRequirement,
           agreedTerms,
-          steamUsername: steamUsername.trim(),
-          steamLookup: steamUsername.trim(),
+          steamUsername: trimmedUsername,
+          steamLookup: trimmedUsername,
           steamPassword,
           instructions,
         }),
       });
       const secretPayload = {
-        steamUsername: steamUsername.trim(),
+        steamUsername: trimmedUsername,
         steamPassword,
         instructions,
       };
       try {
         await saveDropWithSecretToFirestore(data.drop, secretPayload);
-      } catch {
+      } catch (cloudErr) {
+        if (cloudErr instanceof Error && cloudErr.message === 'DUPLICATE_STEAM_ACCOUNT') {
+          await apiRequest(`/api/drops/${data.drop.id}`, { method: 'DELETE' }).catch(() => {});
+          const status = await checkSteamAccountStatusInFirestore(trimmedUsername);
+          const resolved: 'self' | 'other' = status === 'self' ? 'self' : 'other';
+          setDuplicateStatus(resolved);
+          setPublishError(getDuplicateMsg(resolved));
+          return;
+        }
         // Retry once cleanly before completing navigation
-        await saveDropWithSecretToFirestore(data.drop, secretPayload).catch((err) => {
-          console.error('Cloud drop+secret backup retry failed:', err);
-        });
+        const retryErr = await saveDropWithSecretToFirestore(data.drop, secretPayload)
+          .then(() => null)
+          .catch((err) => err);
+        if (retryErr instanceof Error && retryErr.message === 'DUPLICATE_STEAM_ACCOUNT') {
+          await apiRequest(`/api/drops/${data.drop.id}`, { method: 'DELETE' }).catch(() => {});
+          const status = await checkSteamAccountStatusInFirestore(trimmedUsername);
+          const resolved: 'self' | 'other' = status === 'self' ? 'self' : 'other';
+          setDuplicateStatus(resolved);
+          setPublishError(getDuplicateMsg(resolved));
+          return;
+        }
+        if (retryErr) {
+          console.error('Cloud drop+secret backup retry failed:', retryErr);
+        }
       }
       if (
         (data.drop.publisherUploadsCount ?? 0) > 0 ||
@@ -131,7 +192,14 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
       });
       onPublished(data.drop, data.user);
     } catch (err) {
-      setPublishError(err instanceof Error ? err.message : 'Publishing failed.');
+      const msg = err instanceof Error ? err.message : 'Publishing failed.';
+      if (/already posted|DUPLICATE_STEAM_ACCOUNT/i.test(msg)) {
+        const isSelf = /you already posted/i.test(msg);
+        setDuplicateStatus(isSelf ? 'self' : 'other');
+        setPublishError(getDuplicateMsg(isSelf ? 'self' : 'other'));
+      } else {
+        setPublishError(msg);
+      }
     } finally {
       setPublishing(false);
     }
@@ -399,8 +467,24 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
                 setPublishError(null);
               }}
               placeholder="your_steam_username"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
+              className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm outline-none dark:bg-[#0F172A] ${
+                duplicateStatus === 'other' || duplicateStatus === 'self'
+                  ? 'border-red-500 focus:border-red-500'
+                  : 'border-slate-300 focus:border-[#14C8A5] dark:border-slate-700'
+              }`}
             />
+            {duplicateStatus === 'checking' && (
+              <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {lang === 'ar' ? 'جاري التحقق من عدم التكرار...' : 'Checking availability...'}
+              </span>
+            )}
+            {(duplicateStatus === 'other' || duplicateStatus === 'self') && (
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-400">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span>{getDuplicateMsg(duplicateStatus)}</span>
+              </div>
+            )}
           </label>
 
           <label className="block">
@@ -477,7 +561,7 @@ export function SubmitAccountPage({ lang, onBack, onPublished }: SubmitAccountPa
 
         <button
           type="submit"
-          disabled={publishing}
+          disabled={publishing || duplicateStatus === 'other' || duplicateStatus === 'self'}
           className="sd-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#14C8A5] py-3.5 text-sm font-extrabold text-[#0B1120] hover:bg-[#0EA587] disabled:cursor-not-allowed disabled:opacity-45"
         >
           {publishing && <Loader2 className="h-4 w-4 animate-spin" />}

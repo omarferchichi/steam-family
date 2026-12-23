@@ -4,6 +4,7 @@ import { AppPage, AuthUser, DropItem, Lang } from './types/steamdrop';
 import { apiRequest, setAuthToken, UNAUTHORIZED_EVENT } from './lib/api';
 import {
   auth,
+  backfillSteamAccountKeysForAdmin,
   claimPendingSalePayoutsForSeller,
   ensureUserDocsExistInFirestore,
   isOwnerEmail,
@@ -376,6 +377,9 @@ export default function App() {
             cloud.drops.length > 0
               ? await loadDropSecretsForAdmin(cloud.drops.map((item) => item.id)).catch(() => [])
               : [];
+          if (secrets.length > 0) {
+            void backfillSteamAccountKeysForAdmin(secrets, cloud.drops);
+          }
           if (
             cloud.config ||
             cloud.products.length > 0 ||

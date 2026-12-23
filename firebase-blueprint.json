@@ -276,6 +276,18 @@
         "claimedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["dropId", "sellerUid", "buyerUid", "pointsAmount", "claimed", "createdAt"]
+    },
+    "SteamAccountKey": {
+      "title": "SteamAccountKey",
+      "description": "SHA-256 hash of normalized Steam username used to prevent duplicate account submissions without storing plaintext credentials",
+      "type": "object",
+      "properties": {
+        "keyHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "dropId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "publisherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["keyHash", "dropId", "publisherId", "createdAt"]
     }
   },
   "firestore": {
@@ -284,6 +296,7 @@
     "/users/{uid}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Persistent per-user notifications for sales, purchases, points, and referrals" },
     "/storeOrders/{orderId}": { "schema": { "$ref": "#/entities/StoreOrder" }, "description": "Store and Premium-by-points orders visible to buyer and owner admins" },
     "/salePayouts/{payoutId}": { "schema": { "$ref": "#/entities/SalePayout" }, "description": "Verified one-time seller points payouts for paid drop purchases" },
+    "/steamAccountKeys/{keyHash}": { "schema": { "$ref": "#/entities/SteamAccountKey" }, "description": "Hashed Steam account duplicate index (list forbidden, no plaintext)" },
     "/publicProfiles/{uid}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public member display profiles (no email/PII)" },
     "/usernames/{usernameLower}": { "schema": { "$ref": "#/entities/UsernameIndex" }, "description": "Exact-ID username lookup for sign-in (list forbidden)" },
     "/drops/{dropId}": { "schema": { "$ref": "#/entities/Drop" }, "description": "Public drops catalog (no credentials)" },

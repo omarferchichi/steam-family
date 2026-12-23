@@ -706,14 +706,130 @@ export async function saveDropToFirestore(drop: DropItem, isUpdate = false): Pro
   }
 }
 
+function normalizeSteamAccountKey(raw: string): string {
+  return String(raw || '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+export async function computeSteamAccountKeyHash(steamUsername: string): Promise<string | null> {
+  const normalized = normalizeSteamAccountKey(steamUsername);
+  if (!normalized || typeof crypto === 'undefined' || !crypto.subtle) return null;
+  try {
+    const bytes = new TextEncoder().encode(`steam_acct:${normalized}`);
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return null;
+  }
+}
+
+export async function checkSteamAccountStatusInFirestore(
+  steamUsername: string
+): Promise<'none' | 'self' | 'other'> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return 'none';
+  const keyHash = await computeSteamAccountKeyHash(steamUsername);
+  if (!keyHash || !/^[a-f0-9]{64}$/.test(keyHash)) return 'none';
+  try {
+    const snap = await getDoc(doc(db, 'steamAccountKeys', keyHash));
+    if (!snap.exists()) return 'none';
+    const publisherId = snap.data()?.publisherId;
+    return publisherId === fbUser.uid ? 'self' : 'other';
+  } catch {
+    return 'none';
+  }
+}
+
+export async function checkSteamAccountExistsInFirestore(steamUsername: string): Promise<boolean> {
+  const status = await checkSteamAccountStatusInFirestore(steamUsername);
+  return status !== 'none';
+}
+
+export async function backfillSteamAccountKeysForAdmin(
+  secrets: Array<{ dropId: string; steamUsername: string }>,
+  drops: Array<{ id: string; publisherId?: string }>
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !isOwnerEmail(fbUser.email)) return;
+  if (secrets.length === 0) return;
+
+  const storageKey = 'sd_backfilled_drop_keys_v1';
+  let doneIds = new Set<string>();
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        doneIds = new Set(parsed.filter((x): x is string => typeof x === 'string'));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const publisherByDrop = new Map<string, string>();
+  for (const d of drops) {
+    if (d.id && d.publisherId && VALID_DOC_ID.test(d.publisherId)) {
+      publisherByDrop.set(d.id, d.publisherId);
+    }
+  }
+
+  let changed = false;
+  for (const sec of secrets) {
+    if (!sec.dropId || !VALID_DOC_ID.test(sec.dropId) || !sec.steamUsername) continue;
+    if (doneIds.has(sec.dropId)) continue;
+    const keyHash = await computeSteamAccountKeyHash(sec.steamUsername);
+    if (!keyHash || !/^[a-f0-9]{64}$/.test(keyHash)) continue;
+    const ref = doc(db, 'steamAccountKeys', keyHash);
+    try {
+      const existing = await getDoc(ref);
+      if (!existing.exists()) {
+        await setDoc(ref, {
+          keyHash,
+          dropId: sec.dropId,
+          publisherId: publisherByDrop.get(sec.dropId) || fbUser.uid,
+          createdAt: serverTimestamp(),
+        });
+      }
+      doneIds.add(sec.dropId);
+      changed = true;
+    } catch {
+      // skip if drop was deleted or duplicate already exists
+    }
+  }
+
+  if (changed) {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(Array.from(doneIds).slice(-500)));
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
 export async function deleteDropFromFirestore(dropId: string): Promise<void> {
   const fbUser = auth.currentUser;
   if (!fbUser || !fbUser.emailVerified || !isOwnerEmail(fbUser.email)) return;
   if (!VALID_DOC_ID.test(dropId)) return;
-  await Promise.allSettled([
+  let keyHash: string | null = null;
+  try {
+    const secSnap = await getDoc(doc(db, 'dropSecrets', dropId));
+    const uname = secSnap.exists() ? (secSnap.data()?.steamUsername as string | undefined) : undefined;
+    if (uname) {
+      keyHash = await computeSteamAccountKeyHash(uname);
+    }
+  } catch {
+    keyHash = null;
+  }
+  const tasks: Promise<unknown>[] = [
     deleteDoc(doc(db, 'drops', dropId)),
     deleteDoc(doc(db, 'dropSecrets', dropId)),
-  ]);
+  ];
+  if (keyHash && /^[a-f0-9]{64}$/.test(keyHash)) {
+    tasks.push(deleteDoc(doc(db, 'steamAccountKeys', keyHash)));
+  }
+  await Promise.allSettled(tasks);
 }
 
 export async function saveProductToFirestore(product: CloudStoreProduct): Promise<void> {
@@ -1135,6 +1251,14 @@ export async function saveDropWithSecretToFirestore(
   const instructions = String(secret?.instructions ?? drop.instructions ?? '').trim().slice(0, 600);
 
   if (!isUpdate && steamUsername && steamPassword) {
+    const keyHash = await computeSteamAccountKeyHash(steamUsername);
+    const hasValidHash = Boolean(keyHash && /^[a-f0-9]{64}$/.test(keyHash));
+    if (hasValidHash && keyHash) {
+      const existingKey = await getDoc(doc(db, 'steamAccountKeys', keyHash)).catch(() => null);
+      if (existingKey?.exists()) {
+        throw new Error('DUPLICATE_STEAM_ACCOUNT');
+      }
+    }
     const batch = writeBatch(db);
     const now = serverTimestamp();
     const initialLikes = isAdminUser ? Math.max(0, Number(drop.likesCount) || 0) : 0;
@@ -1148,7 +1272,25 @@ export async function saveDropWithSecretToFirestore(
       createdAt: now,
       updatedAt: now,
     });
-    await batch.commit();
+    if (hasValidHash && keyHash) {
+      batch.set(doc(db, 'steamAccountKeys', keyHash), {
+        keyHash,
+        dropId: drop.id,
+        publisherId: safePublisherId,
+        createdAt: now,
+      });
+    }
+    try {
+      await batch.commit();
+    } catch (err) {
+      if (hasValidHash && keyHash) {
+        const recheck = await getDoc(doc(db, 'steamAccountKeys', keyHash)).catch(() => null);
+        if (recheck?.exists()) {
+          throw new Error('DUPLICATE_STEAM_ACCOUNT');
+        }
+      }
+      throw err;
+    }
     return;
   }
 
