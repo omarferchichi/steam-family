@@ -259,6 +259,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["buyerUid", "buyerName", "kind", "productId", "productTitle", "pricePoints", "status", "readByAdmin", "createdAt"]
+    },
+    "SalePayout": {
+      "title": "SalePayout",
+      "description": "Verified one-time seller points payout created atomically when a buyer unlocks a paid drop",
+      "type": "object",
+      "properties": {
+        "dropId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "dropTitle": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "pointsAmount": { "type": "number" },
+        "claimed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dropId", "sellerUid", "buyerUid", "pointsAmount", "claimed", "createdAt"]
     }
   },
   "firestore": {
@@ -266,6 +283,7 @@
     "/users/{uid}/unlocks/{dropId}": { "schema": { "$ref": "#/entities/UnlockReceipt" }, "description": "Verified unlock receipts for drop secrets" },
     "/users/{uid}/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Persistent per-user notifications for sales, purchases, points, and referrals" },
     "/storeOrders/{orderId}": { "schema": { "$ref": "#/entities/StoreOrder" }, "description": "Store and Premium-by-points orders visible to buyer and owner admins" },
+    "/salePayouts/{payoutId}": { "schema": { "$ref": "#/entities/SalePayout" }, "description": "Verified one-time seller points payouts for paid drop purchases" },
     "/publicProfiles/{uid}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public member display profiles (no email/PII)" },
     "/usernames/{usernameLower}": { "schema": { "$ref": "#/entities/UsernameIndex" }, "description": "Exact-ID username lookup for sign-in (list forbidden)" },
     "/drops/{dropId}": { "schema": { "$ref": "#/entities/Drop" }, "description": "Public drops catalog (no credentials)" },

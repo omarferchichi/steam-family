@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Steam Family — Verified Steam Accounts, Store &amp; Rewards</title>
+    <title>Steam Family</title>
     <meta
       name="description"
       content="Discover Steam-verified gaming accounts, spin the daily Lucky Wheel, enter giveaways, and redeem store rewards on PC and mobile with Steam Family."
@@ -19,32 +19,37 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Steam Family" />
 
-    <link rel="manifest" href="/manifest.webmanifest?v=2" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=2" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
+    <link rel="canonical" href="https://www.steamfamily.store/" id="sd-canonical" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 
     <!-- OpenGraph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Steam Family" />
-    <meta property="og:title" content="Steam Family — Verified Steam Accounts, Store &amp; Rewards" />
+    <meta property="og:title" content="Steam Family" />
     <meta
       property="og:description"
       content="Discover Steam-verified gaming accounts, spin the daily Lucky Wheel, enter giveaways, and redeem store rewards on PC and mobile with Steam Family."
     />
-    <meta property="og:url" content="/" id="sd-og-url" />
-    <meta property="og:image" content="/icon-512.png?v=2" />
+    <meta property="og:url" content="https://www.steamfamily.store/" id="sd-og-url" />
+    <meta property="og:image" content="https://www.steamfamily.store/icon-512.png" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:locale:alternate" content="ar_AR" />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Steam Family — Verified Steam Accounts, Store &amp; Rewards" />
+    <meta name="twitter:title" content="Steam Family" />
     <meta
       name="twitter:description"
       content="Discover Steam-verified gaming accounts, spin the daily Lucky Wheel, enter giveaways, and redeem store rewards on PC and mobile with Steam Family."
     />
-    <meta name="twitter:image" content="/icon-512.png?v=2" />
+    <meta name="twitter:image" content="https://www.steamfamily.store/icon-512.png" />
 
     <!-- Structured Data (Schema.org) for PC & Mobile Search Engines -->
     <script type="application/ld+json">
@@ -52,23 +57,32 @@
         "@context": "https://schema.org",
         "@graph": [
           {
+            "@type": "Organization",
+            "name": "Steam Family",
+            "url": "https://www.steamfamily.store/",
+            "logo": "https://www.steamfamily.store/icon-512.png"
+          },
+          {
             "@type": "WebSite",
             "name": "Steam Family",
             "alternateName": "ستيم فاميلي",
+            "url": "https://www.steamfamily.store/",
             "inLanguage": ["en", "ar"],
             "potentialAction": {
               "@type": "SearchAction",
-              "target": "/?q={search_term_string}",
+              "target": "https://www.steamfamily.store/?q={search_term_string}",
               "query-input": "required name=search_term_string"
             }
           },
           {
             "@type": "WebApplication",
             "name": "Steam Family",
+            "url": "https://www.steamfamily.store/",
             "applicationCategory": "GameApplication",
             "operatingSystem": "Windows, macOS, Linux, Android, iOS",
             "browserRequirements": "Requires JavaScript. Works on PC and mobile browsers.",
             "description": "Discover Steam-verified gaming accounts, spin the daily Lucky Wheel, enter giveaways, and redeem store rewards on PC and mobile with Steam Family.",
+            "image": "https://www.steamfamily.store/icon-512.png",
             "offers": {
               "@type": "Offer",
               "price": "0",
@@ -90,7 +104,7 @@
     <div id="root"></div>
     <noscript>
       <main style="max-width:720px;margin:40px auto;padding:24px;font-family:sans-serif;">
-        <h1>Steam Family — Verified Steam Accounts, Store &amp; Rewards</h1>
+        <h1>Steam Family</h1>
         <p>
           Discover Steam-verified gaming accounts, earn points with the daily Lucky Wheel,
           enter community giveaways, and redeem store rewards on PC and mobile.

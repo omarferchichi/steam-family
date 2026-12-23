@@ -323,6 +323,26 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidSalePayout(data) {
+      return data.keys().hasAll([
+          'dropId', 'sellerUid', 'buyerUid', 'pointsAmount', 'claimed', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'dropId', 'sellerUid', 'buyerUid', 'buyerName', 'dropTitle',
+          'pointsAmount', 'claimed', 'createdAt', 'claimedAt'
+        ])
+        && isValidId(data.dropId)
+        && isValidId(data.sellerUid)
+        && isValidId(data.buyerUid)
+        && data.sellerUid != data.buyerUid
+        && (!('buyerName' in data) || (data.buyerName is string && data.buyerName.size() <= 40))
+        && (!('dropTitle' in data) || (data.dropTitle is string && data.dropTitle.size() <= 120))
+        && data.pointsAmount is number && data.pointsAmount > 0 && data.pointsAmount <= 1000000
+        && data.claimed is bool
+        && data.createdAt is timestamp
+        && (!('claimedAt' in data) || data.claimedAt is timestamp);
+    }
+
     function isValidCrossUserNotification(recipientUid, data) {
       return data.actorUid == request.auth.uid
         && data.recipientUid == recipientUid
@@ -510,6 +530,46 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['readByAdmin', 'status']);
       allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ---------------- Seller Payouts Ledger (One-Time Verified Payout per Buyer+Drop) ----------------
+    match /salePayouts/{payoutId} {
+      allow get: if isSignedIn() && isValidId(payoutId) && (
+        existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().sellerUid == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(payoutId)
+        && isValidSalePayout(incoming())
+        && payoutId == 'sale_' + incoming().dropId + '_' + request.auth.uid
+        && incoming().buyerUid == request.auth.uid
+        && incoming().sellerUid != request.auth.uid
+        && incoming().claimed == false
+        && !('claimedAt' in incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/drops/$(incoming().dropId))
+        && get(/databases/$(database)/documents/drops/$(incoming().dropId)).data.publisherId == incoming().sellerUid
+        && ('pointsCost' in get(/databases/$(database)/documents/drops/$(incoming().dropId)).data)
+        && get(/databases/$(database)/documents/drops/$(incoming().dropId)).data.pointsCost is number
+        && get(/databases/$(database)/documents/drops/$(incoming().dropId)).data.pointsCost > 0
+        && get(/databases/$(database)/documents/drops/$(incoming().dropId)).data.pointsCost == incoming().pointsAmount
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/unlocks/$(incoming().dropId));
+      allow update: if isVerified()
+        && isValidId(payoutId)
+        && isValidSalePayout(incoming())
+        && (existing().sellerUid == request.auth.uid || isAdmin())
+        && existing().claimed == false
+        && incoming().claimed == true
+        && incoming().dropId == existing().dropId
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().pointsAmount == existing().pointsAmount
+        && incoming().createdAt == existing().createdAt
+        && incoming().claimedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'claimedAt']);
+      allow delete: if isAdmin() && isValidId(payoutId);
     }
 
     // ---------------- Public Profiles (Strictly No Email / PII) ----------------

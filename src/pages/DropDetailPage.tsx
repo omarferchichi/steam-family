@@ -274,7 +274,15 @@ export function DropDetailPage({
         accountPassword: data.accountPassword,
         instructions: data.instructions,
       });
-      onUserUpdated(data.user);
+      const receipt = await recordUnlockReceiptInFirestore(
+        drop,
+        data.user.displayName || data.user.username
+      );
+      const syncedUser =
+        receipt.cloudPoints !== undefined
+          ? { ...data.user, points: receipt.cloudPoints }
+          : data.user;
+      onUserUpdated(syncedUser);
       setDrop((prev) =>
         prev
           ? {
@@ -285,9 +293,8 @@ export function DropDetailPage({
             }
           : prev
       );
-      await recordUnlockReceiptInFirestore(drop);
       if (!wasAlreadyUnlocked) {
-        void recordDropSaleNotificationInFirestore(drop, data.user);
+        void recordDropSaleNotificationInFirestore(drop, syncedUser);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not unlock.';
@@ -317,7 +324,7 @@ export function DropDetailPage({
         if (drop.unlockRequirement === 'like' && drop.likedByMe) {
           await toggleLikeInFirestore(drop.id, true);
         }
-        const cloudCreds = await unlockDropInFirestore(drop);
+        const cloudCreds = await unlockDropInFirestore(drop, user.displayName || user.username);
         if (cloudCreds) {
           setCreds({
             accountUsername: cloudCreds.accountUsername,
@@ -327,7 +334,10 @@ export function DropDetailPage({
           if (cloudCreds.pointsDeducted > 0) {
             onUserUpdated({
               ...user,
-              points: Math.max(0, user.points - cloudCreds.pointsDeducted),
+              points:
+                cloudCreds.cloudPoints !== undefined
+                  ? cloudCreds.cloudPoints
+                  : Math.max(0, user.points - cloudCreds.pointsDeducted),
             });
           }
           setDrop((prev) =>
@@ -364,7 +374,15 @@ export function DropDetailPage({
               accountPassword: retried.accountPassword,
               instructions: retried.instructions,
             });
-            onUserUpdated(retried.user);
+            const retriedReceipt = await recordUnlockReceiptInFirestore(
+              drop,
+              retried.user.displayName || retried.user.username
+            );
+            const retriedUser =
+              retriedReceipt.cloudPoints !== undefined
+                ? { ...retried.user, points: retriedReceipt.cloudPoints }
+                : retried.user;
+            onUserUpdated(retriedUser);
             setDrop((prev) =>
               prev
                 ? {
@@ -375,9 +393,8 @@ export function DropDetailPage({
                   }
                 : prev
             );
-            await recordUnlockReceiptInFirestore(drop);
             if (!wasAlreadyUnlocked) {
-              void recordDropSaleNotificationInFirestore(drop, retried.user);
+              void recordDropSaleNotificationInFirestore(drop, retriedUser);
             }
             return;
           }

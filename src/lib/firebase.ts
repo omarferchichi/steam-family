@@ -1162,43 +1162,137 @@ export async function saveDropWithSecretToFirestore(
   }
 }
 
-export async function recordUnlockReceiptInFirestore(drop: DropItem): Promise<void> {
+export async function recordUnlockReceiptInFirestore(
+  drop: DropItem,
+  buyerName?: string
+): Promise<{ ok: boolean; payoutRecorded: boolean; cloudPoints?: number }> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(drop.id)) return;
+  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(drop.id)) {
+    return { ok: false, payoutRecorded: false };
+  }
+  const uid = fbUser.uid;
+  const isAdminUser = isOwnerEmail(fbUser.email);
   try {
-    const unlockRef = doc(db, 'users', fbUser.uid, 'unlocks', drop.id);
-    const existing = await getDoc(unlockRef).catch(() => null);
-    if (existing?.exists()) return;
-    await setDoc(unlockRef, {
-      uid: fbUser.uid,
+    const unlockRef = doc(db, 'users', uid, 'unlocks', drop.id);
+    const [existing, dropSnap] = await Promise.all([
+      getDoc(unlockRef).catch(() => null),
+      getDoc(doc(db, 'drops', drop.id)).catch(() => null),
+    ]);
+    if (existing?.exists()) {
+      return { ok: true, payoutRecorded: false };
+    }
+    if (!dropSnap?.exists()) {
+      return { ok: false, payoutRecorded: false };
+    }
+
+    const dropData = dropSnap.data() as Record<string, unknown>;
+    const sellerUid =
+      typeof dropData.publisherId === 'string' && VALID_DOC_ID.test(dropData.publisherId)
+        ? dropData.publisherId
+        : drop.publisherId;
+    const cloudPointsCost =
+      typeof dropData.pointsCost === 'number' && Number.isFinite(dropData.pointsCost)
+        ? Math.max(0, Math.floor(dropData.pointsCost))
+        : 0;
+    const isPublisher = sellerUid === uid;
+    const shouldChargeAndPayout = !isAdminUser && !isPublisher && cloudPointsCost > 0;
+
+    const batch = writeBatch(db);
+    let nextCloudPoints: number | undefined;
+    let payoutRecorded = false;
+
+    if (shouldChargeAndPayout) {
+      const userRef = doc(db, 'users', uid);
+      const userSnap = await getDoc(userRef);
+      if (!userSnap.exists()) {
+        return { ok: false, payoutRecorded: false };
+      }
+      const currentCloudPoints = Math.max(0, Math.floor(Number(userSnap.data()?.points) || 0));
+      if (currentCloudPoints < cloudPointsCost) {
+        return { ok: false, payoutRecorded: false };
+      }
+      nextCloudPoints = currentCloudPoints - cloudPointsCost;
+      batch.update(userRef, {
+        points: nextCloudPoints,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    batch.set(unlockRef, {
+      uid,
       dropId: drop.id,
-      pointsPaid: Math.max(0, Math.floor(Number(drop.pointsCost) || 0)),
+      pointsPaid: cloudPointsCost,
       createdAt: serverTimestamp(),
     });
-  } catch {
-    // non-fatal mirror
+
+    if (shouldChargeAndPayout && VALID_DOC_ID.test(sellerUid)) {
+      const payoutId = `sale_${drop.id}_${uid}`;
+      if (VALID_DOC_ID.test(payoutId)) {
+        const payoutRef = doc(db, 'salePayouts', payoutId);
+        const safeBuyerName = String(buyerName || fbUser.displayName || 'Member')
+          .trim()
+          .slice(0, 40);
+        const safeDropTitle = String(
+          (typeof dropData.title === 'string' && dropData.title) || drop.title || 'Steam Account'
+        )
+          .trim()
+          .slice(0, 120);
+        batch.set(payoutRef, {
+          dropId: drop.id,
+          sellerUid,
+          buyerUid: uid,
+          ...(safeBuyerName ? { buyerName: safeBuyerName } : {}),
+          ...(safeDropTitle ? { dropTitle: safeDropTitle } : {}),
+          pointsAmount: cloudPointsCost,
+          claimed: false,
+          createdAt: serverTimestamp(),
+        });
+        payoutRecorded = true;
+      }
+    }
+
+    await batch.commit();
+    return { ok: true, payoutRecorded, cloudPoints: nextCloudPoints };
+  } catch (err) {
+    console.warn('recordUnlockReceiptInFirestore warning:', err);
+    return { ok: false, payoutRecorded: false };
   }
 }
 
 export async function unlockDropInFirestore(
-  drop: DropItem
+  drop: DropItem,
+  buyerName?: string
 ): Promise<{
   accountUsername: string;
   accountPassword: string;
   instructions: string;
   pointsDeducted: number;
+  cloudPoints?: number;
 } | null> {
   const fbUser = auth.currentUser;
   if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(drop.id)) return null;
 
   const uid = fbUser.uid;
   const isAdminUser = isOwnerEmail(fbUser.email);
-  const isPublisher = drop.publisherId === uid;
-  const pointsCost = Math.max(0, Math.floor(Number(drop.pointsCost) || 0));
   let pointsDeducted = 0;
+  let cloudPoints: number | undefined;
 
   const unlockRef = doc(db, 'users', uid, 'unlocks', drop.id);
-  const existingUnlock = await getDoc(unlockRef).catch(() => null);
+  const [existingUnlock, dropSnap] = await Promise.all([
+    getDoc(unlockRef).catch(() => null),
+    getDoc(doc(db, 'drops', drop.id)).catch(() => null),
+  ]);
+
+  const dropData = (dropSnap?.exists() ? dropSnap.data() : {}) as Record<string, unknown>;
+  const sellerUid =
+    typeof dropData.publisherId === 'string' && VALID_DOC_ID.test(dropData.publisherId)
+      ? dropData.publisherId
+      : drop.publisherId;
+  const isPublisher = sellerUid === uid;
+  const pointsCost =
+    typeof dropData.pointsCost === 'number' && Number.isFinite(dropData.pointsCost)
+      ? Math.max(0, Math.floor(dropData.pointsCost))
+      : Math.max(0, Math.floor(Number(drop.pointsCost) || 0));
 
   if (!existingUnlock?.exists() && !isAdminUser && !isPublisher) {
     const batch = writeBatch(db);
@@ -1208,12 +1302,13 @@ export async function unlockDropInFirestore(
       if (!userSnap.exists()) {
         throw new Error('User cloud profile not found.');
       }
-      const currentCloudPoints = Number(userSnap.data()?.points) || 0;
+      const currentCloudPoints = Math.max(0, Math.floor(Number(userSnap.data()?.points) || 0));
       if (currentCloudPoints < pointsCost) {
         throw new Error(`Not enough points (${pointsCost} pts required).`);
       }
+      cloudPoints = currentCloudPoints - pointsCost;
       batch.update(userRef, {
-        points: currentCloudPoints - pointsCost,
+        points: cloudPoints,
         updatedAt: serverTimestamp(),
       });
       pointsDeducted = pointsCost;
@@ -1224,6 +1319,32 @@ export async function unlockDropInFirestore(
       pointsPaid: pointsCost,
       createdAt: serverTimestamp(),
     });
+
+    if (pointsCost > 0 && dropSnap?.exists() && VALID_DOC_ID.test(sellerUid) && sellerUid !== uid) {
+      const payoutId = `sale_${drop.id}_${uid}`;
+      if (VALID_DOC_ID.test(payoutId)) {
+        const payoutRef = doc(db, 'salePayouts', payoutId);
+        const safeBuyerName = String(buyerName || fbUser.displayName || 'Member')
+          .trim()
+          .slice(0, 40);
+        const safeDropTitle = String(
+          (typeof dropData.title === 'string' && dropData.title) || drop.title || 'Steam Account'
+        )
+          .trim()
+          .slice(0, 120);
+        batch.set(payoutRef, {
+          dropId: drop.id,
+          sellerUid,
+          buyerUid: uid,
+          ...(safeBuyerName ? { buyerName: safeBuyerName } : {}),
+          ...(safeDropTitle ? { dropTitle: safeDropTitle } : {}),
+          pointsAmount: pointsCost,
+          claimed: false,
+          createdAt: serverTimestamp(),
+        });
+      }
+    }
+
     await batch.commit();
   }
 
@@ -1239,6 +1360,7 @@ export async function unlockDropInFirestore(
     accountPassword,
     instructions: typeof d.instructions === 'string' ? d.instructions : drop.instructions || '',
     pointsDeducted,
+    cloudPoints,
   };
 }
 
@@ -2525,5 +2647,151 @@ export async function markNotificationsReadInFirestore(
     await Promise.allSettled(tasks);
   }
 }
+
+export interface ClaimedPayoutSummary {
+  claimedCount: number;
+  claimedPoints: number;
+  claimedXp: number;
+  newPoints?: number;
+  newXp?: number;
+  newLevel?: number;
+}
+
+export async function claimPendingSalePayoutsForSeller(
+  sellerUid: string,
+  candidateIds?: string[]
+): Promise<ClaimedPayoutSummary> {
+  const empty: ClaimedPayoutSummary = { claimedCount: 0, claimedPoints: 0, claimedXp: 0 };
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || fbUser.uid !== sellerUid || !VALID_DOC_ID.test(sellerUid)) {
+    return empty;
+  }
+
+  let payoutIds: string[] = [];
+  if (candidateIds && candidateIds.length > 0) {
+    payoutIds = candidateIds.filter((id) => VALID_DOC_ID.test(id));
+  } else {
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'salePayouts'), where('sellerUid', '==', sellerUid), limit(50))
+      );
+      payoutIds = snap.docs
+        .filter((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return data.claimed === false && Number(data.pointsAmount) > 0;
+        })
+        .map((d) => d.id);
+    } catch (err) {
+      console.warn('claimPendingSalePayoutsForSeller query warning:', err);
+      return empty;
+    }
+  }
+
+  if (payoutIds.length === 0) return empty;
+
+  const userRef = doc(db, 'users', sellerUid);
+  const pubRef = doc(db, 'publicProfiles', sellerUid);
+  let claimedCount = 0;
+  let claimedPoints = 0;
+  let claimedXp = 0;
+  let lastPoints: number | undefined;
+  let lastXp: number | undefined;
+  let lastLevel: number | undefined;
+
+  for (const payoutId of payoutIds) {
+    if (!VALID_DOC_ID.test(payoutId)) continue;
+    const payoutRef = doc(db, 'salePayouts', payoutId);
+    try {
+      const result = await runTransaction(db, async (tx) => {
+        const [payoutSnap, userSnap, pubSnap] = await Promise.all([
+          tx.get(payoutRef),
+          tx.get(userRef),
+          tx.get(pubRef),
+        ]);
+        if (!payoutSnap.exists() || !userSnap.exists()) return null;
+        const pData = payoutSnap.data() as Record<string, unknown>;
+        if (pData.sellerUid !== sellerUid || pData.claimed !== false) return null;
+        const amount = Math.max(0, Math.floor(Number(pData.pointsAmount) || 0));
+        if (amount <= 0) return null;
+
+        const uData = userSnap.data() as Record<string, unknown>;
+        const currentPoints = Math.max(0, Math.floor(Number(uData.points) || 0));
+        const currentXp = Math.max(1, Math.floor(Number(uData.xp) || 1));
+        const currentLevel = Math.max(1, Math.floor(Number(uData.level) || 1));
+
+        const nextPoints = currentPoints + amount;
+        const nextXp = currentXp + 20;
+        const nextLevel = Math.max(currentLevel, Math.floor(nextXp / 100) + 1);
+
+        tx.update(payoutRef, {
+          claimed: true,
+          claimedAt: serverTimestamp(),
+        });
+        tx.update(userRef, {
+          points: nextPoints,
+          xp: nextXp,
+          level: nextLevel,
+          updatedAt: serverTimestamp(),
+        });
+        if (pubSnap.exists()) {
+          tx.update(pubRef, {
+            points: nextPoints,
+            xp: nextXp,
+            level: nextLevel,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        return { amount, nextPoints, nextXp, nextLevel };
+      });
+
+      if (result) {
+        claimedCount += 1;
+        claimedPoints += result.amount;
+        claimedXp += 20;
+        lastPoints = result.nextPoints;
+        lastXp = result.nextXp;
+        lastLevel = result.nextLevel;
+      }
+    } catch (err) {
+      console.warn('claimPendingSalePayoutsForSeller tx warning:', err);
+    }
+  }
+
+  return {
+    claimedCount,
+    claimedPoints,
+    claimedXp,
+    newPoints: lastPoints,
+    newXp: lastXp,
+    newLevel: lastLevel,
+  };
+}
+
+export function subscribeToPendingSalePayouts(
+  sellerUid: string,
+  onPendingIds: (ids: string[]) => void
+): () => void {
+  if (!VALID_DOC_ID.test(sellerUid)) return () => {};
+  const q = query(collection(db, 'salePayouts'), where('sellerUid', '==', sellerUid), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const pending = snap.docs
+        .filter((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return data.claimed === false && Number(data.pointsAmount) > 0;
+        })
+        .map((d) => d.id);
+      if (pending.length > 0) {
+        onPendingIds(pending);
+      }
+    },
+    (error) => {
+      console.warn('Firestore salePayouts listener warning:', error);
+    }
+  );
+}
+
 
 

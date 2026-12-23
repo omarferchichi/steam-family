@@ -1,11 +1,14 @@
-const CACHE_NAME = 'steamdrop-static-v3';
+const CACHE_NAME = 'steamdrop-static-v4';
 const PRECACHE_ASSETS = [
   '/logo.png',
-  '/favicon.svg?v=2',
-  '/icon-192.png?v=2',
-  '/icon-512.png?v=2',
-  '/apple-touch-icon.png?v=2',
-  '/manifest.webmanifest?v=2',
+  '/favicon.ico',
+  '/favicon-48x48.png',
+  '/favicon-96x96.png',
+  '/favicon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+  '/manifest.webmanifest',
 ];
 
 self.addEventListener('install', (event) => {

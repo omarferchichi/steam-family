@@ -4,6 +4,7 @@ import { AppPage, AuthUser, DropItem, Lang } from './types/steamdrop';
 import { apiRequest, setAuthToken, UNAUTHORIZED_EVENT } from './lib/api';
 import {
   auth,
+  claimPendingSalePayoutsForSeller,
   ensureUserDocsExistInFirestore,
   isOwnerEmail,
   loadAllCloudCatalog,
@@ -17,6 +18,7 @@ import {
   recordReferralInFirestore,
   recordReferralNotificationInFirestore,
   subscribeToAppConfig,
+  subscribeToPendingSalePayouts,
   subscribeToUserProfile,
   syncUserStatsToFirestore,
   toggleLikeInFirestore,
@@ -89,6 +91,7 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [earnNotice, setEarnNotice] = useState<string | null>(null);
   const likingDropIdsRef = useRef<Set<string>>(new Set());
+  const claimingPayoutIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -126,7 +129,7 @@ export default function App() {
     document.getElementById('sd-og-url')?.setAttribute('content', canonicalUrl);
 
     const titles: Record<AppPage, string> = {
-      home: 'Steam Family — Verified Steam Accounts, Store & Rewards',
+      home: 'Steam Family',
       browse: 'Browse Steam Accounts — Steam Family',
       store: 'Digital Store & Rewards — Steam Family',
       wheel: 'Earn Points — Steam Family',
@@ -611,6 +614,51 @@ export default function App() {
       }
     });
     return () => unsubUser();
+  }, [user?.id]);
+
+  useEffect(() => {
+    const sellerId = user?.id;
+    if (!sellerId) return;
+    let active = true;
+
+    const processPayoutIds = async (ids: string[]) => {
+      const freshIds = ids.filter((id) => !claimingPayoutIdsRef.current.has(id));
+      if (freshIds.length === 0) return;
+      freshIds.forEach((id) => claimingPayoutIdsRef.current.add(id));
+      try {
+        const res = await claimPendingSalePayoutsForSeller(sellerId, freshIds);
+        if (!active || res.claimedCount <= 0) return;
+        setUser((prev) => {
+          if (!prev || prev.id !== sellerId) return prev;
+          return {
+            ...prev,
+            points: res.newPoints !== undefined ? res.newPoints : prev.points + res.claimedPoints,
+            xp: res.newXp !== undefined ? res.newXp : prev.xp + res.claimedXp,
+            level: res.newLevel !== undefined ? res.newLevel : prev.level,
+          };
+        });
+        void apiRequest('/api/auth/sync-stats', { method: 'POST' }).catch(() => {});
+        const fbUser = auth.currentUser;
+        if (fbUser && fbUser.uid === sellerId) {
+          void loadUnreadNotificationsCountFromFirestore(sellerId, isOwnerEmail(fbUser.email)).then(
+            (cloudUnread) => {
+              if (active) setUnreadNotifs((prev) => Math.max(prev, cloudUnread));
+            }
+          );
+        }
+      } finally {
+        freshIds.forEach((id) => claimingPayoutIdsRef.current.delete(id));
+      }
+    };
+
+    const unsubPayouts = subscribeToPendingSalePayouts(sellerId, (pendingIds) => {
+      void processPayoutIds(pendingIds);
+    });
+
+    return () => {
+      active = false;
+      unsubPayouts();
+    };
   }, [user?.id]);
 
   useEffect(() => {
