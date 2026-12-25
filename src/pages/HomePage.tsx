@@ -19,6 +19,7 @@ import { isOwnerEmail } from '../lib/firebase';
 import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { GamingTile } from '../components/GamingTile';
 import { Pagination } from '../components/Pagination';
+import { OKX_PROMO_STORAGE_KEY, SiteNewsCard, SiteNewsModal } from '../components/SiteNewsPromo';
 
 const DROPS_PER_PAGE = 12;
 
@@ -184,10 +185,33 @@ export function HomePage({
   const [activeQuery, setActiveQuery] = useState(initialQuery.trim());
   const [filter, setFilter] = useState<'all' | 'free' | 'points' | 'vip'>('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const [promoOpen, setPromoOpen] = useState(false);
   const resultsRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const firstMountRef = useRef(true);
   const isBrowse = mode === 'browse';
+
+  useEffect(() => {
+    if (isBrowse) return;
+    try {
+      if (window.sessionStorage.getItem(OKX_PROMO_STORAGE_KEY) === '1') return;
+    } catch {
+      // ignore storage errors
+    }
+    const timer = window.setTimeout(() => {
+      setPromoOpen(true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isBrowse]);
+
+  const handleClosePromo = () => {
+    setPromoOpen(false);
+    try {
+      window.sessionStorage.setItem(OKX_PROMO_STORAGE_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
   const isAdmin = isOwnerEmail(user.email);
   const xpInLevel = user.xp % 100;
   const shownName = user.displayName || user.username;
@@ -647,6 +671,11 @@ export function HomePage({
         </div>
       )}
 
+      {/* Pinned Site News Promo Card */}
+      {!isBrowse && !activeQuery && (
+        <SiteNewsCard onOpenModal={() => setPromoOpen(true)} />
+      )}
+
       {/* Latest Steam Accounts Feed */}
       <section ref={resultsRef} className="sd-fade-up scroll-mt-16 space-y-3.5" style={{ animationDelay: '240ms' }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -793,6 +822,8 @@ export function HomePage({
           </>
         )}
       </section>
+
+      <SiteNewsModal open={promoOpen} onClose={handleClosePromo} />
     </div>
   );
 }
