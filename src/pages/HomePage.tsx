@@ -189,16 +189,7 @@ export function HomePage({
     resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const quickTiles: Array<{ id: AppPage; label: string; subtitle: string }> = [
-    { id: 'wheel', label: t.luckyWheel, subtitle: ar ? 'أدر واربح' : 'Spin & win' },
-    { id: 'store', label: t.store, subtitle: ar ? 'استبدل نقاطك' : 'Redeem rewards' },
-    { id: 'leaderboard', label: t.leaderboard, subtitle: ar ? 'أفضل اللاعبين' : 'Top players' },
-    { id: 'giveaways', label: t.giveaways, subtitle: ar ? 'سحوبات مجانية' : 'Free drops' },
-    { id: 'premium', label: ar ? 'VIP و Pro' : 'VIP & Pro', subtitle: ar ? 'مزايا حصرية' : 'Exclusive perks' },
-    isAdmin
-      ? { id: 'admin', label: ar ? 'لوحة الأدمن' : 'Admin Panel', subtitle: ar ? 'إدارة كاملة' : 'Full control' }
-      : { id: 'messages', label: t.messages, subtitle: ar ? 'تواصل مباشر' : 'Direct chat' },
-  ];
+
 
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 space-y-5 overflow-x-clip px-3 pb-6 pt-3.5 sm:space-y-6 sm:px-6 sm:pt-6">
@@ -529,21 +520,7 @@ export function HomePage({
             </div>
           )}
 
-          {/* 3. Sections Quick Grid */}
-          <ScrollReveal>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
-              {quickTiles.map((item) => (
-                <GamingTile
-                  key={item.id}
-                  page={item.id}
-                  label={item.label}
-                  subtitle={item.subtitle}
-                  size="home"
-                  onClick={() => onNavigate(item.id)}
-                />
-              ))}
-            </div>
-          </ScrollReveal>
+
         </>
       )}
 
