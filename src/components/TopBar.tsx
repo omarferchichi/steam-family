@@ -148,7 +148,7 @@ export function TopBar({
       <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90 lg:pointer-events-none lg:overflow-x-visible lg:border-b-0 lg:bg-transparent lg:pt-3 lg:pb-1 lg:backdrop-blur-none lg:dark:bg-transparent">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-6 lg:h-auto lg:px-4 xl:px-6">
           {/* Left: Brand Lockup + Mobile Menu trigger */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:pointer-events-auto lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/80 lg:px-3 lg:py-2 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/82 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:pointer-events-auto lg:transform-gpu lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/85 lg:px-3 lg:py-2 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/88 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -166,7 +166,7 @@ export function TopBar({
               <img
                 src="/logo.png"
                 alt="Steam Family"
-                className="h-6 w-6 shrink-0 rounded-lg bg-black object-cover ring-1 ring-[#14C8A5]/45 shadow-[0_0_14px_-4px_rgba(20,200,165,0.6)] transition-transform duration-200 group-hover:scale-110 sm:h-7 sm:w-7"
+                className="h-6 w-6 shrink-0 rounded-lg bg-black object-cover ring-1 ring-[#14C8A5]/45 shadow-[0_0_14px_-4px_rgba(20,200,165,0.6)] transition-transform duration-150 group-hover:scale-110 sm:h-7 sm:w-7"
               />
               <span className="whitespace-nowrap">
                 Steam{' '}
@@ -180,7 +180,7 @@ export function TopBar({
           {/* Center: Floating Glass Dock with Icon-above-Label, Sliding Glow Box & Center Circular Chat */}
           <nav
             aria-label="Primary Navigation"
-            className={`hidden shrink-0 rounded-2xl border border-slate-200/90 bg-white/82 px-1.5 py-1 shadow-[0_14px_38px_-12px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:border-[#A78BFA]/22 dark:bg-[#0B1220]/84 dark:shadow-[0_18px_46px_-12px_rgba(0,0,0,0.75)] lg:pointer-events-auto lg:block ${
+            className={`hidden shrink-0 transform-gpu rounded-2xl border border-slate-200/90 bg-white/85 px-1.5 py-1 shadow-[0_14px_38px_-12px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:border-[#A78BFA]/22 dark:bg-[#0B1220]/88 dark:shadow-[0_18px_46px_-12px_rgba(0,0,0,0.75)] lg:pointer-events-auto lg:block ${
               isAdminUser
                 ? 'w-[496px] xl:w-[632px]'
                 : 'w-[448px] xl:w-[568px]'
@@ -194,10 +194,10 @@ export function TopBar({
               {showFlatDockIndicator && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0.5 start-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  className="pointer-events-none absolute inset-y-0.5 start-0 will-change-transform transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
                   style={{
                     width: `calc(100% / ${dockColsCount})`,
-                    transform: `translateX(${dockIndicatorOffset}%)`,
+                    transform: `translate3d(${dockIndicatorOffset}%, 0, 0)`,
                   }}
                 >
                   <div
@@ -232,7 +232,7 @@ export function TopBar({
                       className="sd-press relative z-10 flex h-full flex-col items-center justify-center pb-0.5"
                     >
                       <span
-                        className={`relative -mt-3 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#14C8A5] via-[#0EA5E9] to-[#8B5CF6] text-white shadow-[0_6px_18px_-3px_rgba(20,200,165,0.68)] ring-2 ring-white transition-transform duration-200 dark:ring-[#0B1220] ${
+                        className={`relative -mt-3 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#14C8A5] via-[#0EA5E9] to-[#8B5CF6] text-white shadow-[0_6px_18px_-3px_rgba(20,200,165,0.68)] ring-2 ring-white transition-transform duration-150 dark:ring-[#0B1220] ${
                           active ? 'scale-110 ring-[#14C8A5]' : 'hover:scale-105'
                         }`}
                       >
@@ -262,7 +262,7 @@ export function TopBar({
                     type="button"
                     onClick={() => onNavigate(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className={`sd-press relative z-10 flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition-colors ${
+                    className={`sd-press relative z-10 flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition-colors duration-150 ${
                       item.isAdmin
                         ? active
                           ? 'text-amber-500 dark:text-[#F5B731]'
@@ -273,7 +273,7 @@ export function TopBar({
                     }`}
                   >
                     <Icon
-                      className={`h-[17px] w-[17px] shrink-0 transition-transform duration-200 xl:h-[18px] xl:w-[18px] ${
+                      className={`h-[17px] w-[17px] shrink-0 transition-transform duration-150 xl:h-[18px] xl:w-[18px] ${
                         active ? 'scale-110' : ''
                       }`}
                       strokeWidth={active ? 2.25 : 1.85}
@@ -288,7 +288,7 @@ export function TopBar({
           </nav>
 
           {/* Right: Streamlined action toolbar */}
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5 lg:pointer-events-auto lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/80 lg:px-2 lg:py-1.5 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/82 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5 lg:pointer-events-auto lg:transform-gpu lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/85 lg:px-2 lg:py-1.5 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/88 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
             {canInstall && onInstallApp && (
               <button
                 type="button"

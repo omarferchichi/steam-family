@@ -198,7 +198,7 @@ export function SiteNewsCard({ onOpenModal, config }: SiteNewsCardProps) {
   const promo = resolvePromo(config);
 
   return (
-    <section className="sd-fade-up space-y-3" style={{ animationDelay: '180ms' }}>
+    <section className="sd-fade-up space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white sm:text-xl">
           Site News

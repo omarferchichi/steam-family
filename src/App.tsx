@@ -723,13 +723,13 @@ export default function App() {
     setProfileReturnPage(page === 'profile' ? profileReturnPage : page);
     setProfileUserId(uid);
     setPage('profile');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const openEarnPoints = useCallback((reason?: string) => {
     setEarnNotice(reason || null);
     setPage('wheel');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const navigate = (next: AppPage) => {
@@ -739,7 +739,7 @@ export default function App() {
     if (next === 'profile') setProfileUserId(null);
     if (next === 'notifications') setUnreadNotifs(0);
     if (next === 'messages') setUnreadMsgs(0);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleLogout = async () => {

@@ -271,12 +271,11 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel, onNav
         </ScrollReveal>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((p, idx) => {
+          {filtered.map((p) => {
             const notEnough = user.points < p.pricePoints;
             return (
               <div
                 key={p.id}
-                style={{ animationDelay: `${idx * 45}ms` }}
                 className="sd-fade-up sd-card-lift sd-surface flex flex-col overflow-hidden rounded-2xl"
               >
                 <div className={`relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br ${p.gradient}`}>

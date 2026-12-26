@@ -20,7 +20,7 @@ import { TRANSLATIONS } from '../i18n/translations';
 import { DropCard } from '../components/DropCard';
 import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
 import { isOwnerEmail, type CloudAppConfig } from '../lib/firebase';
-import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
+import { ProfileBadgeIcon, ProfileBanner, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { GamingTile } from '../components/GamingTile';
 import { Pagination } from '../components/Pagination';
 import { OKX_PROMO_STORAGE_KEY, SiteNewsCard, SiteNewsModal } from '../components/SiteNewsPromo';
@@ -277,32 +277,99 @@ export function HomePage({
               </div>
             </section>
 
-            {/* Compact Player Summary Card */}
-            <aside
-              className="sd-fade-up sd-surface relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 lg:col-span-4"
-              style={{ animationDelay: '70ms' }}
-            >
+            {/* Compact Player Summary Card (with Profile Banner + overlapping Avatar on Desktop) */}
+            <aside className="sd-fade-up sd-surface relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 lg:col-span-4 lg:p-0">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#8B5CF6] via-[#14C8A5] to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#8B5CF6] via-[#14C8A5] to-transparent lg:hidden"
               />
 
-              <button
-                type="button"
-                onClick={() => onNavigate('profile')}
-                className="group w-full text-start"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="rounded-full bg-gradient-to-br from-[#14C8A5] via-[#8B5CF6] to-[#F5B731] p-[2px] transition-transform duration-200 group-hover:scale-105">
-                    <UserAvatar
-                      name={shownName}
-                      avatarUrl={user.avatarUrl}
-                      sizeClass="h-12 w-12 text-base"
-                      className="ring-2 ring-white dark:ring-[#0F1624]"
-                    />
+              {/* Desktop Profile Banner at top of card */}
+              <div className="hidden lg:block">
+                <ProfileBanner
+                  bannerUrl={user.bannerUrl}
+                  bannerStyle={user.bannerStyle}
+                  isVip={user.plan !== 'free'}
+                  className="h-24"
+                >
+                  {user.plan !== 'free' && (
+                    <span className="absolute end-3 top-2.5 inline-flex items-center gap-1 rounded-full border border-[#F5B731]/55 bg-black/45 px-2 py-0.5 text-[10px] font-extrabold text-[#FFD166] backdrop-blur-sm">
+                      <Crown className="h-3 w-3" />
+                      <span>{user.plan === 'pro' ? 'PRO' : 'VIP'}</span>
+                    </span>
+                  )}
+                </ProfileBanner>
+              </div>
+
+              <div className="flex flex-1 flex-col justify-between lg:px-5 lg:pb-5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('profile')}
+                  className="group w-full text-start lg:text-center"
+                >
+                  {/* Mobile / Tablet compact horizontal header */}
+                  <div className="flex items-center gap-3.5 lg:hidden">
+                    <div className="shrink-0 rounded-full bg-gradient-to-br from-[#14C8A5] via-[#8B5CF6] to-[#F5B731] p-[2px] transition-transform duration-200 group-hover:scale-105">
+                      <UserAvatar
+                        name={shownName}
+                        avatarUrl={user.avatarUrl}
+                        sizeClass="h-12 w-12 text-base"
+                        className="ring-2 ring-white dark:ring-[#0F1624]"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 truncate font-display text-base font-extrabold text-slate-900 dark:text-white">
+                        <span
+                          key={user.nameColor}
+                          className={`truncate ${getNameTextClass(user.nameColor)}`}
+                          style={getNameTextStyle(user.nameColor)}
+                        >
+                          {shownName}
+                        </span>
+                        {user.plan !== 'free' ? (
+                          <Crown className="h-4 w-4 shrink-0 text-[#F5B731]" strokeWidth={2.1} />
+                        ) : (
+                          <ProfileBadgeIcon badge={user.badge} className="h-4 w-4 shrink-0" />
+                        )}
+                      </p>
+                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                        <span
+                          className={
+                            user.plan !== 'free'
+                              ? 'font-bold text-amber-500 dark:text-[#F5B731]'
+                              : ''
+                          }
+                        >
+                          {planLabel}
+                        </span>
+                        <span>·</span>
+                        <span>Lv.{user.level}</span>
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 truncate font-display text-base font-extrabold text-slate-900 dark:text-white">
+
+                  {/* Desktop overlapping Avatar + centered identity under Banner */}
+                  <div className="hidden lg:block">
+                    <div className="relative z-10 mx-auto -mt-9 flex h-[72px] w-[72px] items-center justify-center">
+                      <div
+                        className={`flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br p-[2.5px] shadow-lg transition-transform duration-200 group-hover:scale-105 ${
+                          user.plan !== 'free'
+                            ? 'from-[#F5B731] via-[#8B5CF6] to-[#14C8A5]'
+                            : 'from-[#14C8A5] to-[#8B5CF6]'
+                        }`}
+                      >
+                        <UserAvatar
+                          name={shownName}
+                          avatarUrl={user.avatarUrl}
+                          sizeClass="h-full w-full text-xl"
+                          className="ring-2 ring-white dark:ring-[#0F1624]"
+                        />
+                      </div>
+                      <span className="absolute bottom-0 end-0 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#14C8A5] to-[#8B5CF6] px-1 font-mono text-[10px] font-extrabold text-white shadow dark:border-[#0F1624]">
+                        {user.level}
+                      </span>
+                    </div>
+                    <p className="mt-2 flex items-center justify-center gap-1.5 truncate font-display text-base font-extrabold text-slate-900 dark:text-white">
                       <span
                         key={user.nameColor}
                         className={`truncate ${getNameTextClass(user.nameColor)}`}
@@ -316,7 +383,7 @@ export function HomePage({
                         <ProfileBadgeIcon badge={user.badge} className="h-4 w-4 shrink-0" />
                       )}
                     </p>
-                    <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
                       <span
                         className={
                           user.plan !== 'free'
@@ -330,70 +397,70 @@ export function HomePage({
                       <span>Lv.{user.level}</span>
                     </p>
                   </div>
-                </div>
 
-                {/* Animated Points & XP KPI row */}
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 p-2.5 dark:border-[#F5B731]/22 dark:bg-[#F5B731]/[0.08]">
-                    <p className="text-[11px] font-semibold text-amber-700 dark:text-[#FFD166]">
-                      {ar ? 'النقاط' : 'Points'}
-                    </p>
-                    <p className="mt-0.5 font-mono text-lg font-extrabold text-slate-900 dark:text-white">
-                      <AnimatedNumber value={user.points} />
-                    </p>
+                  {/* Animated Points & XP KPI row */}
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 text-start lg:mt-3.5">
+                    <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 p-2.5 dark:border-[#F5B731]/22 dark:bg-[#F5B731]/[0.08]">
+                      <p className="text-[11px] font-semibold text-amber-700 dark:text-[#FFD166]">
+                        {ar ? 'النقاط' : 'Points'}
+                      </p>
+                      <p className="mt-0.5 font-mono text-lg font-extrabold text-slate-900 dark:text-white">
+                        <AnimatedNumber value={user.points} />
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-violet-200/80 bg-violet-50/75 p-2.5 dark:border-[#8B5CF6]/25 dark:bg-[#8B5CF6]/[0.1]">
+                      <p className="text-[11px] font-semibold text-violet-700 dark:text-[#C4B5FD]">
+                        {ar ? 'الخبرة' : 'XP'}
+                      </p>
+                      <p className="mt-0.5 font-mono text-lg font-extrabold text-slate-900 dark:text-white">
+                        <AnimatedNumber value={user.xp} />
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-xl border border-violet-200/80 bg-violet-50/75 p-2.5 dark:border-[#8B5CF6]/25 dark:bg-[#8B5CF6]/[0.1]">
-                    <p className="text-[11px] font-semibold text-violet-700 dark:text-[#C4B5FD]">
-                      {ar ? 'الخبرة' : 'XP'}
-                    </p>
-                    <p className="mt-0.5 font-mono text-lg font-extrabold text-slate-900 dark:text-white">
-                      <AnimatedNumber value={user.xp} />
-                    </p>
-                  </div>
-                </div>
 
-                {/* Animated XP Bar */}
-                <div className="mt-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    <span>
-                      {ar ? `المستوى ${user.level + 1}` : `Level ${user.level + 1}`}
-                    </span>
-                    <span className="font-mono text-[#0D9488] tabular-nums dark:text-[#45E6C6]">
-                      {xpInLevel}/100 XP
-                    </span>
+                  {/* Animated XP Bar */}
+                  <div className="mt-3.5 space-y-1.5 text-start">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      <span>
+                        {ar ? `المستوى ${user.level + 1}` : `Level ${user.level + 1}`}
+                      </span>
+                      <span className="font-mono text-[#0D9488] tabular-nums dark:text-[#45E6C6]">
+                        {xpInLevel}/100 XP
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
+                      <div
+                        className="sd-xp-bar h-full rounded-full transition-all duration-700 ease-out"
+                        style={{ width: `${Math.max(6, xpInLevel)}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
-                    <div
-                      className="sd-xp-bar h-full rounded-full transition-all duration-700 ease-out"
-                      style={{ width: `${Math.max(6, xpInLevel)}%` }}
-                    />
-                  </div>
-                </div>
-              </button>
-
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('profile')}
-                  className="sd-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
-                >
-                  <User className="h-3.5 w-3.5 text-[#14C8A5]" strokeWidth={2.2} />
-                  <span>{t.viewProfile}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('store')}
-                  className="sd-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
-                >
-                  <ShoppingBag className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2.2} />
-                  <span>{t.store}</span>
-                </button>
+
+                <div className="mt-4 grid grid-cols-2 gap-2 lg:mt-3.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('profile')}
+                    className="sd-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+                  >
+                    <User className="h-3.5 w-3.5 text-[#14C8A5]" strokeWidth={2.2} />
+                    <span>{t.viewProfile}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('store')}
+                    className="sd-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+                  >
+                    <ShoppingBag className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2.2} />
+                    <span>{t.store}</span>
+                  </button>
+                </div>
               </div>
             </aside>
           </div>
 
           {/* 2. Dedicated Clean Search Bar */}
-          <form onSubmit={handleSubmitSearch} className="sd-fade-up flex items-center gap-2" style={{ animationDelay: '100ms' }}>
+          <form onSubmit={handleSubmitSearch} className="sd-fade-up flex items-center gap-2">
             <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 shadow-sm transition-all focus-within:border-[#14C8A5] focus-within:shadow-[0_0_0_3px_rgba(20,200,165,0.16)] dark:border-[#A78BFA]/20 dark:bg-[#0F1624]">
               <Search className="h-4 w-4 shrink-0 text-[#14C8A5]" strokeWidth={2} />
               <input
@@ -465,14 +532,13 @@ export function HomePage({
           {/* 3. Sections Quick Grid */}
           <ScrollReveal>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
-              {quickTiles.map((item, idx) => (
+              {quickTiles.map((item) => (
                 <GamingTile
                   key={item.id}
                   page={item.id}
                   label={item.label}
                   subtitle={item.subtitle}
                   size="home"
-                  animationDelay={`${idx * 35}ms`}
                   onClick={() => onNavigate(item.id)}
                 />
               ))}
@@ -533,13 +599,13 @@ export function HomePage({
 
       {/* 4. Featured Site News */}
       {!isBrowse && !activeQuery && promoEnabled && (
-        <ScrollReveal delayMs={40}>
+        <ScrollReveal>
           <SiteNewsCard onOpenModal={() => setPromoOpen(true)} config={promoConfig} />
         </ScrollReveal>
       )}
 
       {/* 5. Latest Accounts Feed */}
-      <ScrollReveal delayMs={60}>
+      <ScrollReveal>
         <section ref={resultsRef} className="scroll-mt-20 space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
@@ -683,11 +749,10 @@ export function HomePage({
           ) : (
             <>
               <div className="grid grid-cols-1 items-stretch gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-                {pagedDrops.map((drop, i) => (
+                {pagedDrops.map((drop) => (
                   <div
                     key={drop.id}
                     className="sd-fade-up h-full min-w-0"
-                    style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
                   >
                     <DropCard
                       drop={drop}

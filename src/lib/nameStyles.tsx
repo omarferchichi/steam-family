@@ -155,6 +155,7 @@ export function UserAvatar({
       <img
         src={safeUrl}
         alt={name}
+        referrerPolicy="no-referrer"
         className={`${sizeClass} shrink-0 rounded-full object-cover ${className}`}
         onError={() => setFailedSrc(safeUrl)}
       />
@@ -347,6 +348,7 @@ export function ProfileBanner({
           src={safeImg}
           alt=""
           aria-hidden="true"
+          referrerPolicy="no-referrer"
           className="h-full w-full object-cover object-center"
           onError={() => setFailedSrc(safeImg)}
         />

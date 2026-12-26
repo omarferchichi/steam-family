@@ -59,8 +59,7 @@ export function AnimatedNumber({
 }
 
 /**
- * Progressive scroll-reveal wrapper using IntersectionObserver.
- * Respects prefers-reduced-motion and renders immediately if observer is unavailable.
+ * Content wrapper preserved for compatibility; renders immediately with zero scroll-hide delay.
  */
 export function ScrollReveal({
   children,
@@ -71,43 +70,8 @@ export function ScrollReveal({
   delayMs?: number;
   className?: string;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    return prefersReducedMotion() || typeof IntersectionObserver === 'undefined';
-  });
-
-  useEffect(() => {
-    if (visible) return;
-    const el = ref.current;
-    if (!el) return;
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            io.disconnect();
-            break;
-          }
-        }
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
-    );
-
-    io.observe(el);
-    return () => io.disconnect();
-  }, [visible]);
-
-  return (
-    <div
-      ref={ref}
-      style={{ transitionDelay: visible ? `${delayMs}ms` : '0ms' }}
-      className={`sd-reveal ${visible ? 'sd-reveal-in' : ''} ${className}`}
-    >
-      {children}
-    </div>
-  );
+  void delayMs;
+  return <div className={className}>{children}</div>;
 }
 
 /**

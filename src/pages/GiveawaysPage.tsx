@@ -143,10 +143,9 @@ export function GiveawaysPage({
         </ScrollReveal>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {items.map((g, idx) => (
+          {items.map((g) => (
             <div
               key={g.id}
-              style={{ animationDelay: `${idx * 50}ms` }}
               className="sd-fade-up sd-card-lift sd-surface relative overflow-hidden rounded-2xl p-4 sm:p-5"
             >
               <span

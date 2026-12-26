@@ -40,15 +40,15 @@ export function BottomNav({ page, lang, unreadMsgs = 0, onNavigate }: BottomNavP
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-[#A78BFA]/[0.15] dark:bg-[#080D16]/94 lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 transform-gpu border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-[#A78BFA]/[0.15] dark:bg-[#080D16]/94 lg:hidden"
     >
       <div className="relative mx-auto grid h-16 w-full max-w-lg grid-cols-5 items-center px-1">
         {/* Smoothly sliding active indicator for standard tabs */}
         {showFlatIndicator && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-1.5 start-1 w-[calc((100%-0.5rem)/5)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            style={{ transform: `translateX(${indicatorOffset}%)` }}
+            className="pointer-events-none absolute inset-y-1.5 start-1 w-[calc((100%-0.5rem)/5)] will-change-transform transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            style={{ transform: `translate3d(${indicatorOffset}%, 0, 0)` }}
           >
             <div className="h-full w-full rounded-xl bg-gradient-to-b from-[#14C8A5]/15 to-[#8B5CF6]/10 ring-1 ring-[#14C8A5]/30 dark:from-[#14C8A5]/18 dark:to-[#8B5CF6]/14" />
             <span className="absolute inset-x-3 top-0 h-[2.5px] rounded-b-full bg-gradient-to-r from-[#14C8A5] to-[#8B5CF6]" />
