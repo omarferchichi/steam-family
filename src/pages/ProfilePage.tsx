@@ -459,7 +459,7 @@ export function ProfilePage({
 
         <div className="px-4 pb-5 text-center sm:px-6">
           {/* Avatar overlapping header band */}
-          <div className="relative mx-auto -mt-12 flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
+          <div className="relative z-10 mx-auto -mt-12 flex h-24 w-24 items-center justify-center sm:h-28 sm:w-28">
             <div className={`flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br p-[3px] shadow-lg ${
               isVip ? 'from-[#F5B731] via-[#8B5CF6] to-[#14C8A5]' : 'from-[#14C8A5] to-[#8B5CF6]'
             }`}>
@@ -471,7 +471,7 @@ export function ProfilePage({
                 className="ring-2 ring-white dark:ring-[#0F1624]"
               />
             </div>
-            <span className="absolute bottom-0 end-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#14C8A5] to-[#8B5CF6] font-mono text-xs font-extrabold text-white shadow dark:border-[#0F1624]">
+            <span className="absolute bottom-0 end-0 z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#14C8A5] to-[#8B5CF6] font-mono text-xs font-extrabold text-white shadow dark:border-[#0F1624]">
               {profile.level}
             </span>
           </div>
