@@ -1393,7 +1393,7 @@ ${urls.map(
         username,
         displayName: requestedDisplayName,
         avatarUrl: isSafeCloudImage(requestedAvatarUrl, true) ? requestedAvatarUrl : "",
-        bannerUrl: isSafeCloudImage(requestedBannerUrl, allowAnimated) ? requestedBannerUrl : "",
+        bannerUrl: allowAnimated && isSafeCloudImage(requestedBannerUrl, true) ? requestedBannerUrl : "",
         bannerStyle: staticBannerIds.includes(requestedBannerStyle) || allowAnimated && vipBannerIds.includes(requestedBannerStyle) ? requestedBannerStyle : "",
         passwordHash: hash,
         salt,
@@ -1439,7 +1439,7 @@ ${urls.map(
         user.avatarUrl = requestedAvatarUrl;
         changed = true;
       }
-      if (!user.bannerUrl && isSafeCloudImage(requestedBannerUrl, user.plan !== "free")) {
+      if (user.plan !== "free" && !user.bannerUrl && isSafeCloudImage(requestedBannerUrl, true)) {
         user.bannerUrl = requestedBannerUrl;
         changed = true;
       }
@@ -1924,21 +1924,26 @@ ${urls.map(
       user.avatarUrl = checked.value;
     }
     if (typeof req.body?.bannerUrl === "string") {
-      const pre = await maybeResolveUrl(req.body.bannerUrl.trim());
-      if (!pre.ok) {
-        res.status(400).json({ error: pre.error });
-        return;
+      const rawBanner = req.body.bannerUrl.trim();
+      if (!rawBanner) {
+        user.bannerUrl = "";
+      } else {
+        if (user.plan === "free") {
+          res.status(403).json({ error: "Custom uploads and external profile banners require VIP or Pro membership." });
+          return;
+        }
+        const pre = await maybeResolveUrl(rawBanner);
+        if (!pre.ok) {
+          res.status(400).json({ error: pre.error });
+          return;
+        }
+        const checked = validateProfileImage(pre.value, true, "Profile banner");
+        if (!checked.ok) {
+          res.status(checked.status).json({ error: checked.error });
+          return;
+        }
+        user.bannerUrl = checked.value;
       }
-      const checked = validateProfileImage(
-        pre.value,
-        user.plan !== "free",
-        "Profile banner"
-      );
-      if (!checked.ok) {
-        res.status(checked.status).json({ error: checked.error });
-        return;
-      }
-      user.bannerUrl = checked.value;
     }
     if (typeof req.body?.bannerStyle === "string") {
       const nextStyle = req.body.bannerStyle.trim();

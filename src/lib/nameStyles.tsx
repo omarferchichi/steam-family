@@ -334,7 +334,7 @@ export function ProfileBanner({
   children?: ReactNode;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const safeImg = isSafeBannerSrc(bannerUrl, isVip) && bannerUrl !== failedSrc ? bannerUrl?.trim() : null;
+  const safeImg = isVip && isSafeBannerSrc(bannerUrl, true) && bannerUrl !== failedSrc ? bannerUrl?.trim() : null;
   const vipPreset = isVip
     ? VIP_ANIMATED_BANNER_PRESETS.find((p) => p.id === bannerStyle)
     : undefined;

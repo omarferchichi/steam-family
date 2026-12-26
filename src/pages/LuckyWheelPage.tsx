@@ -7,48 +7,15 @@ import {
   Trophy,
   Clock,
   ArrowRight,
-  Users,
-  Gift,
-  Copy,
-  Check,
-  Share2,
-  Loader2,
 } from 'lucide-react';
 import { AuthUser, Lang } from '../types/steamdrop';
-import { ApiError, apiRequest, timeAgo } from '../lib/api';
-import {
-  loadInviterReferralsFromFirestore,
-  recordReferralInFirestore,
-  recordReferralNotificationInFirestore,
-  saveNotificationToFirestore,
-} from '../lib/firebase';
+import { ApiError, apiRequest } from '../lib/api';
+import { saveNotificationToFirestore } from '../lib/firebase';
 import { RewardedAdModal } from '../components/RewardedAdModal';
 import {
   StylizedLuckyWheel,
   WHEEL_SEGMENTS,
 } from '../components/StylizedLuckyWheel';
-
-interface ReferralItem {
-  id: string;
-  inviteeName: string;
-  rewardPts: number;
-  createdAt: string;
-}
-
-interface ReferralStatus {
-  referralCode: string;
-  shareUrl: string;
-  referralsCount: number;
-  referralPointsEarned: number;
-  inviterRewardPts: number;
-  inviterRewardXp: number;
-  inviteeRewardPts: number;
-  inviteeRewardXp: number;
-  referredByName: string | null;
-  canClaimCode: boolean;
-  recentReferrals: ReferralItem[];
-  user?: AuthUser;
-}
 
 interface WheelStatus {
   spinsUsedToday: number;
@@ -103,29 +70,6 @@ export function LuckyWheelPage({
   const [adSessionId, setAdSessionId] = useState<string | null>(null);
   const [loadingMode, setLoadingMode] = useState<'wheel' | 'store' | null>(null);
 
-  // Referral state
-  const [refStatus, setRefStatus] = useState<ReferralStatus>({
-    referralCode: user.referralCode || '',
-    shareUrl:
-      typeof window !== 'undefined' && user.referralCode
-        ? `${window.location.origin}/?ref=${encodeURIComponent(user.referralCode)}`
-        : '',
-    referralsCount: user.referralsCount ?? 0,
-    referralPointsEarned: user.referralPointsEarned ?? 0,
-    inviterRewardPts: 15,
-    inviterRewardXp: 25,
-    inviteeRewardPts: 10,
-    inviteeRewardXp: 15,
-    referredByName: null,
-    canClaimCode: false,
-    recentReferrals: [],
-  });
-  const [copiedType, setCopiedType] = useState<'link' | 'code' | null>(null);
-  const [claimCode, setClaimCode] = useState('');
-  const [claimingRef, setClaimingRef] = useState(false);
-  const [refNotice, setRefNotice] = useState<string | null>(null);
-  const [refError, setRefError] = useState<string | null>(null);
-
   useEffect(() => {
     apiRequest<WheelStatus>('/api/wheel/status')
       .then((d) =>
@@ -137,147 +81,7 @@ export function LuckyWheelPage({
         }))
       )
       .catch(() => {});
-
-    Promise.all([
-      apiRequest<ReferralStatus>('/api/referrals/status').catch(() => null),
-      loadInviterReferralsFromFirestore(user.id).catch(() => [] as ReferralItem[]),
-    ]).then(([srv, cloudRefs]) => {
-      if (srv) {
-        const seen = new Set(srv.recentReferrals.map((r) => r.id));
-        const mergedRefs = [
-          ...srv.recentReferrals,
-          ...cloudRefs.filter((r) => !seen.has(r.id)),
-        ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-        const totalCount = Math.max(srv.referralsCount, mergedRefs.length);
-        const totalPts = Math.max(
-          srv.referralPointsEarned,
-          mergedRefs.reduce((s, r) => s + r.rewardPts, 0)
-        );
-        setRefStatus({
-          ...srv,
-          referralsCount: totalCount,
-          referralPointsEarned: totalPts,
-          recentReferrals: mergedRefs.slice(0, 20),
-        });
-        if (srv.user && (srv.user.points > user.points || srv.user.xp > user.xp)) {
-          onUserUpdated({
-            ...user,
-            points: Math.max(user.points, srv.user.points),
-            xp: Math.max(user.xp, srv.user.xp),
-            level: Math.max(user.level, srv.user.level),
-            referralCode: srv.referralCode,
-            referralsCount: totalCount,
-            referralPointsEarned: totalPts,
-          });
-        }
-      } else if (cloudRefs.length > 0) {
-        setRefStatus((prev) => ({
-          ...prev,
-          referralsCount: Math.max(prev.referralsCount, cloudRefs.length),
-          referralPointsEarned: Math.max(
-            prev.referralPointsEarned,
-            cloudRefs.reduce((s, r) => s + r.rewardPts, 0)
-          ),
-          recentReferrals: cloudRefs.slice(0, 20),
-        }));
-      }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
-
-  const handleCopyRef = async (text: string, type: 'link' | 'code') => {
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-    }
-    setCopiedType(type);
-    window.setTimeout(() => setCopiedType((cur) => (cur === type ? null : cur)), 2000);
-  };
-
-  const handleShareRef = async () => {
-    if (!refStatus.shareUrl) return;
-    const shareText = ar
-      ? `سجّل في Steam Family عبر رابطي واحصل على +${refStatus.inviteeRewardPts} نقطة مجانية فوراً!`
-      : `Join Steam Family using my invite link and get +${refStatus.inviteeRewardPts} free points instantly!`;
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: 'Steam Family', text: shareText, url: refStatus.shareUrl });
-        return;
-      } catch {
-        // user cancelled or unsupported — fall back to copy
-      }
-    }
-    await handleCopyRef(refStatus.shareUrl, 'link');
-  };
-
-  const handleClaimReferral = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = claimCode.trim();
-    if (!trimmed) return;
-    setRefError(null);
-    setRefNotice(null);
-    setClaimingRef(true);
-    try {
-      const res = await apiRequest<{
-        ok: boolean;
-        inviterUid: string;
-        inviterName: string;
-        referralCode: string;
-        ptsEarned: number;
-        xpEarned: number;
-        user: AuthUser;
-      }>('/api/referrals/claim', {
-        method: 'POST',
-        body: JSON.stringify({ code: trimmed }),
-      });
-      onUserUpdated(res.user);
-      void recordReferralInFirestore({
-        inviterUid: res.inviterUid,
-        inviteeUid: res.user.id,
-        referralCode: res.referralCode,
-        inviteeName: res.user.displayName || res.user.username,
-      }).then(() =>
-        recordReferralNotificationInFirestore({
-          inviterUid: res.inviterUid,
-          inviterName: res.inviterName,
-          inviteeUid: res.user.id,
-          inviteeName: res.user.displayName || res.user.username,
-          inviterPts: 15,
-          inviteePts: res.ptsEarned,
-        })
-      );
-      setRefStatus((prev) => ({
-        ...prev,
-        canClaimCode: false,
-        referredByName: res.inviterName,
-      }));
-      setClaimCode('');
-      setRefNotice(
-        ar
-          ? `تم التفعيل! ربحت +${res.ptsEarned} نقطة و +${res.xpEarned} XP من دعوة ${res.inviterName}!`
-          : `Claimed! You earned +${res.ptsEarned} pts & +${res.xpEarned} XP from ${res.inviterName}'s invite!`
-      );
-    } catch (err) {
-      setRefError(
-        err instanceof Error
-          ? err.message
-          : ar
-          ? 'تعذّر تفعيل كود الإحالة.'
-          : 'Could not claim referral code.'
-      );
-    } finally {
-      setClaimingRef(false);
-    }
-  };
 
   const handleStartAd = async (mode: 'wheel' | 'store') => {
     setWheelError(null);
@@ -421,8 +225,8 @@ export function LuckyWheelPage({
             </h1>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {ar
-                ? 'شاهد الإعلانات، أدر عجلة الحظ، أو ادعُ أصدقاءك لجمع النقاط'
-                : 'Watch ads, spin the Lucky Wheel, or invite friends to earn points & XP'}
+                ? 'شاهد الإعلانات أو أدر عجلة الحظ لجمع النقاط'
+                : 'Watch ads or spin the Lucky Wheel to earn points & XP'}
             </p>
           </div>
         </div>
@@ -592,195 +396,6 @@ export function LuckyWheelPage({
             ? 'النتيجة تُحسب عشوائياً على السيرفر بنسبة 80% للرقم 1.'
             : 'Outcome is rolled server-side with CSPRNG (exact 80% chance for 1).'}
         </p>
-      </section>
-
-      {/* Section 3: Referral Program (Invite Friends & Earn Points) */}
-      <section className="sd-fade-up sd-glass min-w-0 overflow-hidden rounded-[24px] border border-sky-500/35 bg-white p-4 sm:p-6 dark:bg-[#101D30]/80">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30">
-              <Users className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
-                {ar ? 'نظام الإحالة والدعوات' : 'Referral Program'}
-              </p>
-              <h2 className="mt-0.5 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                {ar ? 'ادعُ صديقاً واربحا نقاطاً معاً' : 'Invite Friends & Earn Together'}
-              </h2>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-                {ar
-                  ? `شارك رابطك: تحصل أنت على +${refStatus.inviterRewardPts} نقطة (+${refStatus.inviterRewardXp} XP) وصديقك يحصل على +${refStatus.inviteeRewardPts} نقطة (+${refStatus.inviteeRewardXp} XP) عند التسجيل!`
-                  : `Share your link: you earn +${refStatus.inviterRewardPts} pts (+${refStatus.inviterRewardXp} XP) and your friend gets +${refStatus.inviteeRewardPts} pts (+${refStatus.inviteeRewardXp} XP) when they sign up!`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 px-3 py-1.5 text-xs font-extrabold text-[#F5B942]">
-            <Gift className="h-3.5 w-3.5" />
-            <span>
-              +{refStatus.inviterRewardPts} / +{refStatus.inviteeRewardPts} pts
-            </span>
-          </div>
-        </div>
-
-        {/* Invite link + Copy & Share */}
-        <div className="mt-4 space-y-2.5">
-          <label className="block">
-            <span className="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              {ar ? 'رابط الدعوة الخاص بك' : 'Your Personal Invite Link'}
-            </span>
-            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-              <input
-                readOnly
-                value={refStatus.shareUrl}
-                onClick={(e) => (e.currentTarget as HTMLInputElement).select()}
-                className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 font-mono text-xs text-slate-800 outline-none dark:border-slate-700 dark:bg-[#0B1525] dark:text-slate-200 sm:flex-1"
-              />
-              <button
-                type="button"
-                onClick={() => void handleCopyRef(refStatus.shareUrl, 'link')}
-                className="sd-press inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-extrabold text-[#07101C] hover:bg-sky-400 sm:flex-initial"
-              >
-                {copiedType === 'link' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {copiedType === 'link'
-                  ? ar
-                    ? 'تم النسخ'
-                    : 'Copied!'
-                  : ar
-                  ? 'نسخ الرابط'
-                  : 'Copy Link'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleShareRef()}
-                className="sd-press inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/15 px-4 py-2.5 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/25 sm:flex-initial"
-              >
-                <Share2 className="h-4 w-4" />
-                {ar ? 'مشاركة' : 'Share'}
-              </button>
-            </div>
-          </label>
-
-          {/* Short code pill */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-slate-700/70 dark:bg-[#0B1525]/80">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-slate-500 dark:text-slate-400">
-                {ar ? 'كود الإحالة:' : 'Referral Code:'}
-              </span>
-              <span className="font-mono text-sm font-extrabold tracking-wider text-[#F5B942]">
-                {refStatus.referralCode || '—'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyRef(refStatus.referralCode, 'code')}
-              className="sd-press inline-flex items-center gap-1 rounded-lg border border-[#F5B942]/40 bg-[#F5B942]/10 px-2.5 py-1 text-[11px] font-extrabold text-[#F5B942] hover:bg-[#F5B942]/20"
-            >
-              {copiedType === 'code' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedType === 'code' ? (ar ? 'تم النسخ' : 'Copied') : ar ? 'نسخ الكود' : 'Copy Code'}
-            </button>
-          </div>
-        </div>
-
-        {/* Referral stats */}
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center dark:border-slate-700/70 dark:bg-[#0B1525]">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {ar ? 'الأصدقاء المدعوون' : 'Friends Invited'}
-            </p>
-            <p className="mt-1 font-display text-2xl font-extrabold text-sky-400 tabular-nums">
-              {refStatus.referralsCount.toLocaleString()}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center dark:border-slate-700/70 dark:bg-[#0B1525]">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {ar ? 'نقاط من الدعوات' : 'Points Earned'}
-            </p>
-            <p className="mt-1 font-display text-2xl font-extrabold text-[#F5B942] tabular-nums">
-              +{refStatus.referralPointsEarned.toLocaleString()}
-            </p>
-          </div>
-        </div>
-
-        {/* Optional claim code input for new accounts */}
-        {refStatus.canClaimCode && (
-          <form
-            onSubmit={handleClaimReferral}
-            className="mt-4 rounded-xl border border-[#F5B942]/35 bg-[#F5B942]/10 p-3.5"
-          >
-            <p className="mb-2 text-xs font-extrabold text-[#F5B942]">
-              {ar
-                ? `هل لديك كود صديق؟ أدخله هنا واحصل على +${refStatus.inviteeRewardPts} نقطة`
-                : `Have a friend's referral code? Enter it for +${refStatus.inviteeRewardPts} pts`}
-            </p>
-            <div className="flex items-center gap-2">
-              <input
-                value={claimCode}
-                onChange={(e) => setClaimCode(e.target.value.toUpperCase().slice(0, 32))}
-                placeholder={ar ? 'أدخل كود الإحالة...' : 'Enter referral code...'}
-                className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs uppercase outline-none focus:border-[#F5B942] dark:border-slate-700 dark:bg-[#0B1525]"
-              />
-              <button
-                type="submit"
-                disabled={claimingRef || claimCode.trim().length < 3}
-                className="sd-press inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#F5B942] px-4 py-2 text-xs font-extrabold text-[#0B1120] hover:bg-amber-300 disabled:opacity-50"
-              >
-                {claimingRef && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {ar ? 'تفعيل' : 'Claim'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {refStatus.referredByName && !refNotice && (
-          <p className="mt-3 text-[11px] font-semibold text-emerald-400">
-            {ar
-              ? `تم تسجيلك عن طريق دعوة: ${refStatus.referredByName}`
-              : `Joined via invite from: ${refStatus.referredByName}`}
-          </p>
-        )}
-
-        {refNotice && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-extrabold text-emerald-400">
-            <Trophy className="h-4 w-4 shrink-0 text-[#F5B942]" />
-            <span>{refNotice}</span>
-          </div>
-        )}
-        {refError && (
-          <div className="mt-3 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs font-bold text-red-400">
-            {refError}
-          </div>
-        )}
-
-        {/* Recent invited friends */}
-        {refStatus.recentReferrals.length > 0 && (
-          <div className="mt-4 space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700/70">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              {ar ? 'آخر الدعوات الناجحة' : 'Recent Referrals'}
-            </p>
-            <div className="space-y-1.5">
-              {refStatus.recentReferrals.slice(0, 6).map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-700/60 dark:bg-[#0B1525]"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-bold text-slate-900 dark:text-white">
-                      {item.inviteeName}
-                    </span>
-                    <span className="shrink-0 text-[10px] text-slate-400">
-                      {timeAgo(item.createdAt)}
-                    </span>
-                  </div>
-                  <span className="shrink-0 font-mono text-xs font-extrabold text-[#14C8A5]">
-                    +{item.rewardPts} pts
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </section>
 
       <RewardedAdModal

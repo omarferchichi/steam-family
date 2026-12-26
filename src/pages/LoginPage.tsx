@@ -29,9 +29,7 @@ import {
   loadFirestoreUserProfile,
   loadPublicProfileById,
   mapFirebaseAuthError,
-  recordReferralInFirestore,
   runAuthWithRecovery,
-  syncUserStatsToFirestore,
 } from '../lib/firebase';
 import { BannerAd } from '../components/BannerAd';
 
@@ -58,15 +56,6 @@ export function LoginPage({
   onAuthenticated,
 }: LoginPageProps) {
   const ar = lang === 'ar';
-  const initialRefCode = (() => {
-    try {
-      return (window.localStorage.getItem('sd_ref_code') || '').trim();
-    } catch {
-      return '';
-    }
-  })();
-
-  const [referralCode, setReferralCode] = useState(initialRefCode);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,17 +72,9 @@ export function LoginPage({
         loadPublicProfileById(fbUser.uid).catch(() => null),
       ]);
     }
-    const codeToSend = referralCode.trim();
     const synced = await apiRequest<{
       user: AuthUser;
       token?: string;
-      referralReward?: {
-        inviterUid: string;
-        inviterName: string;
-        referralCode: string;
-        ptsEarned: number;
-        xpEarned: number;
-      };
     }>('/api/auth/firebase-sync', {
       method: 'POST',
       headers: { Authorization: `Bearer ${idToken}` },
@@ -105,29 +86,9 @@ export function LoginPage({
         bio: fsProfile?.bio || pubProfile?.bio || '',
         nameColor: fsProfile?.nameColor || pubProfile?.nameColor || '',
         badge: fsProfile?.badge || pubProfile?.badge || '',
-        ...(codeToSend ? { referralCode: codeToSend } : {}),
       }),
     });
-    if (synced.referralReward) {
-      try {
-        window.localStorage.removeItem('sd_ref_code');
-      } catch {
-        // ignore storage errors
-      }
-      await recordReferralInFirestore({
-        inviterUid: synced.referralReward.inviterUid,
-        inviteeUid: synced.user.id,
-        referralCode: synced.referralReward.referralCode,
-        inviteeName: synced.user.displayName || synced.user.username,
-      }).catch(() => {});
-      await syncUserStatsToFirestore(synced.user.id, {
-        xp: synced.user.xp,
-        level: synced.user.level,
-        points: synced.user.points,
-      }).catch(() => {});
-    }
-    const useServerReferral = Boolean(synced.referralReward);
-    const cloudAuth = useServerReferral ? null : fsProfile || pubProfile;
+    const cloudAuth = fsProfile || pubProfile;
     const rawLevel = cloudAuth
       ? Math.max(1, Number(cloudAuth.level) || 1)
       : Math.max(1, synced.user.level || 1);
@@ -136,13 +97,12 @@ export function LoginPage({
       : Math.max(1, synced.user.xp || 1);
     const finalXp = Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1);
     const finalLevel = Math.max(rawLevel, Math.floor(finalXp / 100) + 1);
-    const finalPoints = useServerReferral
-      ? Math.max(0, synced.user.points || 0)
-      : fsProfile && typeof fsProfile.points === 'number'
-      ? Math.max(0, Math.floor(fsProfile.points))
-      : pubProfile && typeof pubProfile.points === 'number'
-      ? Math.max(0, Math.floor(pubProfile.points))
-      : Math.max(0, synced.user.points || 0);
+    const finalPoints =
+      fsProfile && typeof fsProfile.points === 'number'
+        ? Math.max(0, Math.floor(fsProfile.points))
+        : pubProfile && typeof pubProfile.points === 'number'
+        ? Math.max(0, Math.floor(pubProfile.points))
+        : Math.max(0, synced.user.points || 0);
     const finalPlan: 'free' | 'premium' | 'pro' =
       fsProfile?.plan === 'pro' || fsProfile?.plan === 'premium' || fsProfile?.plan === 'free'
         ? fsProfile.plan
@@ -362,42 +322,6 @@ export function LoginPage({
                 {notice}
               </div>
             )}
-
-            {referralCode.trim().length >= 3 && (
-              <div className="flex items-center gap-2 rounded-xl border border-[#F5B942]/45 bg-[#F5B942]/12 px-3.5 py-2.5 text-xs font-bold text-[#F5B942]">
-                <Gift className="h-4 w-4 shrink-0" />
-                <span>
-                  {ar
-                    ? 'دعاك صديق! سجّل عبر Google لتحصل على +10 نقاط و +15 XP مجاناً'
-                    : 'Invited by a friend! Sign in with Google to earn +10 pts & +15 XP'}
-                </span>
-              </div>
-            )}
-
-            {/* Optional Referral Code */}
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {ar ? 'كود الإحالة (اختياري — +10 نقاط)' : 'Referral Code (optional — +10 pts)'}
-              </span>
-              <div className="flex items-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 focus-within:border-[#F5B942] dark:border-slate-700 dark:bg-[#0F172A]">
-                <Gift className="h-4 w-4 shrink-0 text-[#F5B942]" />
-                <input
-                  value={referralCode}
-                  onChange={(e) => {
-                    const val = e.target.value.toUpperCase().slice(0, 32);
-                    setReferralCode(val);
-                    try {
-                      if (val.trim()) window.localStorage.setItem('sd_ref_code', val.trim());
-                      else window.localStorage.removeItem('sd_ref_code');
-                    } catch {
-                      // ignore storage errors
-                    }
-                  }}
-                  placeholder={ar ? 'مثال: SD1A2B3C4D' : 'e.g. SD1A2B3C4D'}
-                  className="w-full bg-transparent font-mono text-sm uppercase outline-none"
-                />
-              </div>
-            </label>
 
             {error && (
               <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs font-medium text-red-500 dark:text-red-300">
