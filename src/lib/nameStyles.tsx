@@ -469,16 +469,18 @@ export function UserAvatar({
       : null;
 
   const core = safeUrl ? (
-    <img
-      src={safeUrl}
-      alt={name}
-      referrerPolicy="no-referrer"
-      className={`h-full w-full rounded-full object-cover ${className}`}
-      onError={() => setFailedSrc(safeUrl)}
-    />
+    <span className={`flex h-full w-full items-center justify-center overflow-hidden rounded-full ${className}`}>
+      <img
+        src={safeUrl}
+        alt={name}
+        referrerPolicy="no-referrer"
+        className="h-full w-full rounded-full object-cover object-center"
+        onError={() => setFailedSrc(safeUrl)}
+      />
+    </span>
   ) : (
     <span
-      className={`flex h-full w-full items-center justify-center rounded-full bg-[#253042] font-extrabold text-slate-200 ${className}`}
+      className={`flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#253042] font-extrabold text-slate-200 ${className}`}
     >
       {initials}
     </span>
@@ -497,14 +499,24 @@ export function UserAvatar({
       {core}
       {builtinFrame && <BuiltinAvatarFrameOverlay frameId={builtinFrame.id} />}
       {externalFrameUrl && (
-        <img
-          src={externalFrameUrl}
-          alt=""
+        <span
           aria-hidden="true"
-          referrerPolicy="no-referrer"
-          className="pointer-events-none absolute -inset-[16%] z-20 h-[132%] w-[132%] max-w-none select-none object-contain"
-          onError={() => setFailedFrameSrc(externalFrameUrl)}
-        />
+          className="pointer-events-none absolute -inset-[15%] z-20 block h-[130%] w-[130%] overflow-hidden rounded-full select-none"
+          style={{
+            WebkitMaskImage:
+              'radial-gradient(circle closest-side, transparent 0%, transparent 72%, rgba(0,0,0,0.92) 75%, #000 77%, #000 98.5%, transparent 100%)',
+            maskImage:
+              'radial-gradient(circle closest-side, transparent 0%, transparent 72%, rgba(0,0,0,0.92) 75%, #000 77%, #000 98.5%, transparent 100%)',
+          }}
+        >
+          <img
+            src={externalFrameUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="h-full w-full rounded-full object-cover object-center"
+            onError={() => setFailedFrameSrc(externalFrameUrl)}
+          />
+        </span>
       )}
     </span>
   );

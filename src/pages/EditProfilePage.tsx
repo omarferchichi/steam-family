@@ -61,6 +61,7 @@ export function EditProfilePage({
 
   const [savingName, setSavingName] = useState(false);
   const [savingPic, setSavingPic] = useState(false);
+  const [resolvingPicUrl, setResolvingPicUrl] = useState(false);
   const [savingFrame, setSavingFrame] = useState(false);
   const [resolvingFrameUrl, setResolvingFrameUrl] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
@@ -172,11 +173,56 @@ export function EditProfilePage({
     );
   };
 
+  // Auto-resolve Tenor / Giphy / Imgur share links into direct CDN image/GIF URLs for profile pictures
+  useEffect(() => {
+    const trimmed = avatarUrl.trim();
+    if (!trimmed || trimmed.startsWith('data:') || !isSharePageMediaUrl(trimmed)) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setResolvingPicUrl(true);
+      try {
+        const res = await apiRequest<{ url: string; resolved: boolean }>('/api/resolve-media-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: trimmed }),
+        });
+        if (active && res.url && res.url !== trimmed) {
+          setError(null);
+          setAvatarUrl(res.url);
+        }
+      } catch {
+        // Defer error message until user clicks Save
+      } finally {
+        if (active) setResolvingPicUrl(false);
+      }
+    }, 450);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [avatarUrl]);
+
   const resizeImageToDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error(lang === 'ar' ? 'تعذّرت قراءة الصورة.' : 'Could not read image file.'));
       reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        if (file.type === 'image/gif') {
+          if (file.size <= 490 * 1024 && result.startsWith('data:image/gif;base64,')) {
+            resolve(result);
+            return;
+          }
+          reject(
+            new Error(
+              lang === 'ar'
+                ? 'ملف GIF أكبر من 490 كيلوبايت. استخدم ملفاً أصغر أو الصق رابط صورة متحركة خارجي.'
+                : 'GIF is over 490 KB. Use a smaller file or paste an external GIF URL.'
+            )
+          );
+          return;
+        }
         const img = new Image();
         img.onerror = () =>
           reject(new Error(lang === 'ar' ? 'الملف المحدد ليس صورة صالحة.' : 'Selected file is not a valid image.'));
@@ -190,7 +236,7 @@ export function EditProfilePage({
             reject(new Error(lang === 'ar' ? 'تعذّرت معالجة الصورة.' : 'Could not process image.'));
             return;
           }
-          // Center-crop to square
+          // Center-crop any shape or aspect ratio to square (rendered as circle across profile UI)
           const minSide = Math.min(img.width, img.height);
           const sx = (img.width - minSide) / 2;
           const sy = (img.height - minSide) / 2;
@@ -201,7 +247,7 @@ export function EditProfilePage({
           }
           resolve(encoded);
         };
-        img.src = typeof reader.result === 'string' ? reader.result : '';
+        img.src = result;
       };
       reader.readAsDataURL(file);
     });
@@ -213,11 +259,11 @@ export function EditProfilePage({
     setNotice(null);
     setError(null);
 
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    if (!file.type.startsWith('image/')) {
       setError(
         lang === 'ar'
-          ? 'يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.'
-          : 'Please choose a JPG, PNG, or WebP image.'
+          ? 'يرجى اختيار ملف صورة أو GIF صالح.'
+          : 'Please choose a valid image or GIF file.'
       );
       return;
     }
@@ -346,8 +392,8 @@ export function EditProfilePage({
             return;
           }
           ctx.clearRect(0, 0, size, size);
-          // Preserve full frame proportions centered inside square transparent canvas
-          const scale = Math.min(size / img.width, size / img.height);
+          // Cover-crop to square so any rectangular or custom-shaped image fills the 360° circular frame evenly
+          const scale = Math.max(size / img.width, size / img.height);
           const dw = img.width * scale;
           const dh = img.height * scale;
           const dx = (size - dw) / 2;
@@ -376,11 +422,11 @@ export function EditProfilePage({
       onOpenPremium();
       return;
     }
-    if (!['image/png', 'image/webp', 'image/gif', 'image/jpeg'].includes(file.type)) {
+    if (!file.type.startsWith('image/')) {
       setError(
         lang === 'ar'
-          ? 'يرجى اختيار إطار بصيغة PNG شفافة أو WebP أو GIF.'
-          : 'Please choose a transparent PNG, WebP, or GIF frame image.'
+          ? 'يرجى اختيار صورة أو ملف GIF صالح للإطار.'
+          : 'Please choose a valid image or GIF file for the frame.'
       );
       return;
     }
@@ -921,7 +967,7 @@ export function EditProfilePage({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*"
                 onChange={handleFileSelected}
                 className="hidden"
               />
@@ -949,8 +995,8 @@ export function EditProfilePage({
 
               <p className="text-center text-xs text-slate-500 dark:text-slate-400">
                 {lang === 'ar'
-                  ? 'اضغط على الصورة أو الزر لاختيار صورة من جهازك (JPG أو PNG أو WebP).'
-                  : 'Click the circle or button below to upload a photo from your device (JPG, PNG, or WebP).'}
+                  ? 'اضغط لرفع صورة أو GIF متحرك — أي شكل أو مربع يتحول تلقائياً لدائرة تلائم البروفايل.'
+                  : 'Click to upload any photo or animated GIF — any square or shape automatically fits as a circle.'}
               </p>
 
               <div className="flex flex-wrap gap-2">
@@ -1006,12 +1052,20 @@ export function EditProfilePage({
                   <input
                     value={isDataUrl ? '' : avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="https://example.com/avatar.png"
+                    placeholder="https://example.com/avatar.png أو GIF"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
                   />
+                  {resolvingPicUrl && (
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#14C8A5]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      {lang === 'ar'
+                        ? 'جاري استخراج الرابط المباشر للصورة المتحركة...'
+                        : 'Extracting direct image / GIF link...'}
+                    </p>
+                  )}
                   <button
                     type="button"
-                    disabled={savingPic}
+                    disabled={savingPic || resolvingPicUrl}
                     onClick={handleSavePicture}
                     className="sd-press w-full rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/10 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-60"
                   >
@@ -1424,15 +1478,15 @@ export function EditProfilePage({
 
               <p className="text-[11px] leading-relaxed text-slate-400">
                 {lang === 'ar'
-                  ? 'اختر إطار ألوان أو شكل أو تصميم يظهر حول حواف صورتك، أو ارفع إطاراً شفافاً (PNG / GIF) أو الصق رابطه من خارج التطبيق.'
-                  : 'Choose a color, shape, or design frame over your profile photo edges, or upload / paste an external transparent PNG or GIF frame.'}
+                  ? 'اختر إطار ألوان أو شكل أو تصميم، أو ارفع أي صورة / GIF من جهازك أو رابط خارجي — حتى لو كانت مربعة ستتحول تلقائياً إلى دائرة حول حواف البروفايل.'
+                  : 'Choose a color, shape, or design frame, or upload / paste any image or GIF — even square images automatically turn into a circular ring around your profile.'}
               </p>
 
               {isPremium && (
                 <input
                   ref={frameFileInputRef}
                   type="file"
-                  accept="image/png,image/webp,image/gif,image/jpeg"
+                  accept="image/*"
                   onChange={handleFrameFileSelected}
                   className="hidden"
                 />
