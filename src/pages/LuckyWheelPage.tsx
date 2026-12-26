@@ -468,8 +468,8 @@ export function LuckyWheelPage({
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {ar
-                  ? 'احصل على +1 نقطة و +5 XP عن كل إعلان مكتمل (8 ثوانٍ فقط — بدون حد يومي).'
-                  : 'Get +1 point and +5 XP per completed ad (8s wait — unlimited).'}
+                  ? 'احصل على +1 نقطة و +5 XP عن كل إعلان فيديو مكتمل (بدون حد يومي).'
+                  : 'Get +1 point and +5 XP per completed video ad (unlimited).'}
               </p>
             </div>
           </div>
@@ -477,7 +477,7 @@ export function LuckyWheelPage({
           <div className="flex items-center gap-1.5 rounded-xl border border-[#14C8A5]/40 bg-[#14C8A5]/10 px-3 py-1.5 text-xs font-extrabold text-[#14C8A5]">
             <Sparkles className="h-3.5 w-3.5" />
             <span>
-              {ar ? 'غير محدود · 8 ثوانٍ' : 'Unlimited · 8s'}
+              {ar ? 'غير محدود · فيديو' : 'Unlimited · Video'}
             </span>
           </div>
         </div>
@@ -527,8 +527,8 @@ export function LuckyWheelPage({
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {ar
-                  ? 'شاهد إعلان مكافأة وأدر العجلة لربح 1–4 نقاط و +5 XP.'
-                  : 'Watch a rewarded ad to spin and win 1–4 points + 5 XP.'}
+                  ? 'شاهد إعلان فيديو وأدر العجلة لربح 1–4 نقاط و +5 XP.'
+                  : 'Watch a video ad to spin and win 1–4 points + 5 XP.'}
               </p>
             </div>
           </div>
