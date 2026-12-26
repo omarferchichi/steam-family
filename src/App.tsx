@@ -279,6 +279,8 @@ export default function App() {
         username: fsProfile?.username || pubProfile?.username || '',
         displayName: fsProfile?.displayName || pubProfile?.displayName || fbUser.displayName || '',
         avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || fbUser.photoURL || '',
+        bannerUrl: fsProfile?.bannerUrl ?? pubProfile?.bannerUrl ?? '',
+        bannerStyle: fsProfile?.bannerStyle ?? pubProfile?.bannerStyle ?? '',
         bio: fsProfile?.bio || pubProfile?.bio || '',
         nameColor: fsProfile?.nameColor || pubProfile?.nameColor || '',
         badge: fsProfile?.badge || pubProfile?.badge || '',
@@ -352,6 +354,18 @@ export default function App() {
           : d.user.planUntil || null,
       displayName: fsProfile?.displayName || pubProfile?.displayName || d.user.displayName || '',
       avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || d.user.avatarUrl || '',
+      bannerUrl:
+        fsProfile?.bannerUrl !== undefined
+          ? fsProfile.bannerUrl
+          : pubProfile?.bannerUrl !== undefined
+          ? pubProfile.bannerUrl
+          : d.user.bannerUrl || '',
+      bannerStyle:
+        fsProfile?.bannerStyle !== undefined
+          ? fsProfile.bannerStyle
+          : pubProfile?.bannerStyle !== undefined
+          ? pubProfile.bannerStyle
+          : d.user.bannerStyle || '',
       bio: fsProfile?.bio || pubProfile?.bio || d.user.bio || '',
       nameColor: fsProfile?.nameColor || pubProfile?.nameColor || d.user.nameColor,
       badge: fsProfile?.badge ?? pubProfile?.badge ?? d.user.badge ?? '',
@@ -587,6 +601,8 @@ export default function App() {
           (prev.planUntil ?? null) === (fsProfile.planUntil ?? null) &&
           (prev.displayName || '') === (fsProfile.displayName || prev.displayName || '') &&
           (prev.avatarUrl || '') === (fsProfile.avatarUrl || prev.avatarUrl || '') &&
+          (prev.bannerUrl || '') === (fsProfile.bannerUrl !== undefined ? fsProfile.bannerUrl : (prev.bannerUrl || '')) &&
+          (prev.bannerStyle || '') === (fsProfile.bannerStyle !== undefined ? fsProfile.bannerStyle : (prev.bannerStyle || '')) &&
           (prev.bio || '') === (fsProfile.bio || prev.bio || '') &&
           (prev.nameColor || '') === (fsProfile.nameColor || prev.nameColor || '') &&
           (prev.badge || '') === (fsProfile.badge ?? prev.badge ?? '')
@@ -610,6 +626,8 @@ export default function App() {
           planUntil: fsProfile.planUntil !== undefined ? fsProfile.planUntil : prev.planUntil,
           displayName: fsProfile.displayName ?? prev.displayName,
           avatarUrl: fsProfile.avatarUrl || prev.avatarUrl,
+          bannerUrl: fsProfile.bannerUrl !== undefined ? fsProfile.bannerUrl : prev.bannerUrl,
+          bannerStyle: fsProfile.bannerStyle !== undefined ? fsProfile.bannerStyle : prev.bannerStyle,
           bio: fsProfile.bio ?? prev.bio,
           nameColor: fsProfile.nameColor || prev.nameColor,
           badge: fsProfile.badge ?? prev.badge,

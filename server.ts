@@ -331,6 +331,8 @@ interface VerifiedCloudUser {
   username?: string;
   displayName?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
+  bannerStyle?: string;
   bio?: string;
   nameColor?: string;
   badge?: string;
@@ -395,6 +397,8 @@ async function fetchVerifiedFirestoreUser(
     username: pickStr('username') || undefined,
     displayName: pickStr('displayName'),
     avatarUrl: pickStr('avatarUrl'),
+    bannerUrl: pickStr('bannerUrl'),
+    bannerStyle: pickStr('bannerStyle'),
     bio: pickStr('bio'),
     nameColor: pickStr('nameColor'),
     badge: pickStr('badge'),
@@ -558,9 +562,33 @@ export function buildApp(): express.Express {
     const requestedUsername = String(cloudProfile?.username || req.body?.username || '').trim();
     const requestedDisplayName = String(cloudProfile?.displayName || req.body?.displayName || '').trim().slice(0, 32);
     const requestedAvatarUrl = String(cloudProfile?.avatarUrl || req.body?.avatarUrl || '').trim();
+    const requestedBannerUrl = String(cloudProfile?.bannerUrl || req.body?.bannerUrl || '').trim();
+    const requestedBannerStyle = String(cloudProfile?.bannerStyle || req.body?.bannerStyle || '').trim().slice(0, 32);
     const requestedBio = String(cloudProfile?.bio || req.body?.bio || '').trim().slice(0, 240);
     const requestedNameColor = String(cloudProfile?.nameColor || req.body?.nameColor || '').trim();
     const requestedBadge = String(cloudProfile?.badge || req.body?.badge || '').trim();
+    const staticBannerIds = ['', 'teal-slate', 'midnight-violet', 'obsidian', 'ocean-depth', 'royal-indigo', 'ember-dusk'];
+    const vipBannerIds = ['vip-aurora', 'vip-cyber', 'vip-gold', 'vip-nebula', 'vip-plasma', 'vip-inferno'];
+    const isSafeCloudImage = (val: string, allowGif: boolean) => {
+      if (!val || val.length > 700000) return false;
+      const lower = val.toLowerCase();
+      if (lower.startsWith('data:image/gif;base64,')) return allowGif;
+      if (
+        lower.startsWith('data:image/jpeg;base64,') ||
+        lower.startsWith('data:image/png;base64,') ||
+        lower.startsWith('data:image/webp;base64,')
+      ) {
+        return true;
+      }
+      try {
+        const parsed = new URL(val);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+        if (!allowGif && parsed.pathname.toLowerCase().endsWith('.gif')) return false;
+        return true;
+      } catch {
+        return false;
+      }
+    };
 
     let changed = false;
 
@@ -571,20 +599,26 @@ export function buildApp(): express.Express {
       if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
         username = `${username.slice(0, 19)}_${crypto.randomBytes(2).toString('hex')}`;
       }
+      const initialPlan = cloudProfile?.plan ?? 'free';
+      const allowAnimated = initialPlan !== 'free';
       const { hash, salt } = hashPassword(crypto.randomBytes(24).toString('hex'));
       user = {
         id: verified.uid,
         email: verified.email,
         username,
         displayName: requestedDisplayName,
-        avatarUrl: requestedAvatarUrl.startsWith('data:image/') || requestedAvatarUrl.startsWith('https://') || requestedAvatarUrl.startsWith('http://')
-          ? requestedAvatarUrl.slice(0, 700000)
-          : '',
+        avatarUrl: isSafeCloudImage(requestedAvatarUrl, true) ? requestedAvatarUrl : '',
+        bannerUrl: isSafeCloudImage(requestedBannerUrl, allowAnimated) ? requestedBannerUrl : '',
+        bannerStyle:
+          staticBannerIds.includes(requestedBannerStyle) ||
+          (allowAnimated && vipBannerIds.includes(requestedBannerStyle))
+            ? requestedBannerStyle
+            : '',
         passwordHash: hash,
         salt,
         xp: cloudProfile?.xp ?? 1,
         points: cloudProfile?.points ?? 0,
-        plan: cloudProfile?.plan ?? 'free',
+        plan: initialPlan,
         planUntil: cloudProfile?.planUntil ?? null,
         role: isOwnerUser({ email: verified.email }) ? 'admin' : 'user',
         nameColor: requestedNameColor || '#E2E8F0',
@@ -622,18 +656,22 @@ export function buildApp(): express.Express {
         user.displayName = requestedDisplayName;
         changed = true;
       }
-      if (!user.avatarUrl && requestedAvatarUrl) {
-        const isSafe =
-          requestedAvatarUrl.startsWith('data:image/jpeg;base64,') ||
-          requestedAvatarUrl.startsWith('data:image/png;base64,') ||
-          requestedAvatarUrl.startsWith('data:image/webp;base64,') ||
-          requestedAvatarUrl.startsWith('data:image/gif;base64,') ||
-          requestedAvatarUrl.startsWith('https://') ||
-          requestedAvatarUrl.startsWith('http://');
-        if (isSafe && requestedAvatarUrl.length <= 700000) {
-          user.avatarUrl = requestedAvatarUrl;
-          changed = true;
-        }
+      if (!user.avatarUrl && isSafeCloudImage(requestedAvatarUrl, true)) {
+        user.avatarUrl = requestedAvatarUrl;
+        changed = true;
+      }
+      if (!user.bannerUrl && isSafeCloudImage(requestedBannerUrl, user.plan !== 'free')) {
+        user.bannerUrl = requestedBannerUrl;
+        changed = true;
+      }
+      if (
+        !user.bannerStyle &&
+        requestedBannerStyle &&
+        (staticBannerIds.includes(requestedBannerStyle) ||
+          (user.plan !== 'free' && vipBannerIds.includes(requestedBannerStyle)))
+      ) {
+        user.bannerStyle = requestedBannerStyle;
+        changed = true;
       }
       if (!user.bio && requestedBio) {
         user.bio = requestedBio;
@@ -859,22 +897,29 @@ export function buildApp(): express.Express {
     if (typeof req.body?.displayName === 'string') {
       user.displayName = req.body.displayName.trim().slice(0, 32);
     }
-    if (typeof req.body?.avatarUrl === 'string') {
-      const rawUrl = req.body.avatarUrl.trim();
-      if (!rawUrl) {
-        user.avatarUrl = '';
-      } else if (rawUrl.startsWith('data:')) {
+    const validateProfileImage = (
+      rawUrl: string,
+      allowGif: boolean,
+      label: string
+    ): { ok: true; value: string } | { ok: false; status: number; error: string } => {
+      if (!rawUrl) return { ok: true, value: '' };
+      if (rawUrl.startsWith('data:')) {
         const match = rawUrl.match(/^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/);
         if (!match) {
-          res.status(400).json({ error: 'Only JPG, PNG, WebP, or GIF images are allowed.' });
-          return;
+          return { ok: false, status: 400, error: 'Only JPG, PNG, WebP, or GIF images are allowed.' };
         }
         const mime = match[1];
+        if (mime === 'gif' && !allowGif) {
+          return { ok: false, status: 403, error: 'Animated GIF banners require VIP or Pro membership.' };
+        }
         const buf = Buffer.from(match[2], 'base64');
         const maxBytes = 512 * 1024;
         if (buf.length === 0 || buf.length > maxBytes) {
-          res.status(400).json({ error: 'Image is too large. Please choose a smaller image (max 512 KB).' });
-          return;
+          return {
+            ok: false,
+            status: 400,
+            error: 'Image is too large. Please choose a smaller image (max 512 KB).',
+          };
         }
         const isValidMagic =
           (mime === 'jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ||
@@ -898,22 +943,63 @@ export function buildApp(): express.Express {
             buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
             buf.subarray(8, 12).toString('ascii') === 'WEBP');
         if (!isValidMagic) {
-          res.status(400).json({ error: 'Invalid image file data.' });
+          return { ok: false, status: 400, error: 'Invalid image file data.' };
+        }
+        return { ok: true, value: `data:image/${mime};base64,${match[2]}` };
+      }
+      try {
+        const parsedUrl = new URL(rawUrl);
+        if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+          return { ok: false, status: 400, error: `${label} URL must start with https:// or http://.` };
+        }
+        if (!allowGif && parsedUrl.pathname.toLowerCase().endsWith('.gif')) {
+          return { ok: false, status: 403, error: 'Animated GIF banners require VIP or Pro membership.' };
+        }
+        return { ok: true, value: parsedUrl.toString().slice(0, 400) };
+      } catch {
+        return {
+          ok: false,
+          status: 400,
+          error: 'Please choose an image from your device or enter a valid https:// URL.',
+        };
+      }
+    };
+
+    if (typeof req.body?.avatarUrl === 'string') {
+      const checked = validateProfileImage(req.body.avatarUrl.trim(), true, 'Profile picture');
+      if (!checked.ok) {
+        res.status(checked.status).json({ error: checked.error });
+        return;
+      }
+      user.avatarUrl = checked.value;
+    }
+    if (typeof req.body?.bannerUrl === 'string') {
+      const checked = validateProfileImage(
+        req.body.bannerUrl.trim(),
+        user.plan !== 'free',
+        'Profile banner'
+      );
+      if (!checked.ok) {
+        res.status(checked.status).json({ error: checked.error });
+        return;
+      }
+      user.bannerUrl = checked.value;
+    }
+    if (typeof req.body?.bannerStyle === 'string') {
+      const nextStyle = req.body.bannerStyle.trim();
+      const staticBanners = ['', 'teal-slate', 'midnight-violet', 'obsidian', 'ocean-depth', 'royal-indigo', 'ember-dusk'];
+      const vipBanners = ['vip-aurora', 'vip-cyber', 'vip-gold', 'vip-nebula', 'vip-plasma', 'vip-inferno'];
+      if (staticBanners.includes(nextStyle)) {
+        user.bannerStyle = nextStyle;
+      } else if (vipBanners.includes(nextStyle)) {
+        if (user.plan === 'free') {
+          res.status(403).json({ error: 'Animated VIP banners require Premium or Pro membership.' });
           return;
         }
-        user.avatarUrl = `data:image/${mime};base64,${match[2]}`;
+        user.bannerStyle = nextStyle;
       } else {
-        try {
-          const parsedUrl = new URL(rawUrl);
-          if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
-            res.status(400).json({ error: 'Profile picture URL must start with https:// or http://.' });
-            return;
-          }
-          user.avatarUrl = parsedUrl.toString().slice(0, 400);
-        } catch {
-          res.status(400).json({ error: 'Please choose an image from your device or enter a valid https:// URL.' });
-          return;
-        }
+        res.status(400).json({ error: 'Invalid banner style selected.' });
+        return;
       }
     }
     if (typeof req.body?.bio === 'string') {
@@ -1519,6 +1605,8 @@ export function buildApp(): express.Express {
         username: target.username,
         displayName: target.displayName || '',
         avatarUrl: target.avatarUrl || '',
+        bannerUrl: target.bannerUrl || '',
+        bannerStyle: target.bannerStyle || '',
         xp: target.xp,
         level: levelFromXp(target.xp),
         points: target.points,

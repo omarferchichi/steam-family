@@ -23,6 +23,8 @@ export interface AuthUser {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
+  bannerStyle?: string;
   xp: number;
   level: number;
   points: number;

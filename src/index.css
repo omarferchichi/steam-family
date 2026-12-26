@@ -549,6 +549,114 @@ html:not(.dark) .sd-shimmer {
   animation: sd-wheel-arc-rev 2.6s linear infinite;
 }
 
+/* Animated VIP profile banners — silky-smooth on BOTH mobile & desktop! */
+@keyframes sd-banner-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes sd-banner-sheen {
+  0% { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  18% { opacity: 0.55; }
+  45%, 100% { transform: translateX(240%) skewX(-18deg); opacity: 0; }
+}
+@keyframes sd-banner-grid-scroll {
+  0% { background-position: 0 0, 0 0, 0% 50%; }
+  100% { background-position: 28px 28px, 28px 28px, 100% 50%; }
+}
+@keyframes sd-banner-orb-glow {
+  0%, 100% { transform: translate3d(-12%, -8%, 0) scale(1); opacity: 0.45; }
+  50% { transform: translate3d(18%, 10%, 0) scale(1.22); opacity: 0.85; }
+}
+
+.sd-banner-vip-animated {
+  position: relative;
+  overflow: hidden;
+  will-change: background-position;
+}
+.sd-banner-vip-animated::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(circle at 30% 40%, rgba(255, 255, 255, 0.22), transparent 46%),
+    radial-gradient(circle at 75% 65%, rgba(20, 200, 165, 0.24), transparent 48%);
+  animation: sd-banner-orb-glow 6.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.sd-banner-vip-animated::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+  animation: sd-banner-sheen 4.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+
+.sd-banner-vip-aurora {
+  background-image: linear-gradient(125deg, #042F2E, #0D9488, #0284C7, #6D28D9, #14C8A5, #042F2E);
+  background-size: 320% 320%;
+  animation: sd-banner-flow 7.5s ease-in-out infinite;
+}
+
+.sd-banner-vip-cyber {
+  background-image:
+    linear-gradient(rgba(20, 200, 165, 0.24) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(139, 92, 246, 0.26) 1px, transparent 1px),
+    linear-gradient(125deg, #050816, #0F172A, #1E1B4B, #064E3B, #050816);
+  background-size: 28px 28px, 28px 28px, 280% 280%;
+  animation: sd-banner-grid-scroll 5.8s linear infinite;
+}
+.sd-banner-vip-cyber::after {
+  background: linear-gradient(90deg, transparent, rgba(20, 200, 165, 0.36), rgba(167, 139, 250, 0.28), transparent);
+  animation-duration: 3.1s;
+}
+
+.sd-banner-vip-gold {
+  background-image: linear-gradient(125deg, #1A1407, #78350F, #D97706, #F5B731, #451A03, #92400E, #1A1407);
+  background-size: 300% 300%;
+  animation: sd-banner-flow 6.2s ease-in-out infinite;
+}
+.sd-banner-vip-gold::before {
+  background: radial-gradient(circle at 28% 35%, rgba(254, 240, 138, 0.32), transparent 45%),
+    radial-gradient(circle at 75% 60%, rgba(245, 183, 49, 0.35), transparent 50%);
+}
+.sd-banner-vip-gold::after {
+  background: linear-gradient(90deg, transparent, rgba(254, 243, 199, 0.42), transparent);
+  animation-duration: 3.6s;
+}
+
+.sd-banner-vip-nebula {
+  background-image: linear-gradient(130deg, #090418, #3B0764, #701A75, #1D4ED8, #6D28D9, #090418);
+  background-size: 320% 320%;
+  animation: sd-banner-flow 8.4s ease-in-out infinite;
+}
+.sd-banner-vip-nebula::before {
+  background: radial-gradient(circle at 25% 50%, rgba(236, 72, 153, 0.34), transparent 46%),
+    radial-gradient(circle at 78% 38%, rgba(56, 189, 248, 0.28), transparent 48%);
+}
+
+.sd-banner-vip-plasma {
+  background-image: linear-gradient(120deg, #022C22, #065F46, #14C8A5, #0EA5E9, #064E3B, #022C22);
+  background-size: 300% 300%;
+  animation: sd-banner-flow 5.6s ease-in-out infinite;
+}
+.sd-banner-vip-plasma::before {
+  background: radial-gradient(circle at 32% 45%, rgba(92, 242, 214, 0.36), transparent 44%),
+    radial-gradient(circle at 72% 55%, rgba(56, 189, 248, 0.3), transparent 46%);
+}
+
+.sd-banner-vip-inferno {
+  background-image: linear-gradient(125deg, #1A050B, #7F1D1D, #DC2626, #D97706, #581C87, #1A050B);
+  background-size: 320% 320%;
+  animation: sd-banner-flow 6.4s ease-in-out infinite;
+}
+.sd-banner-vip-inferno::before {
+  background: radial-gradient(circle at 30% 60%, rgba(251, 146, 60, 0.36), transparent 45%),
+    radial-gradient(circle at 72% 36%, rgba(244, 63, 94, 0.32), transparent 48%);
+}
+
 /* Strictly respect accessibility reduced-motion preference ONLY */
 @media (prefers-reduced-motion: reduce) {
   .sd-reveal {
@@ -574,6 +682,9 @@ html:not(.dark) .sd-shimmer {
   .sd-name-gradient,
   .sd-swatch-animated,
   .sd-name-neon-green,
+  .sd-banner-vip-animated,
+  .sd-banner-vip-animated::before,
+  .sd-banner-vip-animated::after,
   .sd-wheel-spark,
   .sd-wheel-smoke,
   .sd-wheel-smoke-fast,

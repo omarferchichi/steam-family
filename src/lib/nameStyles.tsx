@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, Crown, Flame, Gem, Shield, Sparkles, Star, Zap } from 'lucide-react';
 
 export interface NameColorSwatch {
@@ -166,5 +166,183 @@ export function UserAvatar({
     >
       {initials}
     </span>
+  );
+}
+
+export interface BannerPreset {
+  id: string;
+  labelEn: string;
+  labelAr: string;
+  animated?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}
+
+export const STATIC_BANNER_PRESETS: BannerPreset[] = [
+  {
+    id: '',
+    labelEn: 'Default',
+    labelAr: 'الافتراضي',
+    style: {
+      backgroundImage:
+        'linear-gradient(90deg, rgba(20, 200, 165, 0.28) 0%, rgba(139, 92, 246, 0.24) 52%, rgba(245, 183, 49, 0.18) 100%)',
+    },
+  },
+  {
+    id: 'teal-slate',
+    labelEn: 'Teal',
+    labelAr: 'تركوازي',
+    style: { backgroundImage: 'linear-gradient(135deg, #0D3B46 0%, #0F766E 55%, #134E4A 100%)' },
+  },
+  {
+    id: 'midnight-violet',
+    labelEn: 'Violet',
+    labelAr: 'بنفسجي',
+    style: { backgroundImage: 'linear-gradient(135deg, #1E1B4B 0%, #5B21B6 55%, #0F172A 100%)' },
+  },
+  {
+    id: 'obsidian',
+    labelEn: 'Obsidian',
+    labelAr: 'داكن',
+    style: { backgroundImage: 'linear-gradient(135deg, #0B1120 0%, #1E293B 55%, #334155 100%)' },
+  },
+  {
+    id: 'ocean-depth',
+    labelEn: 'Ocean',
+    labelAr: 'محيطي',
+    style: { backgroundImage: 'linear-gradient(135deg, #0C4A6E 0%, #0E7490 50%, #1E3A8A 100%)' },
+  },
+  {
+    id: 'royal-indigo',
+    labelEn: 'Indigo',
+    labelAr: 'نيلي',
+    style: { backgroundImage: 'linear-gradient(135deg, #1E1B4B 0%, #3730A3 52%, #0F766E 100%)' },
+  },
+  {
+    id: 'ember-dusk',
+    labelEn: 'Dusk',
+    labelAr: 'غسق',
+    style: { backgroundImage: 'linear-gradient(135deg, #3B0764 0%, #831843 58%, #1F2937 100%)' },
+  },
+];
+
+export const VIP_ANIMATED_BANNER_PRESETS: BannerPreset[] = [
+  {
+    id: 'vip-aurora',
+    labelEn: 'Aurora',
+    labelAr: 'شفق',
+    animated: true,
+    className: 'sd-banner-vip-animated sd-banner-vip-aurora',
+  },
+  {
+    id: 'vip-cyber',
+    labelEn: 'Cyber Grid',
+    labelAr: 'سايبر',
+    animated: true,
+    className: 'sd-banner-vip-animated sd-banner-vip-cyber',
+  },
+  {
+    id: 'vip-gold',
+    labelEn: 'Royal Gold',
+    labelAr: 'ذهبي ملكي',
+    animated: true,
+    className: 'sd-banner-vip-animated sd-banner-vip-gold',
+  },
+  {
+    id: 'vip-nebula',
+    labelEn: 'Nebula',
+    labelAr: 'سديم',
+    animated: true,
+    className: 'sd-banner-vip-animated sd-banner-vip-nebula',
+  },
+  {
+    id: 'vip-plasma',
+    labelEn: 'Plasma',
+    labelAr: 'بلازما',
+    animated: true,
+    className: 'sd-banner-vip-animated sd-banner-vip-plasma',
+  },
+  {
+    id: 'vip-inferno',
+    labelEn: 'Inferno',
+    labelAr: 'جحيم',
+    animated: true,
+    className: 'sd-banner-vip-animated sd-banner-vip-inferno',
+  },
+];
+
+export function isAnimatedBannerUrl(url?: string): boolean {
+  if (!url) return false;
+  const trimmed = url.trim().toLowerCase();
+  if (trimmed.startsWith('data:image/gif;base64,')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.pathname.endsWith('.gif');
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeBannerSrc(url?: string, allowAnimated = true): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!allowAnimated && isAnimatedBannerUrl(trimmed)) return false;
+  return isSafeAvatarSrc(trimmed);
+}
+
+export function ProfileBanner({
+  bannerUrl,
+  bannerStyle,
+  isVip,
+  className = 'h-28 sm:h-36',
+  children,
+}: {
+  bannerUrl?: string;
+  bannerStyle?: string;
+  isVip: boolean;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const safeImg = isSafeBannerSrc(bannerUrl, isVip) && bannerUrl !== failedSrc ? bannerUrl?.trim() : null;
+  const vipPreset = isVip
+    ? VIP_ANIMATED_BANNER_PRESETS.find((p) => p.id === bannerStyle)
+    : undefined;
+  const staticPreset =
+    STATIC_BANNER_PRESETS.find((p) => p.id === bannerStyle) || STATIC_BANNER_PRESETS[0];
+
+  if (safeImg) {
+    return (
+      <div className={`relative w-full overflow-hidden bg-slate-900 ${className}`}>
+        <img
+          src={safeImg}
+          alt=""
+          aria-hidden="true"
+          className="h-full w-full object-cover object-center"
+          onError={() => setFailedSrc(safeImg)}
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
+        {children}
+      </div>
+    );
+  }
+
+  if (vipPreset) {
+    return (
+      <div className={`relative w-full overflow-hidden ${vipPreset.className || ''} ${className}`}>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
+        {children}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`relative w-full overflow-hidden ${className}`}
+      style={staticPreset.style}
+    >
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
+      {children}
+    </div>
   );
 }

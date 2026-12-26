@@ -2,12 +2,15 @@ import { useRef, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
+  Check,
   Crown,
+  Image as ImageIcon,
   Link2,
   Loader2,
   Lock,
   Palette,
   Shield,
+  Sparkles,
   Trash2,
   Upload,
   User,
@@ -20,9 +23,13 @@ import {
   BADGE_OPTIONS,
   NAME_COLOR_SWATCHES,
   ProfileBadgeIcon,
+  ProfileBanner,
+  STATIC_BANNER_PRESETS,
   UserAvatar,
+  VIP_ANIMATED_BANNER_PRESETS,
   getNameTextClass,
   getNameTextStyle,
+  isAnimatedBannerUrl,
 } from '../lib/nameStyles';
 
 interface EditProfilePageProps {
@@ -43,16 +50,21 @@ export function EditProfilePage({
   const [tab, setTab] = useState<'customization' | 'security'>('customization');
   const [displayName, setDisplayName] = useState(user.displayName || '');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || '');
+  const [bannerUrl, setBannerUrl] = useState(user.bannerUrl || '');
+  const [bannerStyle, setBannerStyle] = useState(user.bannerStyle || '');
   const [nameColor, setNameColor] = useState(user.nameColor || '#E2E8F0');
   const [badge, setBadge] = useState(user.badge || '');
 
   const [savingName, setSavingName] = useState(false);
   const [savingPic, setSavingPic] = useState(false);
+  const [savingBanner, setSavingBanner] = useState(false);
   const [savingPremium, setSavingPremium] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [showBannerUrlInput, setShowBannerUrlInput] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -62,6 +74,8 @@ export function EditProfilePage({
   const isPremium = user.plan !== 'free';
   const shownName = displayName.trim() || user.displayName || user.username;
   const isDataUrl = avatarUrl.startsWith('data:image/');
+  const isBannerDataUrl = bannerUrl.startsWith('data:image/');
+  const hasActiveVipBanner = isPremium && VIP_ANIMATED_BANNER_PRESETS.some((p) => p.id === bannerStyle);
 
   const saveProfilePatch = async (
     payload: Record<string, unknown>,
@@ -77,6 +91,8 @@ export function EditProfilePage({
         ...(typeof payload.username === 'string' ? { username: payload.username } : {}),
         ...(typeof payload.displayName === 'string' ? { displayName: payload.displayName } : {}),
         ...(typeof payload.avatarUrl === 'string' ? { avatarUrl: payload.avatarUrl } : {}),
+        ...(typeof payload.bannerUrl === 'string' ? { bannerUrl: payload.bannerUrl } : {}),
+        ...(typeof payload.bannerStyle === 'string' ? { bannerStyle: payload.bannerStyle } : {}),
         ...(typeof payload.bio === 'string' ? { bio: payload.bio } : {}),
         ...(typeof payload.nameColor === 'string' ? { nameColor: payload.nameColor } : {}),
         ...(typeof payload.badge === 'string' ? { badge: payload.badge } : {}),
@@ -99,6 +115,8 @@ export function EditProfilePage({
           previousUsername: typeof payload.username === 'string' ? user.username : undefined,
           displayName: typeof payload.displayName === 'string' ? nextUser.displayName : undefined,
           avatarUrl: typeof payload.avatarUrl === 'string' ? nextUser.avatarUrl : undefined,
+          bannerUrl: typeof payload.bannerUrl === 'string' ? nextUser.bannerUrl : undefined,
+          bannerStyle: typeof payload.bannerStyle === 'string' ? nextUser.bannerStyle : undefined,
           bio: typeof payload.bio === 'string' ? nextUser.bio : undefined,
           nameColor: typeof payload.nameColor === 'string' ? nextUser.nameColor : undefined,
           badge: typeof payload.badge === 'string' ? nextUser.badge : undefined,
@@ -249,13 +267,213 @@ export function EditProfilePage({
     }
   };
 
+  const resizeBannerToDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () =>
+        reject(new Error(lang === 'ar' ? 'تعذّرت قراءة صورة البانر.' : 'Could not read banner file.'));
+      reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        if (file.type === 'image/gif') {
+          if (!isPremium) {
+            reject(
+              new Error(
+                lang === 'ar'
+                  ? 'البانر المتحرك (GIF) حصري لأعضاء VIP و Pro.'
+                  : 'Animated GIF banners are exclusive to VIP and Pro members.'
+              )
+            );
+            return;
+          }
+          if (file.size <= 480 * 1024 && result.startsWith('data:image/gif;base64,')) {
+            resolve(result);
+            return;
+          }
+          reject(
+            new Error(
+              lang === 'ar'
+                ? 'ملف GIF أكبر من 480 كيلوبايت. استخدم ملفاً أصغر أو الصق رابط GIF مباشر.'
+                : 'GIF is over 480 KB. Please choose a smaller GIF or paste a direct GIF URL.'
+            )
+          );
+          return;
+        }
+        const img = new Image();
+        img.onerror = () =>
+          reject(
+            new Error(
+              lang === 'ar' ? 'الملف المحدد ليس صورة صالحة.' : 'Selected file is not a valid image.'
+            )
+          );
+        img.onload = () => {
+          const targetW = 960;
+          const targetH = 300;
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error(lang === 'ar' ? 'تعذّرت معالجة الصورة.' : 'Could not process image.'));
+            return;
+          }
+          // Center-crop to 16:5 banner ratio
+          const targetRatio = targetW / targetH;
+          const imgRatio = img.width / img.height;
+          let sx = 0;
+          let sy = 0;
+          let sw = img.width;
+          let sh = img.height;
+          if (imgRatio > targetRatio) {
+            sw = img.height * targetRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / targetRatio;
+            sy = (img.height - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+          let encoded = canvas.toDataURL('image/webp', 0.82);
+          if (!encoded.startsWith('data:image/webp;base64,')) {
+            encoded = canvas.toDataURL('image/jpeg', 0.84);
+          }
+          if (encoded.length > 680000) {
+            encoded = canvas.toDataURL('image/jpeg', 0.7);
+          }
+          resolve(encoded);
+        };
+        img.src = result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleBannerFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setNotice(null);
+    setError(null);
+
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى اختيار صورة بصيغة JPG أو PNG أو WebP (أو GIF لأعضاء VIP).'
+          : 'Please choose a JPG, PNG, WebP image (or GIF for VIP members).'
+      );
+      return;
+    }
+    if (file.type === 'image/gif' && !isPremium) {
+      setError(
+        lang === 'ar'
+          ? 'البانر المتحرك (GIF) حصري لأعضاء VIP و Pro. قم بالترقية لتفعيله!'
+          : 'Animated GIF banners are exclusive to VIP & Pro members. Upgrade to unlock!'
+      );
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setError(
+        lang === 'ar'
+          ? 'حجم الصورة كبير جداً (الحد الأقصى 12 ميجابايت قبل التصغير).'
+          : 'Image is too large (max 12 MB before compression).'
+      );
+      return;
+    }
+
+    setSavingBanner(true);
+    try {
+      const dataUrl = await resizeBannerToDataUrl(file);
+      let nextUser: AuthUser = { ...user, bannerUrl: dataUrl };
+      let serverOk = false;
+      try {
+        const res = await apiRequest<{ user: AuthUser }>('/api/profile', {
+          method: 'PATCH',
+          body: JSON.stringify({ bannerUrl: dataUrl }),
+        });
+        nextUser = res.user;
+        serverOk = true;
+      } catch {
+        // Fall through to direct Firestore persistence
+      }
+      const nextBanner = nextUser.bannerUrl || dataUrl;
+      let cloudOk = false;
+      if (auth.currentUser) {
+        cloudOk = await syncProfileFieldsToFirestore(auth.currentUser.uid, {
+          bannerUrl: nextBanner,
+        });
+      }
+      if (!serverOk && !cloudOk) {
+        throw new Error(
+          lang === 'ar' ? 'تعذّر حفظ البانر. حاول مرة أخرى.' : 'Could not save banner. Please retry.'
+        );
+      }
+      setBannerUrl(nextBanner);
+      onUserUpdated({ ...nextUser, bannerUrl: nextBanner });
+      setShowBannerUrlInput(false);
+      setNotice(
+        file.type === 'image/gif'
+          ? lang === 'ar'
+            ? 'تم رفع وحفظ البانر المتحرك (VIP) بنجاح!'
+            : 'Animated VIP banner uploaded and saved!'
+          : lang === 'ar'
+          ? 'تم رفع وحفظ بانر الملف الشخصي بنجاح!'
+          : 'Profile banner uploaded and saved!'
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+          ? 'فشل رفع البانر.'
+          : 'Failed to upload banner.'
+      );
+    } finally {
+      setSavingBanner(false);
+    }
+  };
+
+  const handleSaveBanner = () => {
+    const trimmedUrl = bannerUrl.trim();
+    if (trimmedUrl && !isPremium && isAnimatedBannerUrl(trimmedUrl)) {
+      setError(
+        lang === 'ar'
+          ? 'روابط البانر المتحرك (GIF) حصرية لأعضاء VIP و Pro.'
+          : 'Animated GIF banner URLs are exclusive to VIP & Pro members.'
+      );
+      return;
+    }
+    const isVipPreset = VIP_ANIMATED_BANNER_PRESETS.some((p) => p.id === bannerStyle);
+    const payload: Record<string, unknown> = {
+      bannerUrl: trimmedUrl,
+      bannerStyle: isVipPreset && !isPremium ? '' : bannerStyle,
+    };
+    saveProfilePatch(
+      payload,
+      lang === 'ar' ? 'تم حفظ البانر بنجاح.' : 'Profile banner saved.',
+      setSavingBanner
+    );
+  };
+
+  const handleRemoveBanner = async () => {
+    setBannerUrl('');
+    setBannerStyle('');
+    await saveProfilePatch(
+      { bannerUrl: '', bannerStyle: '' },
+      lang === 'ar' ? 'تم حذف البانر والعودة للشكل الافتراضي.' : 'Banner reset to default.',
+      setSavingBanner
+    );
+  };
+
   const handleSavePremium = () => {
     if (!isPremium) {
       onOpenPremium();
       return;
     }
+    const isVipPreset = VIP_ANIMATED_BANNER_PRESETS.some((p) => p.id === bannerStyle);
+    const payload: Record<string, unknown> = {
+      nameColor,
+      badge,
+      ...(isVipPreset ? { bannerStyle, bannerUrl: bannerUrl.trim() } : { bannerStyle }),
+    };
     saveProfilePatch(
-      { nameColor, badge },
+      payload,
       lang === 'ar' ? 'تم حفظ تخصيصات البريميوم.' : 'Premium customizations saved.',
       setSavingPremium
     );
@@ -512,6 +730,192 @@ export function EditProfilePage({
                 </div>
               )}
             </div>
+
+            {/* PROFILE BANNER card (normal static presets + image upload for all users; GIF upload unlocked for VIP) */}
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/70 dark:bg-[#141D2B]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  <ImageIcon className="h-3.5 w-3.5 text-[#14C8A5]" />
+                  {lang === 'ar' ? 'بانر الملف الشخصي' : 'PROFILE BANNER'}
+                </p>
+                {hasActiveVipBanner || (isPremium && isAnimatedBannerUrl(bannerUrl)) ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B731]/45 bg-[#F5B731]/15 px-2 py-0.5 text-[10px] font-extrabold text-amber-600 dark:text-[#FFD166]">
+                    <Crown className="h-3 w-3" />
+                    {lang === 'ar' ? 'متحرك VIP' : 'Animated VIP'}
+                  </span>
+                ) : null}
+              </div>
+
+              <input
+                ref={bannerFileInputRef}
+                type="file"
+                accept={isPremium ? 'image/jpeg,image/png,image/webp,image/gif' : 'image/jpeg,image/png,image/webp'}
+                onChange={handleBannerFileSelected}
+                className="hidden"
+              />
+
+              {/* Live Banner Preview */}
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700/70 dark:bg-[#0F172A]">
+                <ProfileBanner
+                  bannerUrl={bannerUrl.trim() || undefined}
+                  bannerStyle={bannerStyle}
+                  isVip={isPremium}
+                  className="h-24 sm:h-28"
+                >
+                  {isPremium && (
+                    <span className="absolute end-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-[#F5B731]/55 bg-black/40 px-2 py-0.5 text-[10px] font-extrabold text-[#FFD166] backdrop-blur-sm">
+                      <Crown className="h-3 w-3" />
+                      {user.plan === 'pro' ? 'PRO' : 'VIP'}
+                    </span>
+                  )}
+                </ProfileBanner>
+                <div className="flex items-center gap-2.5 px-3 pb-2.5">
+                  <div className="-mt-7 shrink-0 rounded-full bg-white p-0.5 shadow dark:bg-[#0F172A]">
+                    <UserAvatar name={shownName} avatarUrl={avatarUrl.trim() || undefined} sizeClass="h-12 w-12 text-base" />
+                  </div>
+                  <div className="min-w-0 pt-1">
+                    <p className="flex items-center gap-1 truncate text-sm font-extrabold text-slate-900 dark:text-white">
+                      <span
+                        className={`truncate ${getNameTextClass(nameColor)}`}
+                        style={getNameTextStyle(nameColor)}
+                      >
+                        {shownName}
+                      </span>
+                      <ProfileBadgeIcon badge={badge} className="h-3.5 w-3.5 shrink-0" />
+                    </p>
+                    <p className="text-[11px] font-semibold text-slate-400">@{user.username}</p>
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {isPremium
+                  ? lang === 'ar'
+                    ? 'ارفع صورة عادية أو GIF متحرك (حتى 480 KB)، أو اختر خلفية ثابتة أو متحركة VIP.'
+                    : 'Upload a static image or an animated GIF (up to 480 KB), or choose a static or animated VIP preset.'
+                  : lang === 'ar'
+                  ? 'يمكنك رفع صورة عادية (JPG / PNG / WebP) أو اختيار خلفية ثابتة. البانر المتحرك متاح لأعضاء VIP.'
+                  : 'Upload a static image (JPG, PNG, WebP) or pick a preset below. Animated banners are exclusive to VIP.'}
+              </p>
+
+              {/* Static Banner Presets (Available to ALL users) */}
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                  {lang === 'ar' ? 'بانرات عادية (ثابتة)' : 'Standard Static Banners'}
+                </p>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+                  {STATIC_BANNER_PRESETS.map((preset) => {
+                    const active = !bannerUrl.trim() && bannerStyle === preset.id;
+                    return (
+                      <button
+                        key={preset.id || 'default'}
+                        type="button"
+                        onClick={() => {
+                          setBannerUrl('');
+                          setBannerStyle(preset.id);
+                        }}
+                        title={lang === 'ar' ? preset.labelAr : preset.labelEn}
+                        style={preset.style}
+                        className={`sd-press relative h-9 rounded-lg border-2 transition-transform ${
+                          active
+                            ? 'scale-105 border-white ring-2 ring-[#14C8A5]'
+                            : 'border-slate-300/40 hover:scale-105 dark:border-white/10'
+                        }`}
+                      >
+                        {active && (
+                          <Check className="mx-auto h-4 w-4 text-white drop-shadow" strokeWidth={3} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={savingBanner}
+                  onClick={() => bannerFileInputRef.current?.click()}
+                  className="sd-press inline-flex min-w-[140px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#14C8A5]/40 bg-[#14C8A5]/10 px-3 py-2.5 text-xs font-extrabold text-[#0D9488] hover:bg-[#14C8A5]/20 disabled:opacity-60 dark:text-[#45E6C6]"
+                >
+                  {savingBanner ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                  {isPremium
+                    ? lang === 'ar'
+                      ? 'رفع صورة / GIF'
+                      : 'Upload Image / GIF'
+                    : lang === 'ar'
+                    ? 'رفع صورة بانر'
+                    : 'Upload Banner'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={savingBanner}
+                  onClick={handleSaveBanner}
+                  className="sd-press inline-flex min-w-[120px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#0EA587] px-3 py-2.5 text-xs font-extrabold text-white hover:bg-[#14C8A5] hover:text-[#0B1120] disabled:opacity-60"
+                >
+                  {lang === 'ar' ? 'حفظ البانر' : 'Save Banner'}
+                </button>
+
+                {(bannerUrl.trim() || bannerStyle) && (
+                  <button
+                    type="button"
+                    disabled={savingBanner}
+                    onClick={handleRemoveBanner}
+                    aria-label={lang === 'ar' ? 'حذف البانر' : 'Reset banner'}
+                    className="sd-press inline-flex items-center justify-center gap-1 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-xs font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-60"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowBannerUrlInput((v) => !v)}
+                className="inline-flex w-full items-center justify-center gap-1.5 pt-0.5 text-[11px] font-semibold text-slate-400 hover:text-[#14C8A5]"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {showBannerUrlInput
+                  ? lang === 'ar'
+                    ? 'إخفاء رابط البانر'
+                    : 'Hide banner URL option'
+                  : isPremium
+                  ? lang === 'ar'
+                    ? 'أو الصق رابط صورة / GIF'
+                    : 'Or paste an image / GIF URL'
+                  : lang === 'ar'
+                  ? 'أو الصق رابط صورة بانر'
+                  : 'Or paste a banner image URL'}
+              </button>
+
+              {showBannerUrlInput && (
+                <div className="space-y-2.5 pt-1">
+                  <input
+                    value={isBannerDataUrl ? '' : bannerUrl}
+                    onChange={(e) => setBannerUrl(e.target.value)}
+                    placeholder={
+                      isPremium
+                        ? 'https://example.com/banner.gif'
+                        : 'https://example.com/banner.jpg'
+                    }
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingBanner}
+                    onClick={handleSaveBanner}
+                    className="sd-press w-full rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/10 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-60"
+                  >
+                    {lang === 'ar' ? 'حفظ رابط البانر' : 'Save Banner URL'}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* PREMIUM CUSTOMIZATION gold-accented card matching screenshot */}
@@ -604,6 +1008,73 @@ export function EditProfilePage({
                     >
                       <Icon className={`h-3.5 w-3.5 ${b.color}`} />
                       {b.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Animated VIP Banners */}
+            <div className="space-y-2.5 border-t border-white/10 pt-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#F5B942]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {lang === 'ar' ? 'بانر متحرك (حصري VIP)' : 'Animated VIP Banner'}
+                </p>
+                {!isPremium && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                    <Lock className="h-3 w-3" />
+                    VIP / Pro
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                {lang === 'ar'
+                  ? 'اختر بانراً متحركاً مميزاً لملفك الشخصي أو ارفع ملف GIF خاص بك من بطاقة البانر بالأعلى.'
+                  : 'Pick an animated profile banner below, or upload your own GIF in the banner card above.'}
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {VIP_ANIMATED_BANNER_PRESETS.map((preset) => {
+                  const active = isPremium && !bannerUrl.trim() && bannerStyle === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        if (!isPremium) {
+                          onOpenPremium();
+                          return;
+                        }
+                        setBannerUrl('');
+                        setBannerStyle(preset.id);
+                      }}
+                      className={`sd-press group relative h-16 overflow-hidden rounded-xl border-2 text-start transition-transform ${
+                        preset.className || ''
+                      } ${
+                        active
+                          ? 'scale-[1.02] border-[#F5B942] ring-2 ring-[#F5B942]/50'
+                          : 'border-white/15 hover:border-[#F5B942]/60'
+                      }`}
+                    >
+                      <div className="relative z-10 flex h-full flex-col justify-between bg-gradient-to-t from-black/65 via-black/15 to-transparent p-2">
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-black/55 px-1.5 py-0.5 text-[9px] font-extrabold text-[#FFD166]">
+                            <Crown className="h-2.5 w-2.5" />
+                            VIP
+                          </span>
+                          {active ? (
+                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#F5B942] text-[#0B1120]">
+                              <Check className="h-3 w-3" strokeWidth={3} />
+                            </span>
+                          ) : !isPremium ? (
+                            <Lock className="h-3.5 w-3.5 text-white/80 drop-shadow" />
+                          ) : null}
+                        </div>
+                        <span className="truncate text-[11px] font-extrabold text-white drop-shadow">
+                          {lang === 'ar' ? preset.labelAr : preset.labelEn}
+                        </span>
+                      </div>
                     </button>
                   );
                 })}

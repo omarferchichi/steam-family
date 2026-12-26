@@ -167,6 +167,8 @@ export interface FirestoreUserProfile {
   usernameLower: string;
   displayName?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
+  bannerStyle?: string;
   bio?: string;
   nameColor?: string;
   badge?: string;
@@ -263,6 +265,8 @@ export async function createFirebaseUserRecords(
     usernameLower,
     displayName,
     avatarUrl,
+    bannerUrl: '',
+    bannerStyle: '',
     bio,
     nameColor: '#E2E8F0',
     badge: '',
@@ -282,6 +286,8 @@ export async function createFirebaseUserRecords(
     username,
     displayName,
     avatarUrl,
+    bannerUrl: '',
+    bannerStyle: '',
     bio,
     nameColor: '#E2E8F0',
     badge: '',
@@ -324,6 +330,8 @@ export async function syncProfileFieldsToFirestore(
     previousUsername?: string;
     displayName?: string;
     avatarUrl?: string;
+    bannerUrl?: string;
+    bannerStyle?: string;
     bio?: string;
     nameColor?: string;
     badge?: string;
@@ -365,6 +373,16 @@ export async function syncProfileFieldsToFirestore(
     const clean = updates.avatarUrl.trim().slice(0, 700000);
     userPatch.avatarUrl = clean;
     publicPatch.avatarUrl = clean;
+  }
+  if (typeof updates.bannerUrl === 'string') {
+    const clean = updates.bannerUrl.trim().slice(0, 700000);
+    userPatch.bannerUrl = clean;
+    publicPatch.bannerUrl = clean;
+  }
+  if (typeof updates.bannerStyle === 'string') {
+    const clean = updates.bannerStyle.trim().slice(0, 32);
+    userPatch.bannerStyle = clean;
+    publicPatch.bannerStyle = clean;
   }
   if (typeof updates.bio === 'string') {
     const clean = updates.bio.trim().slice(0, 240);
@@ -945,6 +963,8 @@ export interface CloudPublicProfile {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
+  bannerStyle?: string;
   bio?: string;
   nameColor?: string;
   badge?: string;
@@ -975,6 +995,8 @@ function mapDocToPublicProfile(uid: string, data: Record<string, unknown>): Clou
     username: typeof data.username === 'string' ? data.username : 'Member',
     displayName: typeof data.displayName === 'string' ? data.displayName : '',
     avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : '',
+    bannerUrl: typeof data.bannerUrl === 'string' ? data.bannerUrl : '',
+    bannerStyle: typeof data.bannerStyle === 'string' ? data.bannerStyle : '',
     bio: typeof data.bio === 'string' ? data.bio : '',
     nameColor: typeof data.nameColor === 'string' ? data.nameColor : '#E2E8F0',
     badge: typeof data.badge === 'string' ? data.badge : '',

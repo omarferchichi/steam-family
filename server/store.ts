@@ -8,6 +8,8 @@ export interface StoredUser {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
+  bannerStyle?: string;
   passwordHash: string;
   salt: string;
   xp: number;
@@ -333,6 +335,8 @@ export function sanitizeUser(u: StoredUser) {
     username: u.username,
     displayName: u.displayName || '',
     avatarUrl: u.avatarUrl || '',
+    bannerUrl: u.bannerUrl || '',
+    bannerStyle: u.bannerStyle || '',
     xp: u.xp,
     level: levelFromXp(u.xp),
     points: u.points,

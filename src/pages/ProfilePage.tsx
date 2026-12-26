@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Award,
   Calendar,
+  Camera,
   CheckCircle2,
   Coins,
   Crown,
@@ -24,7 +25,13 @@ import {
   loadPublicProfileById,
   syncUserStatsToFirestore,
 } from '../lib/firebase';
-import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
+import {
+  ProfileBadgeIcon,
+  ProfileBanner,
+  UserAvatar,
+  getNameTextClass,
+  getNameTextStyle,
+} from '../lib/nameStyles';
 import { AnimatedNumber, ScrollReveal } from '../components/MotionPrimitives';
 
 interface ProfilePageProps {
@@ -42,6 +49,8 @@ interface PublicProfile {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  bannerUrl?: string;
+  bannerStyle?: string;
   xp: number;
   level: number;
   points: number;
@@ -155,6 +164,18 @@ export function ProfilePage({
           plan: finalPlan,
           displayName: fsProfile?.displayName || pubProfile?.displayName || user.displayName || '',
           avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || user.avatarUrl || '',
+          bannerUrl:
+            fsProfile?.bannerUrl !== undefined
+              ? fsProfile.bannerUrl
+              : pubProfile?.bannerUrl !== undefined
+              ? pubProfile.bannerUrl
+              : user.bannerUrl || '',
+          bannerStyle:
+            fsProfile?.bannerStyle !== undefined
+              ? fsProfile.bannerStyle
+              : pubProfile?.bannerStyle !== undefined
+              ? pubProfile.bannerStyle
+              : user.bannerStyle || '',
           bio: fsProfile?.bio || pubProfile?.bio || user.bio || '',
           nameColor: fsProfile?.nameColor || pubProfile?.nameColor || user.nameColor,
           badge: fsProfile?.badge ?? pubProfile?.badge ?? user.badge ?? '',
@@ -233,6 +254,14 @@ export function ProfilePage({
             username: cloudPub?.username || sp?.username || 'Member',
             displayName: cloudPub?.displayName || sp?.displayName || '',
             avatarUrl: cloudPub?.avatarUrl || sp?.avatarUrl || '',
+            bannerUrl:
+              cloudPub?.bannerUrl !== undefined
+                ? cloudPub.bannerUrl
+                : sp?.bannerUrl || '',
+            bannerStyle:
+              cloudPub?.bannerStyle !== undefined
+                ? cloudPub.bannerStyle
+                : sp?.bannerStyle || '',
             xp: finalXp,
             level: finalLevel,
             points: finalPoints,
@@ -387,15 +416,32 @@ export function ProfilePage({
 
       {/* Main Profile Card */}
       <div className="sd-fade-up sd-surface overflow-hidden rounded-2xl">
-        {/* Clean gradient header band (no images) */}
-        <div className="relative h-20 bg-gradient-to-r from-[#14C8A5]/25 via-[#8B5CF6]/20 to-[#F5B731]/15">
+        {/* Profile Banner (supports custom static image, preset, or animated VIP banner/GIF) */}
+        <ProfileBanner
+          bannerUrl={profile.bannerUrl}
+          bannerStyle={profile.bannerStyle}
+          isVip={isVip}
+          className="h-28 sm:h-36"
+        >
+          {isMe && onEditProfile && (
+            <button
+              type="button"
+              onClick={onEditProfile}
+              aria-label={ar ? 'تغيير البانر' : 'Change banner'}
+              title={ar ? 'تغيير البانر' : 'Change banner'}
+              className="sd-press absolute start-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/45 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-sm hover:bg-black/65"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{ar ? 'البانر' : 'Banner'}</span>
+            </button>
+          )}
           {isVip && (
-            <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#F5B731]/55 bg-[#F5B731]/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-600 backdrop-blur-sm dark:text-[#FFD166]">
+            <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#F5B731]/55 bg-black/45 px-2.5 py-0.5 text-[11px] font-extrabold text-[#FFD166] backdrop-blur-sm">
               <Crown className="h-3.5 w-3.5" />
               <span>{profile.plan === 'pro' ? 'PRO' : 'VIP'}</span>
             </span>
           )}
-        </div>
+        </ProfileBanner>
 
         <div className="px-4 pb-5 text-center sm:px-6">
           {/* Avatar overlapping header band */}

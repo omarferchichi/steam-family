@@ -60,6 +60,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'email', 'username', 'usernameLower', 'displayName', 'avatarUrl',
+          'bannerUrl', 'bannerStyle',
           'bio', 'nameColor', 'badge', 'plan', 'planUntil', 'role',
           'xp', 'level', 'points', 'unlocksToday', 'disabled',
           'uploadsCount', 'totalLikes', 'lastLoginAt',
@@ -71,6 +72,8 @@ service cloud.firestore {
         && data.usernameLower is string && data.usernameLower.size() >= 3 && data.usernameLower.size() <= 24 && data.usernameLower.matches('^[a-z0-9._\\-]+$')
         && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 32))
         && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 700000))
+        && (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 700000))
+        && (!('bannerStyle' in data) || (data.bannerStyle is string && data.bannerStyle.size() <= 32))
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
         && (!('nameColor' in data) || (data.nameColor is string && data.nameColor.size() <= 32))
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
@@ -94,8 +97,8 @@ service cloud.firestore {
           'uid', 'username', 'xp', 'level', 'plan', 'role', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'username', 'displayName', 'avatarUrl', 'bio', 'nameColor',
-          'badge', 'xp', 'level', 'points', 'plan', 'role',
+          'uid', 'username', 'displayName', 'avatarUrl', 'bannerUrl', 'bannerStyle',
+          'bio', 'nameColor', 'badge', 'xp', 'level', 'points', 'plan', 'role',
           'uploadsCount', 'totalLikes',
           'createdAt', 'updatedAt'
         ])
@@ -103,6 +106,8 @@ service cloud.firestore {
         && data.username is string && data.username.size() >= 3 && data.username.size() <= 24 && data.username.matches('^[a-zA-Z0-9._\\-]+$')
         && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 32))
         && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 700000))
+        && (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 700000))
+        && (!('bannerStyle' in data) || (data.bannerStyle is string && data.bannerStyle.size() <= 32))
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
         && (!('nameColor' in data) || (data.nameColor is string && data.nameColor.size() <= 32))
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
@@ -478,8 +483,9 @@ service cloud.firestore {
             && incoming().level >= 1
             && incoming().points >= 0
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'username', 'usernameLower', 'displayName', 'avatarUrl', 'bio', 'nameColor',
-              'badge', 'xp', 'level', 'points', 'uploadsCount', 'totalLikes', 'lastLoginAt', 'updatedAt'
+              'username', 'usernameLower', 'displayName', 'avatarUrl', 'bannerUrl', 'bannerStyle',
+              'bio', 'nameColor', 'badge', 'xp', 'level', 'points', 'uploadsCount', 'totalLikes',
+              'lastLoginAt', 'updatedAt'
             ])
           )
         );
@@ -648,8 +654,8 @@ service cloud.firestore {
             isVerified()
             && isOwner(uid)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'username', 'displayName', 'avatarUrl', 'bio', 'nameColor', 'badge',
-              'xp', 'level', 'points', 'uploadsCount', 'totalLikes', 'updatedAt'
+              'username', 'displayName', 'avatarUrl', 'bannerUrl', 'bannerStyle', 'bio',
+              'nameColor', 'badge', 'xp', 'level', 'points', 'uploadsCount', 'totalLikes', 'updatedAt'
             ])
             && incoming().role == existing().role
             && incoming().plan == existing().plan
