@@ -11,6 +11,7 @@ import {
   Gamepad2,
   Heart,
   LogOut,
+  MessageSquare,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -42,6 +43,7 @@ interface ProfilePageProps {
   onEditProfile?: () => void;
   onLogout: () => void;
   onOpenDrop?: (drop: DropItem) => void;
+  onMessageUser?: (name: string, uid: string) => void;
 }
 
 interface PublicProfile {
@@ -77,6 +79,7 @@ export function ProfilePage({
   onEditProfile,
   onLogout,
   onOpenDrop,
+  onMessageUser,
 }: ProfilePageProps) {
   const ar = lang === 'ar';
   const isMe = !targetUserId || targetUserId === user.id;
@@ -551,7 +554,7 @@ export function ProfilePage({
           </div>
         </div>
 
-        {isMe && (
+        {isMe ? (
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 px-4 py-3.5 dark:border-white/[0.08] sm:px-6">
             <button
               type="button"
@@ -571,6 +574,19 @@ export function ProfilePage({
               {ar ? 'تسجيل الخروج' : 'Log out'}
             </button>
           </div>
+        ) : (
+          onMessageUser && (
+            <div className="flex items-center justify-center border-t border-slate-200 px-4 py-3.5 dark:border-white/[0.08] sm:px-6">
+              <button
+                type="button"
+                onClick={() => onMessageUser(shownName, profile.id)}
+                className="sd-press inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#14C8A5] to-[#0EA5E9] px-5 py-2.5 text-sm font-extrabold text-[#051318] shadow-md hover:brightness-105 sm:w-auto sm:min-w-[220px]"
+              >
+                <MessageSquare className="h-4 w-4" />
+                {ar ? 'مراسلة خاصة' : 'Send Private Message'}
+              </button>
+            </div>
+          )
         )}
       </div>
 

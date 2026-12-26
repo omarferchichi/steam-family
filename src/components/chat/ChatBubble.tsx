@@ -1,21 +1,24 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckCheck,
   Clock,
   Crown,
   Forward,
+  MoreHorizontal,
   Pause,
   Pin,
   Play,
   Reply,
   Shield,
   SmilePlus,
-  AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import type { ChatMsgType, ChatReactionEmoji, Lang } from '../../types/steamdrop';
 import type { RichChatMember } from '../../lib/chatService';
 import {
+  dataUrlToObjectUrl,
   formatChatTime,
   formatDuration,
   getStickerById,
@@ -62,43 +65,94 @@ interface ChatBubbleProps {
   isLastInGroup: boolean;
   isHighlighted?: boolean;
   isGroupChat: boolean;
+  canDelete?: boolean;
   member?: RichChatMember;
   myUid: string;
+  myUsername?: string;
   reactions: Array<{ emoji: ChatReactionEmoji; count: number; mine: boolean }>;
   onOpenMember: (uid: string) => void;
   onReply: (msg: UnifiedChatMsg) => void;
   onOpenActions: (msg: UnifiedChatMsg) => void;
+  onQuickDelete?: (msg: UnifiedChatMsg) => void;
   onToggleReaction: (msgId: string, emoji: ChatReactionEmoji) => void;
   onJumpToMsg: (msgId: string) => void;
   onPreviewImage: (url: string) => void;
   onMentionClick?: (username: string) => void;
 }
 
-function VoicePlayer({ url, duration, isMine }: { url: string; duration?: number; isMine: boolean }) {
+const VOICE_PLAY_EVENT = 'sf-voice-play';
+
+function VoicePlayer({
+  msgId,
+  url,
+  duration,
+  isMine,
+  lang,
+}: {
+  msgId: string;
+  url: string;
+  duration?: number;
+  isMine: boolean;
+  lang: Lang;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [curTime, setCurTime] = useState(0);
   const [totalDur, setTotalDur] = useState(duration || 0);
+  const [playErr, setPlayErr] = useState(false);
+
+  const resolved = useMemo(() => dataUrlToObjectUrl(url), [url]);
+
+  useEffect(() => {
+    return () => {
+      if (resolved.revoke && resolved.url) {
+        URL.revokeObjectURL(resolved.url);
+      }
+    };
+  }, [resolved]);
+
+  useEffect(() => {
+    const onOtherPlay = (ev: Event) => {
+      const custom = ev as CustomEvent<string>;
+      if (custom.detail !== msgId && audioRef.current && !audioRef.current.paused) {
+        audioRef.current.pause();
+      }
+    };
+    window.addEventListener(VOICE_PLAY_EVENT, onOtherPlay);
+    return () => window.removeEventListener(VOICE_PLAY_EVENT, onOtherPlay);
+  }, [msgId]);
 
   const toggle = () => {
     const el = audioRef.current;
     if (!el) return;
+    setPlayErr(false);
     if (playing) {
       el.pause();
     } else {
-      void el.play().catch(() => {});
+      window.dispatchEvent(new CustomEvent(VOICE_PLAY_EVENT, { detail: msgId }));
+      void el.play().catch(() => {
+        setPlayErr(true);
+        setPlaying(false);
+      });
     }
   };
 
   return (
-    <div className="flex min-w-[205px] max-w-[260px] items-center gap-2.5 py-0.5">
+    <div className="flex min-w-[205px] max-w-[265px] items-center gap-2.5 py-0.5">
       <audio
         ref={audioRef}
-        src={url}
-        preload="metadata"
-        onPlay={() => setPlaying(true)}
+        src={resolved.url}
+        preload="auto"
+        onPlay={() => {
+          setPlaying(true);
+          setPlayErr(false);
+        }}
         onPause={() => setPlaying(false)}
+        onError={() => {
+          setPlaying(false);
+          setPlayErr(true);
+        }}
         onEnded={() => {
           setPlaying(false);
           setProgress(0);
@@ -110,9 +164,11 @@ function VoicePlayer({ url, duration, isMine }: { url: string; duration?: number
         }}
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
-          setCurTime(el.currentTime || 0);
-          if (Number.isFinite(el.duration) && el.duration > 0) {
-            setProgress((el.currentTime / el.duration) * 100);
+          const t = el.currentTime || 0;
+          setCurTime(t);
+          const effectiveDur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : totalDur;
+          if (effectiveDur > 0) {
+            setProgress(Math.min(100, (t / effectiveDur) * 100));
           }
         }}
       />
@@ -122,6 +178,7 @@ function VoicePlayer({ url, duration, isMine }: { url: string; duration?: number
           e.stopPropagation();
           toggle();
         }}
+        aria-label={playing ? 'Pause voice' : 'Play voice'}
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95 ${
           isMine
             ? 'bg-[#14C8A5] text-[#051318]'
@@ -136,10 +193,15 @@ function VoicePlayer({ url, duration, isMine }: { url: string; duration?: number
           onClick={(e) => {
             e.stopPropagation();
             const el = audioRef.current;
-            if (!el || !Number.isFinite(el.duration) || el.duration <= 0) return;
+            const effectiveDur = el && Number.isFinite(el.duration) && el.duration > 0 ? el.duration : totalDur;
+            if (!el || effectiveDur <= 0) return;
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-            el.currentTime = ratio * el.duration;
+            try {
+              el.currentTime = ratio * effectiveDur;
+            } catch {
+              // ignore seek on unbuffered streams
+            }
           }}
         >
           {[35, 70, 50, 90, 65, 45, 80, 55, 95, 60, 40, 75, 50, 85, 60, 35, 65, 45, 70, 40].map((h, idx) => {
@@ -159,9 +221,11 @@ function VoicePlayer({ url, duration, isMine }: { url: string; duration?: number
             );
           })}
         </div>
-        <div className="flex items-center justify-between text-[10px] font-mono opacity-70">
+        <div className="flex items-center justify-between text-[10px] font-mono opacity-75">
           <span>{formatDuration(playing ? curTime : totalDur)}</span>
-          <span>VOICE</span>
+          <span>
+            {playErr ? (lang === 'ar' ? 'تعذر التشغيل' : 'UNSUPPORTED') : 'VOICE'}
+          </span>
         </div>
       </div>
     </div>
@@ -171,11 +235,12 @@ function VoicePlayer({ url, duration, isMine }: { url: string; duration?: number
 function renderRichText(
   text: string,
   lang: Lang,
-  onMentionClick?: (username: string) => void
+  onMentionClick?: (username: string) => void,
+  myUsername?: string
 ) {
-  // Split URLs and @mentions safely without raw HTML injection
   const tokenRe = /(https?:\/\/[^\s<>"']+|@[a-zA-Z0-9._-]{2,24})/g;
   const parts = text.split(tokenRe);
+  const myLower = (myUsername || '').trim().toLowerCase();
   return parts.map((part, i) => {
     if (/^https?:\/\//i.test(part)) {
       const suspicious = isSuspiciousUrl(part);
@@ -207,15 +272,21 @@ function renderRichText(
     }
     if (/^@[a-zA-Z0-9._-]{2,24}$/.test(part)) {
       const uname = part.slice(1);
+      const unameLower = uname.toLowerCase();
+      const isHighlightMention = unameLower === 'everyone' || (Boolean(myLower) && unameLower === myLower);
       return (
         <button
           key={i}
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onMentionClick?.(uname);
+            if (unameLower !== 'everyone') onMentionClick?.(uname);
           }}
-          className="rounded bg-[#14C8A5]/18 px-1 font-bold text-[#0D9488] hover:bg-[#14C8A5]/28 dark:text-[#45E6C6]"
+          className={`rounded px-1 font-extrabold transition-colors ${
+            isHighlightMention
+              ? 'bg-[#F5B731]/25 text-amber-700 ring-1 ring-[#F5B731]/45 dark:text-[#FFD166]'
+              : 'bg-[#14C8A5]/18 text-[#0D9488] hover:bg-[#14C8A5]/28 dark:text-[#45E6C6]'
+          }`}
         >
           {part}
         </button>
@@ -233,12 +304,15 @@ export function ChatBubble({
   isLastInGroup,
   isHighlighted,
   isGroupChat,
+  canDelete = false,
   member,
   myUid,
+  myUsername,
   reactions,
   onOpenMember,
   onReply,
   onOpenActions,
+  onQuickDelete,
   onToggleReaction,
   onJumpToMsg,
   onPreviewImage,
@@ -255,11 +329,18 @@ export function ChatBubble({
   const isVip = plan === 'premium' || plan === 'pro';
   const sticker = msg.msgType === 'sticker' ? getStickerById(msg.stickerId) : null;
   const isStickerOnly = Boolean(sticker && !msg.text);
+  const mentionsMe = useMemo(() => {
+    if (!msg.text || isMine) return false;
+    const tokens = (msg.text.match(/@[a-zA-Z0-9._-]+/g) || []).map((t) => t.slice(1).toLowerCase());
+    if (tokens.includes('everyone')) return true;
+    return Boolean(myUsername && tokens.includes(myUsername.trim().toLowerCase()));
+  }, [msg.text, isMine, myUsername]);
 
-  // Swipe-to-reply touch state
+  // Swipe-to-reply & long-press touch state
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
   const swipingRef = useRef(false);
+  const longPressedRef = useRef(false);
   const [swipeX, setSwipeX] = useState(0);
   const pressTimerRef = useRef<number | null>(null);
 
@@ -268,11 +349,13 @@ export function ChatBubble({
     startXRef.current = t.clientX;
     startYRef.current = t.clientY;
     swipingRef.current = false;
+    longPressedRef.current = false;
     pressTimerRef.current = window.setTimeout(() => {
       if (!swipingRef.current) {
+        longPressedRef.current = true;
         onOpenActions(msg);
       }
-    }, 480);
+    }, 460);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -289,7 +372,6 @@ export function ChatBubble({
     if (Math.abs(dx) > Math.abs(dy) * 1.4 && Math.abs(dx) > 10) {
       swipingRef.current = true;
       const clamped = Math.max(-72, Math.min(72, dx));
-      // Allow dragging toward center (either direction feels great in RTL/LTR)
       setSwipeX(ar ? Math.min(72, Math.max(0, clamped)) : Math.max(-72, Math.min(0, clamped)));
     }
   };
@@ -362,7 +444,7 @@ export function ChatBubble({
 
       {/* Bubble + reactions column */}
       <div
-        className={`flex max-w-[82%] min-w-0 flex-col sm:max-w-[70%] ${
+        className={`flex max-w-[84%] min-w-0 flex-col sm:max-w-[70%] ${
           isMine ? 'items-end' : 'items-start'
         }`}
         style={{
@@ -374,7 +456,7 @@ export function ChatBubble({
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchEnd}
       >
-        <div className="relative flex items-center gap-1.5">
+        <div className="relative flex items-center gap-1">
           {/* Desktop hover quick actions */}
           <div
             className={`hidden shrink-0 items-center gap-0.5 rounded-full border border-slate-200 bg-white/95 px-1 py-0.5 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100 dark:border-white/10 dark:bg-[#141D2B]/95 lg:flex lg:opacity-0 ${
@@ -397,17 +479,48 @@ export function ChatBubble({
             >
               <SmilePlus className="h-3.5 w-3.5" />
             </button>
+            {canDelete && onQuickDelete && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onQuickDelete(msg);
+                }}
+                title={ar ? 'حذف الرسالة' : 'Delete message'}
+                className="rounded-full p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-500 dark:text-slate-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onOpenActions(msg)}
+              title={ar ? 'المزيد' : 'More'}
+              className="rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           {/* Main Bubble */}
           <div
-            onClick={() => onOpenActions(msg)}
-            className={`relative min-w-[68px] cursor-pointer select-text transition-shadow ${
+            onClick={() => {
+              if (longPressedRef.current) {
+                longPressedRef.current = false;
+                return;
+              }
+              const sel = typeof window !== 'undefined' ? window.getSelection()?.toString() : '';
+              if (sel) return;
+              onOpenActions(msg);
+            }}
+            className={`relative min-w-[74px] cursor-pointer select-text transition-shadow ${
               isStickerOnly
                 ? 'bg-transparent p-1'
                 : `${radiusClass} px-3 py-2 shadow-sm ${
                     isMine
                       ? 'border border-[#14C8A5]/35 bg-gradient-to-br from-[#14C8A5]/22 to-[#0EA5E9]/16 text-slate-900 dark:from-[#0F3F3B] dark:to-[#0C2D38] dark:text-white'
+                      : mentionsMe
+                      ? 'border border-[#F5B731]/65 bg-amber-50/95 text-slate-900 ring-1 ring-[#F5B731]/30 dark:border-[#F5B731]/55 dark:bg-[#221D11] dark:text-slate-100'
                       : 'border border-slate-200/90 bg-white text-slate-900 dark:border-white/[0.08] dark:bg-[#131C2B] dark:text-slate-100'
                   }`
             }`}
@@ -506,26 +619,32 @@ export function ChatBubble({
                   src={msg.mediaUrl}
                   alt="attachment"
                   loading="lazy"
-                  className="max-h-64 max-w-[240px] rounded-xl object-cover sm:max-w-[300px]"
+                  className="max-h-64 max-w-[235px] rounded-xl object-cover sm:max-w-[300px]"
                 />
               </button>
             )}
 
             {/* Voice message */}
             {msg.msgType === 'voice' && msg.mediaUrl && (
-              <VoicePlayer url={msg.mediaUrl} duration={msg.audioDuration} isMine={isMine} />
+              <VoicePlayer
+                msgId={msg.id}
+                url={msg.mediaUrl}
+                duration={msg.audioDuration}
+                isMine={isMine}
+                lang={lang}
+              />
             )}
 
             {/* Text body */}
             {msg.text && !sticker && (
               <p className="whitespace-pre-wrap break-words text-[13.5px] leading-[1.45] sm:text-sm">
-                {renderRichText(msg.text, lang, onMentionClick)}
+                {renderRichText(msg.text, lang, onMentionClick, myUsername)}
               </p>
             )}
 
-            {/* Timestamp + Edited + Pinned + Read Receipts */}
+            {/* Timestamp + Edited + Pinned + Read Receipts + Mobile Quick Menu Trigger */}
             <div
-              className={`mt-1 flex items-center justify-end gap-1 text-[10px] leading-none ${
+              className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] leading-none ${
                 isStickerOnly
                   ? 'rounded-full bg-black/45 px-2 py-0.5 text-white'
                   : 'text-slate-500 dark:text-slate-400'
@@ -549,6 +668,17 @@ export function ChatBubble({
                   )}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenActions(msg);
+                }}
+                aria-label={ar ? 'خيارات الرسالة' : 'Message options'}
+                className="inline-flex h-4 w-4 items-center justify-center rounded opacity-70 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10 lg:hidden"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         </div>
@@ -577,7 +707,6 @@ export function ChatBubble({
           </div>
         )}
 
-        {/* Hidden unused prop reference guard */}
         <span className="hidden">{myUid && ''}</span>
       </div>
     </div>

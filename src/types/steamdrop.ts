@@ -261,8 +261,16 @@ export interface ChatPresence {
 }
 
 export interface ChatModerationConfig {
+  chatEnabled: boolean;
   slowModeSeconds: number;
   blockSuspiciousLinks: boolean;
+  allowImages: boolean;
+  allowVoice: boolean;
+  allowStickers: boolean;
+  allowMemberDelete: boolean;
+  allowMemberEdit: boolean;
+  maxMessageLength: number;
+  noticeText: string;
   updatedBy: string;
   updatedAt: string;
 }

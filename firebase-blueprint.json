@@ -408,11 +408,19 @@
     },
     "ChatModerationConfig": {
       "title": "ChatModerationConfig",
-      "description": "Admin-controlled community chat slow mode and suspicious link filter settings",
+      "description": "Admin-controlled community chat settings, slow mode, media toggles, and suspicious link filter",
       "type": "object",
       "properties": {
+        "chatEnabled": { "type": "boolean" },
         "slowModeSeconds": { "type": "number" },
         "blockSuspiciousLinks": { "type": "boolean" },
+        "allowImages": { "type": "boolean" },
+        "allowVoice": { "type": "boolean" },
+        "allowStickers": { "type": "boolean" },
+        "allowMemberDelete": { "type": "boolean" },
+        "allowMemberEdit": { "type": "boolean" },
+        "maxMessageLength": { "type": "number" },
+        "noticeText": { "type": "string", "maxLength": 300 },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

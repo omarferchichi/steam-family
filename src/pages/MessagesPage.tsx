@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
+  AtSign,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -43,15 +44,18 @@ import {
 } from '../lib/api';
 import { isOwnerEmail } from '../lib/firebase';
 import {
+  DEFAULT_CHAT_MODERATION_CONFIG,
   deleteDirectMessage,
   deleteGroupMsg,
   editDirectMessage,
   editGroupMessage,
   ensureDirectThread,
+  findRichChatMemberByName,
   getDirectThreadId,
   liftChatSanction,
   loadOlderDirectMessages,
   loadOlderGroupMessages,
+  loadRichChatMemberById,
   loadRichChatMembersMap,
   markDirectThreadRead,
   saveChatModeration,
@@ -96,6 +100,7 @@ interface MessagesPageProps {
   user: AuthUser;
   lang?: Lang;
   initialRecipient?: string;
+  initialRecipientUid?: string | null;
   defaultTab?: 'group' | 'direct';
   onTabReset?: () => void;
   onBack?: () => void;
@@ -110,6 +115,7 @@ export function MessagesPage({
   user,
   lang = 'en',
   initialRecipient,
+  initialRecipientUid,
   defaultTab = 'group',
   onTabReset,
   onBack,
@@ -142,6 +148,7 @@ export function MessagesPage({
 
   // Direct Threads & active DM state
   const [directThreads, setDirectThreads] = useState<DirectThread[]>([]);
+  const [pendingThread, setPendingThread] = useState<DirectThread | null>(null);
   const [liveDmMsgs, setLiveDmMsgs] = useState<DirectThreadMessage[]>([]);
   const [olderDmMsgs, setOlderDmMsgs] = useState<DirectThreadMessage[]>([]);
   const [dmOldestDoc, setDmOldestDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -154,12 +161,7 @@ export function MessagesPage({
   const lastTypingWriteRef = useRef(0);
 
   // Moderation & Sanctions
-  const [modConfig, setModConfig] = useState<ChatModerationConfig>({
-    slowModeSeconds: 0,
-    blockSuspiciousLinks: true,
-    updatedBy: 'system',
-    updatedAt: '',
-  });
+  const [modConfig, setModConfig] = useState<ChatModerationConfig>(DEFAULT_CHAT_MODERATION_CONFIG);
   const [mySanction, setMySanction] = useState<ChatSanction | null>(null);
   const [allSanctions, setAllSanctions] = useState<ChatSanction[]>([]);
   const [reports, setReports] = useState<ChatReport[]>([]);
@@ -182,6 +184,7 @@ export function MessagesPage({
   const [searchIndex, setSearchIndex] = useState(0);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [externalMention, setExternalMention] = useState<{ username: string; nonce: number } | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'err' } | null>(null);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
 
@@ -269,26 +272,103 @@ export function MessagesPage({
     return () => window.clearInterval(interval);
   }, [user, activeRoom]);
 
-  // Open specific DM if navigated via "Message Publisher" button
+  // Load single member into cache when opening member card if missing
   useEffect(() => {
-    if (defaultTab !== 'direct' || !initialRecipient || membersList.length === 0) return;
-    const match = membersList.find(
-      (m) =>
-        m.username.toLowerCase() === initialRecipient.toLowerCase() ||
-        (m.displayName || '').toLowerCase() === initialRecipient.toLowerCase()
-    );
-    if (match && match.uid !== user.id) {
-      void ensureDirectThread(user, match.uid, match.displayName || match.username)
-        .then((threadId) => {
-          setActiveRoom(threadId);
-          setMobileView('room');
-          onTabReset?.();
-        })
-        .catch(() => onTabReset?.());
-    } else {
+    if (!memberCardUid || memberCardUid === user.id || membersMap.has(memberCardUid)) return;
+    let active = true;
+    void loadRichChatMemberById(memberCardUid).then((fetched) => {
+      if (!active || !fetched) return;
+      setMembersMap((prev) => {
+        const next = new Map(prev);
+        next.set(fetched.uid, fetched);
+        return next;
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [memberCardUid, membersMap, user.id]);
+
+  // Open specific DM if navigated via "Message Publisher" or profile Message button
+  useEffect(() => {
+    if (defaultTab !== 'direct') return;
+    if (!initialRecipientUid && !initialRecipient) {
+      setMobileView('list');
       onTabReset?.();
+      return;
     }
-  }, [defaultTab, initialRecipient, membersList, user, onTabReset]);
+    let cancelled = false;
+    const resolveAndOpen = async () => {
+      try {
+        let targetUid = initialRecipientUid && initialRecipientUid !== user.id ? initialRecipientUid : '';
+        let targetName = (initialRecipient || '').trim();
+
+        if (targetUid) {
+          const cached = membersMap.get(targetUid) || (await loadRichChatMemberById(targetUid));
+          if (cached) {
+            targetName = cached.displayName || cached.username;
+            setMembersMap((prev) => {
+              const next = new Map(prev);
+              next.set(cached.uid, cached);
+              return next;
+            });
+          }
+        } else if (targetName) {
+          const localMatch = membersList.find(
+            (m) =>
+              m.uid !== user.id &&
+              (m.username.toLowerCase() === targetName.toLowerCase() ||
+                (m.displayName || '').toLowerCase() === targetName.toLowerCase())
+          );
+          if (localMatch) {
+            targetUid = localMatch.uid;
+            targetName = localMatch.displayName || localMatch.username;
+          } else {
+            const cloudMatch = await findRichChatMemberByName(targetName);
+            if (cloudMatch && cloudMatch.uid !== user.id) {
+              targetUid = cloudMatch.uid;
+              targetName = cloudMatch.displayName || cloudMatch.username;
+              setMembersMap((prev) => {
+                const next = new Map(prev);
+                next.set(cloudMatch.uid, cloudMatch);
+                return next;
+              });
+            }
+          }
+        }
+
+        if (cancelled) return;
+        if (targetUid && targetUid !== user.id) {
+          const thread = await ensureDirectThread(user, targetUid, targetName || 'Member');
+          if (cancelled) return;
+          setPendingThread(thread);
+          setActiveRoom(thread.id);
+          setMobileView('room');
+        } else {
+          setMobileView('list');
+          showToast(
+            ar ? 'تعذّر العثور على هذا العضو لبدء محادثة خاصة.' : 'Could not find member for direct chat.',
+            'err'
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setMobileView('list');
+          showToast(
+            extractFriendlyErr(err, ar ? 'تعذّر فتح المحادثة الخاصة.' : 'Could not open DM.'),
+            'err'
+          );
+        }
+      } finally {
+        if (!cancelled) onTabReset?.();
+      }
+    };
+    void resolveAndOpen();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultTab, initialRecipientUid, initialRecipient, user.id]);
 
   // Subscribe to active DM room messages & reactions
   useEffect(() => {
@@ -316,10 +396,13 @@ export function MessagesPage({
     };
   }, [activeRoom]);
 
-  const activeThread = useMemo(
-    () => (!activeRoom || activeRoom === 'group' ? null : directThreads.find((t) => t.id === activeRoom) || null),
-    [activeRoom, directThreads]
-  );
+  const activeThread = useMemo(() => {
+    if (!activeRoom || activeRoom === 'group') return null;
+    return (
+      directThreads.find((t) => t.id === activeRoom) ||
+      (pendingThread?.id === activeRoom ? pendingThread : null)
+    );
+  }, [activeRoom, directThreads, pendingThread]);
 
   // Merge older + live messages deduplicated by id
   const mergedGroupMsgs = useMemo<UnifiedChatMsg[]>(() => {
@@ -536,8 +619,33 @@ export function MessagesPage({
     void writeChatPresence(user, activeRoom, 0);
   };
 
+  const extractFriendlyErr = (err: unknown, fallback: string): string => {
+    const raw = err instanceof Error ? err.message : String(err || '');
+    if (!raw) return fallback;
+    if (raw.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(raw) as { error?: string };
+        if (parsed.error?.toLowerCase().includes('permission')) {
+          return ar
+            ? 'لا توجد صلاحية لإتمام العملية (تأكد من تفعيل البريد أو إعدادات الإدارة).'
+            : 'Permission denied. Please verify your email or chat permissions.';
+        }
+        return parsed.error || fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    return raw;
+  };
+
+  const canModifyGroup = activeRoom !== 'group' || isAdmin || modConfig.chatEnabled;
+
   // Send handlers
   const handleSendText = async (cleaned: string) => {
+    if (!canModifyGroup) {
+      showToast(ar ? 'الدردشة الجماعية مغلقة مؤقتاً.' : 'Group chat is paused.', 'err');
+      return;
+    }
     // Suspicious link filter (Group chat, non-admins)
     if (activeRoom === 'group' && modConfig.blockSuspiciousLinks && !isAdmin) {
       const bad = findSuspiciousLinks(cleaned);
@@ -549,13 +657,22 @@ export function MessagesPage({
         return;
       }
     }
+    const maxLen = activeRoom === 'group' && !isAdmin ? modConfig.maxMessageLength || 1200 : 1200;
+    const bounded = cleaned.slice(0, maxLen);
+
     setSending(true);
     try {
       if (editTarget) {
         if (activeRoom === 'group') {
-          await editGroupMessage(editTarget.id, cleaned);
+          await editGroupMessage(editTarget.id, bounded);
+          setOlderGroupMsgs((prev) =>
+            prev.map((m) => (m.id === editTarget.id ? { ...m, text: bounded, edited: true } : m))
+          );
         } else {
-          await editDirectMessage(activeRoom, editTarget.id, cleaned);
+          await editDirectMessage(activeRoom, editTarget.id, bounded);
+          setOlderDmMsgs((prev) =>
+            prev.map((m) => (m.id === editTarget.id ? { ...m, text: bounded, edited: true } : m))
+          );
         }
         setEditTarget(null);
         showToast(ar ? 'تم تعديل الرسالة.' : 'Message edited.');
@@ -569,22 +686,26 @@ export function MessagesPage({
           }
         : {};
       if (activeRoom === 'group') {
-        await sendRichGroupMessage(user, { msgType: 'text', text: cleaned, ...replyMeta });
+        await sendRichGroupMessage(user, { msgType: 'text', text: bounded, ...replyMeta });
       } else if (activeThread) {
-        await sendDirectMessage(activeThread, user, { msgType: 'text', text: cleaned, ...replyMeta });
+        await sendDirectMessage(activeThread, user, { msgType: 'text', text: bounded, ...replyMeta });
       }
       setReplyTo(null);
       markSlowSent();
       nearBottomRef.current = true;
       window.setTimeout(() => scrollToBottom(true), 40);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : ar ? 'فشل الإرسال.' : 'Send failed.', 'err');
+      showToast(extractFriendlyErr(err, ar ? 'فشل الإرسال.' : 'Send failed.'), 'err');
     } finally {
       setSending(false);
     }
   };
 
   const handleSendImage = async (dataUrl: string, caption: string) => {
+    if (!canModifyGroup || (activeRoom === 'group' && !isAdmin && !modConfig.allowImages)) {
+      showToast(ar ? 'إرسال الصور معطّل حالياً في المجموعة.' : 'Images are currently disabled in group chat.', 'err');
+      return;
+    }
     setSending(true);
     try {
       const replyMeta = replyTo
@@ -602,44 +723,110 @@ export function MessagesPage({
       setReplyTo(null);
       markSlowSent();
       nearBottomRef.current = true;
+      window.setTimeout(() => scrollToBottom(true), 60);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : ar ? 'فشل إرسال الصورة.' : 'Image send failed.', 'err');
+      showToast(extractFriendlyErr(err, ar ? 'فشل إرسال الصورة.' : 'Image send failed.'), 'err');
     } finally {
       setSending(false);
     }
   };
 
   const handleSendVoice = async (dataUrl: string, durationSec: number) => {
+    if (!canModifyGroup || (activeRoom === 'group' && !isAdmin && !modConfig.allowVoice)) {
+      showToast(ar ? 'الرسائل الصوتية معطّلة حالياً في المجموعة.' : 'Voice notes are currently disabled in group chat.', 'err');
+      return;
+    }
     setSending(true);
     try {
+      const replyMeta = replyTo
+        ? {
+            replyToId: replyTo.id,
+            replyToName: (replyTo.displayName || replyTo.username).slice(0, 32),
+            replyToText: getMsgPreview(replyTo.text, replyTo.msgType, lang).slice(0, 120),
+          }
+        : {};
       if (activeRoom === 'group') {
-        await sendRichGroupMessage(user, { msgType: 'voice', text: '', mediaUrl: dataUrl, audioDuration: durationSec });
+        await sendRichGroupMessage(user, {
+          msgType: 'voice',
+          text: '',
+          mediaUrl: dataUrl,
+          audioDuration: durationSec,
+          ...replyMeta,
+        });
       } else if (activeThread) {
-        await sendDirectMessage(activeThread, user, { msgType: 'voice', text: '', mediaUrl: dataUrl, audioDuration: durationSec });
+        await sendDirectMessage(activeThread, user, {
+          msgType: 'voice',
+          text: '',
+          mediaUrl: dataUrl,
+          audioDuration: durationSec,
+          ...replyMeta,
+        });
       }
+      setReplyTo(null);
       markSlowSent();
       nearBottomRef.current = true;
-    } catch {
-      showToast(ar ? 'فشل إرسال الصوت.' : 'Voice send failed.', 'err');
+      window.setTimeout(() => scrollToBottom(true), 60);
+    } catch (err) {
+      showToast(extractFriendlyErr(err, ar ? 'فشل إرسال الصوت.' : 'Voice send failed.'), 'err');
     } finally {
       setSending(false);
     }
   };
 
   const handleSendSticker = async (stickerId: string) => {
+    if (!canModifyGroup || (activeRoom === 'group' && !isAdmin && !modConfig.allowStickers)) {
+      showToast(ar ? 'الملصقات معطّلة حالياً في المجموعة.' : 'Stickers are currently disabled in group chat.', 'err');
+      return;
+    }
     setSending(true);
     try {
+      const replyMeta = replyTo
+        ? {
+            replyToId: replyTo.id,
+            replyToName: (replyTo.displayName || replyTo.username).slice(0, 32),
+            replyToText: getMsgPreview(replyTo.text, replyTo.msgType, lang).slice(0, 120),
+          }
+        : {};
       if (activeRoom === 'group') {
-        await sendRichGroupMessage(user, { msgType: 'sticker', text: '', stickerId });
+        await sendRichGroupMessage(user, { msgType: 'sticker', text: '', stickerId, ...replyMeta });
       } else if (activeThread) {
-        await sendDirectMessage(activeThread, user, { msgType: 'sticker', text: '', stickerId });
+        await sendDirectMessage(activeThread, user, { msgType: 'sticker', text: '', stickerId, ...replyMeta });
       }
+      setReplyTo(null);
       markSlowSent();
       nearBottomRef.current = true;
-    } catch {
-      showToast(ar ? 'فشل إرسال الملصق.' : 'Sticker send failed.', 'err');
+      window.setTimeout(() => scrollToBottom(true), 60);
+    } catch (err) {
+      showToast(extractFriendlyErr(err, ar ? 'فشل إرسال الملصق.' : 'Sticker send failed.'), 'err');
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleDeleteMsg = async (target: UnifiedChatMsg) => {
+    const allowed =
+      activeRoom === 'group'
+        ? isAdmin || (target.uid === user.id && modConfig.allowMemberDelete)
+        : target.uid === user.id;
+    if (!allowed) {
+      showToast(ar ? 'حذف الرسائل غير مسموح حالياً.' : 'Deleting messages is disabled.', 'err');
+      return;
+    }
+    try {
+      if (activeRoom === 'group') {
+        await deleteGroupMsg(target.id);
+        setLiveGroupMsgs((prev) => prev.filter((m) => m.id !== target.id));
+        setOlderGroupMsgs((prev) => prev.filter((m) => m.id !== target.id));
+      } else {
+        await deleteDirectMessage(activeRoom, target.id);
+        setLiveDmMsgs((prev) => prev.filter((m) => m.id !== target.id));
+        setOlderDmMsgs((prev) => prev.filter((m) => m.id !== target.id));
+      }
+      if (editTarget?.id === target.id) setEditTarget(null);
+      if (replyTo?.id === target.id) setReplyTo(null);
+      showToast(ar ? 'تم حذف الرسالة.' : 'Message deleted.');
+    } catch (err) {
+      showToast(extractFriendlyErr(err, ar ? 'تعذّر حذف الرسالة.' : 'Delete failed.'), 'err');
     }
   };
 
@@ -661,11 +848,21 @@ export function MessagesPage({
     setMemberCardUid(null);
     setNewDmOpen(false);
     try {
-      const tid = await ensureDirectThread(user, member.uid, member.displayName || member.username);
-      setActiveRoom(tid);
+      setMembersMap((prev) => {
+        if (prev.has(member.uid)) return prev;
+        const next = new Map(prev);
+        next.set(member.uid, member);
+        return next;
+      });
+      const thread = await ensureDirectThread(user, member.uid, member.displayName || member.username);
+      setPendingThread(thread);
+      setActiveRoom(thread.id);
       setMobileView('room');
-    } catch {
-      showToast(ar ? 'تعذّر فتح المحادثة الخاصة.' : 'Could not open DM.', 'err');
+    } catch (err) {
+      showToast(
+        extractFriendlyErr(err, ar ? 'تعذّر فتح المحادثة الخاصة.' : 'Could not open DM.'),
+        'err'
+      );
     }
   };
 
@@ -724,17 +921,60 @@ export function MessagesPage({
             role: user.role,
             plan: user.plan,
           }
-        : {
-            uid: memberCardUid,
-            username: 'Member',
-            xp: 0,
-            level: 1,
-            role: 'user' as const,
-            plan: 'free' as const,
-          })
+        : (() => {
+            const msgMeta = [...liveGroupMsgs, ...olderGroupMsgs].find((m) => m.uid === memberCardUid);
+            return {
+              uid: memberCardUid,
+              username: msgMeta?.username || 'Member',
+              displayName: msgMeta?.displayName,
+              nameColor: msgMeta?.nameColor,
+              badge: msgMeta?.badge,
+              xp: 0,
+              level: 1,
+              role: msgMeta?.role || ('user' as const),
+              plan: msgMeta?.plan || ('free' as const),
+            };
+          })())
     : null;
 
-  const filteredMembersForNewDm = membersList.filter((m) => {
+  const allKnownMembers = useMemo(() => {
+    const map = new Map<string, RichChatMember>(membersMap);
+    for (const m of liveGroupMsgs) {
+      if (m.uid && !map.has(m.uid)) {
+        map.set(m.uid, {
+          uid: m.uid,
+          username: m.username,
+          displayName: m.displayName,
+          nameColor: m.nameColor,
+          badge: m.badge,
+          xp: 0,
+          level: 1,
+          role: m.role,
+          plan: m.plan,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [membersMap, liveGroupMsgs]);
+
+  const recentSpeakerUids = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (let i = liveGroupMsgs.length - 1; i >= 0; i--) {
+      const uid = liveGroupMsgs[i].uid;
+      if (uid && !seen.has(uid)) {
+        seen.add(uid);
+        out.push(uid);
+      }
+    }
+    return out;
+  }, [liveGroupMsgs]);
+
+  const triggerExternalMention = useCallback((username: string) => {
+    setExternalMention({ username, nonce: Date.now() });
+  }, []);
+
+  const filteredMembersForNewDm = allKnownMembers.filter((m) => {
     if (m.uid === user.id) return false;
     const q = listFilter.trim().toLowerCase();
     if (!q) return true;
@@ -1253,6 +1493,14 @@ export function MessagesPage({
           </div>
         )}
 
+        {/* Admin Group Notice Banner */}
+        {activeRoom === 'group' && modConfig.noticeText.trim() && (
+          <div className="flex shrink-0 items-center gap-2 border-b border-[#14C8A5]/25 bg-[#14C8A5]/10 px-3 py-1.5 text-xs font-semibold text-[#0F766E] dark:text-[#7CF4DC]">
+            <Shield className="h-3.5 w-3.5 shrink-0 text-[#14C8A5]" />
+            <p className="truncate">{modConfig.noticeText}</p>
+          </div>
+        )}
+
         {/* Slim Pinned Message Bar */}
         {latestPinned && (
           <button
@@ -1353,8 +1601,14 @@ export function MessagesPage({
                     isLastInGroup={!sameNext}
                     isHighlighted={highlightedId === msg.id}
                     isGroupChat={activeRoom === 'group'}
+                    canDelete={
+                      activeRoom === 'group'
+                        ? isAdmin || (msg.uid === user.id && modConfig.allowMemberDelete)
+                        : msg.uid === user.id
+                    }
                     member={membersMap.get(msg.uid)}
                     myUid={user.id}
+                    myUsername={user.username}
                     reactions={reactionsByMsg.get(msg.id) || []}
                     onOpenMember={(uid) => setMemberCardUid(uid)}
                     onReply={(m) => {
@@ -1362,14 +1616,28 @@ export function MessagesPage({
                       setReplyTo(m);
                     }}
                     onOpenActions={(m) => setActionMsg(m)}
+                    onQuickDelete={(m) => void handleDeleteMsg(m)}
                     onToggleReaction={(id, emoji) => void handleToggleReaction(id, emoji)}
                     onJumpToMsg={jumpToMsg}
                     onPreviewImage={(url) => setLightboxUrl(url)}
                     onMentionClick={(uname) => {
-                      const found = membersList.find(
+                      const found = allKnownMembers.find(
                         (m) => m.username.toLowerCase() === uname.toLowerCase()
                       );
-                      if (found) setMemberCardUid(found.uid);
+                      if (found) {
+                        setMemberCardUid(found.uid);
+                      } else {
+                        void findRichChatMemberByName(uname).then((remote) => {
+                          if (remote) {
+                            setMembersMap((prev) => {
+                              const next = new Map(prev);
+                              next.set(remote.uid, remote);
+                              return next;
+                            });
+                            setMemberCardUid(remote.uid);
+                          }
+                        });
+                      }
                     }}
                   />
                 </div>
@@ -1407,13 +1675,22 @@ export function MessagesPage({
         {/* Composer */}
         <ChatComposer
           lang={lang}
-          members={membersList}
+          members={allKnownMembers}
           onlineUids={onlineUids}
+          myUid={user.id}
+          isGroupChat={activeRoom === 'group'}
+          recentSpeakerUids={recentSpeakerUids}
+          externalMention={externalMention}
           replyTo={replyTo}
           editTarget={editTarget}
           slowModeRemaining={slowModeRemaining}
           activeSanction={activeRoom === 'group' ? mySanction : null}
           sending={sending}
+          chatDisabled={activeRoom === 'group' && !isAdmin && !modConfig.chatEnabled}
+          allowImages={activeRoom !== 'group' || isAdmin || modConfig.allowImages}
+          allowVoice={activeRoom !== 'group' || isAdmin || modConfig.allowVoice}
+          allowStickers={activeRoom !== 'group' || isAdmin || modConfig.allowStickers}
+          maxLength={activeRoom === 'group' && !isAdmin ? modConfig.maxMessageLength : 1200}
           onCancelReply={() => setReplyTo(null)}
           onCancelEdit={() => setEditTarget(null)}
           onSendText={handleSendText}
@@ -1456,6 +1733,66 @@ export function MessagesPage({
             </div>
 
             <div className="grid grid-cols-1 gap-0.5 text-sm font-bold">
+              {actionMsg.uid !== user.id && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = actionMsg;
+                      setActionMsg(null);
+                      const cached = membersMap.get(target.uid);
+                      const fallbackMember: RichChatMember = cached || {
+                        uid: target.uid,
+                        username: target.username,
+                        displayName: target.displayName,
+                        nameColor: target.nameColor,
+                        badge: target.badge,
+                        xp: 0,
+                        level: 1,
+                        role: target.role,
+                        plan: target.plan,
+                      };
+                      void handleStartDm(fallbackMember);
+                    }}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-start text-[#0D9488] hover:bg-[#14C8A5]/10 dark:text-[#45E6C6]"
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    {ar
+                      ? `مراسلة ${actionMsg.displayName || actionMsg.username}`
+                      : `Message ${actionMsg.displayName || actionMsg.username}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const uid = actionMsg.uid;
+                      setActionMsg(null);
+                      setMemberCardUid(uid);
+                    }}
+                    className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                  >
+                    <Users className="h-4 w-4 text-sky-400" />
+                    {ar ? 'ملف العضو' : 'Member profile'}
+                  </button>
+                  {activeRoom === 'group' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = actionMsg;
+                        setActionMsg(null);
+                        const cached = membersMap.get(target.uid);
+                        triggerExternalMention(cached?.username || target.username);
+                      }}
+                      className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                    >
+                      <AtSign className="h-4 w-4 text-[#F5B731]" />
+                      {ar
+                        ? `منشن @${membersMap.get(actionMsg.uid)?.username || actionMsg.username}`
+                        : `Mention @${membersMap.get(actionMsg.uid)?.username || actionMsg.username}`}
+                    </button>
+                  )}
+                </>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -1496,7 +1833,10 @@ export function MessagesPage({
                 {ar ? 'إعادة توجيه' : 'Forward'}
               </button>
 
-              {actionMsg.uid === user.id && actionMsg.msgType !== 'voice' && actionMsg.msgType !== 'sticker' && (
+              {actionMsg.uid === user.id &&
+                actionMsg.msgType !== 'voice' &&
+                actionMsg.msgType !== 'sticker' &&
+                (activeRoom !== 'group' || isAdmin || modConfig.allowMemberEdit) && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1518,7 +1858,10 @@ export function MessagesPage({
                     const target = actionMsg;
                     setActionMsg(null);
                     void togglePinGroupMessage(target.id, !target.pinned)
-                      .then(() =>
+                      .then(() => {
+                        setOlderGroupMsgs((prev) =>
+                          prev.map((m) => (m.id === target.id ? { ...m, pinned: !target.pinned } : m))
+                        );
                         showToast(
                           !target.pinned
                             ? ar
@@ -1527,9 +1870,9 @@ export function MessagesPage({
                             : ar
                             ? 'تم إلغاء التثبيت.'
                             : 'Message unpinned.'
-                        )
-                      )
-                      .catch(() => showToast(ar ? 'فشل التثبيت.' : 'Pin failed.', 'err'));
+                        );
+                      })
+                      .catch((err) => showToast(extractFriendlyErr(err, ar ? 'فشل التثبيت.' : 'Pin failed.'), 'err'));
                   }}
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                 >
@@ -1557,19 +1900,15 @@ export function MessagesPage({
                 </button>
               )}
 
-              {(actionMsg.uid === user.id || (activeRoom === 'group' && isAdmin)) && (
+              {(activeRoom === 'group'
+                ? isAdmin || (actionMsg.uid === user.id && modConfig.allowMemberDelete)
+                : actionMsg.uid === user.id) && (
                 <button
                   type="button"
                   onClick={() => {
                     const target = actionMsg;
                     setActionMsg(null);
-                    const p =
-                      activeRoom === 'group'
-                        ? deleteGroupMsg(target.id)
-                        : deleteDirectMessage(activeRoom, target.id);
-                    void p
-                      .then(() => showToast(ar ? 'تم حذف الرسالة.' : 'Message deleted.'))
-                      .catch(() => showToast(ar ? 'تعذّر الحذف.' : 'Delete failed.', 'err'));
+                    void handleDeleteMsg(target);
                   }}
                   className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-start text-rose-500 hover:bg-rose-500/10"
                 >
@@ -1683,6 +2022,14 @@ export function MessagesPage({
           activeSanction={allSanctions.find((s) => s.uid === activeMemberForCard.uid) || null}
           onClose={() => setMemberCardUid(null)}
           onStartDm={(m) => void handleStartDm(m)}
+          onMention={
+            activeRoom === 'group'
+              ? (uname) => {
+                  setMemberCardUid(null);
+                  triggerExternalMention(uname);
+                }
+              : undefined
+          }
           onOpenProfile={(uid) => {
             setMemberCardUid(null);
             onOpenProfile?.(uid);

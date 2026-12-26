@@ -92,12 +92,15 @@ export function findSuspiciousLinks(text: string): string[] {
 }
 
 // ---------------- Image Compression (Canvas -> compact WebP/JPEG data URL) ----------------
-export async function compressImageForChat(file: File, maxDim = 960, maxChars = 360000): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Please choose a valid image file.');
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|jfif)$/i;
+
+export async function compressImageForChat(file: File, maxDim = 1080, maxChars = 420000): Promise<string> {
+  const looksLikeImage = file.type.startsWith('image/') || (!file.type && IMAGE_EXT_RE.test(file.name || ''));
+  if (!looksLikeImage) {
+    throw new Error('Please choose a valid image file (PNG, JPG, WebP, or GIF).');
   }
-  // Keep small animated GIFs intact up to 340KB
-  if (file.type === 'image/gif' && file.size <= 250 * 1024) {
+  // Keep small animated GIFs intact
+  if ((file.type === 'image/gif' || /\.gif$/i.test(file.name || '')) && file.size <= 280 * 1024) {
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result || ''));
@@ -112,19 +115,23 @@ export async function compressImageForChat(file: File, maxDim = 960, maxChars = 
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Could not decode image.'));
+      el.onerror = () => reject(new Error('Could not decode image. Try PNG or JPG.'));
       el.src = objectUrl;
     });
 
-    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    if (!img.width || !img.height) {
+      throw new Error('Invalid image dimensions.');
+    }
+
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
     let w = Math.max(1, Math.round(img.width * scale));
     let h = Math.max(1, Math.round(img.height * scale));
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable.');
 
-    const qualities = [0.78, 0.62, 0.48, 0.36];
-    for (let pass = 0; pass < 3; pass++) {
+    const qualities = [0.82, 0.68, 0.54, 0.4];
+    for (let pass = 0; pass < 4; pass++) {
       canvas.width = w;
       canvas.height = h;
       ctx.clearRect(0, 0, w, h);
@@ -136,12 +143,34 @@ export async function compressImageForChat(file: File, maxDim = 960, maxChars = 
         }
         if (out.length <= maxChars) return out;
       }
-      w = Math.max(240, Math.round(w * 0.72));
-      h = Math.max(240, Math.round(h * 0.72));
+      w = Math.max(200, Math.round(w * 0.72));
+      h = Math.max(200, Math.round(h * 0.72));
     }
     throw new Error('Image is too large even after compression.');
   } finally {
     URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export function dataUrlToObjectUrl(dataUrl: string): { url: string; revoke: boolean } {
+  if (!dataUrl.startsWith('data:')) {
+    return { url: dataUrl, revoke: false };
+  }
+  try {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return { url: dataUrl, revoke: false };
+    const header = dataUrl.slice(5, commaIdx);
+    const base64 = dataUrl.slice(commaIdx + 1);
+    const mime = header.split(';')[0] || 'audio/webm';
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mime });
+    return { url: URL.createObjectURL(blob), revoke: true };
+  } catch {
+    return { url: dataUrl, revoke: false };
   }
 }
 

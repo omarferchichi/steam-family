@@ -90,7 +90,8 @@ export default function App() {
   const [profileReturnPage, setProfileReturnPage] = useState<AppPage>('home');
   const [drops, setDrops] = useState<DropItem[]>([]);
   const [dropsLoading, setDropsLoading] = useState(false);
-  const [messageRecipient, setMessageRecipient] = useState('Omar');
+  const [messageRecipient, setMessageRecipient] = useState('');
+  const [messageRecipientUid, setMessageRecipientUid] = useState<string | null>(null);
   const [openDirectChat, setOpenDirectChat] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [earnNotice, setEarnNotice] = useState<string | null>(null);
@@ -880,8 +881,9 @@ export default function App() {
             onUserUpdated={handleUserUpdated}
             onDropLikeSynced={handleDropLikeSynced}
             onDropViewSynced={handleDropViewSynced}
-            onMessagePublisher={(name) => {
+            onMessagePublisher={(name, uid) => {
               setMessageRecipient(name);
+              setMessageRecipientUid(uid || null);
               setOpenDirectChat(true);
               navigate('messages');
             }}
@@ -972,6 +974,12 @@ export default function App() {
               setSelectedDropId(drop.id);
               navigate('detail');
             }}
+            onMessageUser={(name, uid) => {
+              setMessageRecipient(name);
+              setMessageRecipientUid(uid);
+              setOpenDirectChat(true);
+              navigate('messages');
+            }}
           />
         )}
         {page === 'edit-profile' && (
@@ -988,8 +996,12 @@ export default function App() {
             user={user}
             lang={lang}
             initialRecipient={messageRecipient}
+            initialRecipientUid={messageRecipientUid}
             defaultTab={openDirectChat ? 'direct' : 'group'}
-            onTabReset={() => setOpenDirectChat(false)}
+            onTabReset={() => {
+              setOpenDirectChat(false);
+              setMessageRecipientUid(null);
+            }}
             onBack={() => navigate('home')}
             onOpenProfile={openUserProfile}
             onUnreadCountChange={(count) => setUnreadMsgs(count)}

@@ -141,33 +141,75 @@ function mapDirectMsgDoc(id: string, d: Record<string, unknown>, pending = false
 }
 
 // ---------------- Rich Public Profiles Cache for Chat ----------------
+function mapPublicProfileToMember(uid: string, data: Record<string, unknown>): RichChatMember {
+  const username = typeof data.username === 'string' && data.username.trim() ? data.username.trim() : 'Member';
+  return {
+    uid,
+    username,
+    displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
+    avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.trim() ? data.avatarUrl : undefined,
+    bannerUrl: typeof data.bannerUrl === 'string' && data.bannerUrl.trim() ? data.bannerUrl : undefined,
+    bannerStyle: typeof data.bannerStyle === 'string' ? data.bannerStyle : undefined,
+    bio: typeof data.bio === 'string' ? data.bio : undefined,
+    nameColor: typeof data.nameColor === 'string' ? data.nameColor : undefined,
+    badge: typeof data.badge === 'string' ? data.badge : undefined,
+    xp: Math.max(0, Number(data.xp) || 0),
+    level: Math.max(1, Number(data.level) || 1),
+    role: safeRole(data.role),
+    plan: safePlan(data.plan),
+  };
+}
+
 export async function loadRichChatMembersMap(): Promise<Map<string, RichChatMember>> {
   const map = new Map<string, RichChatMember>();
   try {
-    const snap = await getDocs(query(collection(db, 'publicProfiles'), limit(200)));
+    const snap = await getDocs(query(collection(db, 'publicProfiles'), limit(500)));
     for (const d of snap.docs) {
-      const data = d.data() as Record<string, unknown>;
-      const username = typeof data.username === 'string' && data.username.trim() ? data.username.trim() : 'Member';
-      map.set(d.id, {
-        uid: d.id,
-        username,
-        displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
-        avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.trim() ? data.avatarUrl : undefined,
-        bannerUrl: typeof data.bannerUrl === 'string' && data.bannerUrl.trim() ? data.bannerUrl : undefined,
-        bannerStyle: typeof data.bannerStyle === 'string' ? data.bannerStyle : undefined,
-        bio: typeof data.bio === 'string' ? data.bio : undefined,
-        nameColor: typeof data.nameColor === 'string' ? data.nameColor : undefined,
-        badge: typeof data.badge === 'string' ? data.badge : undefined,
-        xp: Math.max(0, Number(data.xp) || 0),
-        level: Math.max(1, Number(data.level) || 1),
-        role: safeRole(data.role),
-        plan: safePlan(data.plan),
-      });
+      map.set(d.id, mapPublicProfileToMember(d.id, d.data() as Record<string, unknown>));
     }
   } catch (err) {
     console.warn('loadRichChatMembersMap warning:', err);
   }
   return map;
+}
+
+export async function loadRichChatMemberById(uid: string): Promise<RichChatMember | null> {
+  if (!VALID_ID.test(uid)) return null;
+  try {
+    const snap = await getDoc(doc(db, 'publicProfiles', uid));
+    if (!snap.exists()) return null;
+    return mapPublicProfileToMember(snap.id, snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function findRichChatMemberByName(usernameOrDisplay: string): Promise<RichChatMember | null> {
+  const clean = usernameOrDisplay.trim().replace(/^@/, '').toLowerCase();
+  if (!clean) return null;
+  try {
+    if (/^[a-z0-9._-]{3,24}$/.test(clean)) {
+      const unameSnap = await getDoc(doc(db, 'usernames', clean));
+      if (unameSnap.exists()) {
+        const uid = (unameSnap.data() as Record<string, unknown>).uid;
+        if (typeof uid === 'string' && VALID_ID.test(uid)) {
+          const byId = await loadRichChatMemberById(uid);
+          if (byId) return byId;
+          return {
+            uid,
+            username: clean,
+            xp: 0,
+            level: 1,
+            role: 'user',
+            plan: 'free',
+          };
+        }
+      }
+    }
+  } catch {
+    // ignore fallback miss
+  }
+  return null;
 }
 
 // ---------------- Group Chat Messages (Live + Pagination) ----------------
@@ -311,6 +353,10 @@ export async function sendRichGroupMessage(sender: AuthUser, input: SendRichPayl
 }
 
 export async function editGroupMessage(msgId: string, newText: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) {
+    throw new Error('Please sign in with a verified account.');
+  }
   if (!VALID_ID.test(msgId)) return;
   const text = newText.trim().slice(0, 1200);
   if (!text) return;
@@ -326,6 +372,10 @@ export async function editGroupMessage(msgId: string, newText: string): Promise<
 }
 
 export async function togglePinGroupMessage(msgId: string, pinned: boolean): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !isOwnerEmail(fbUser.email)) {
+    throw new Error('Admin access required.');
+  }
   if (!VALID_ID.test(msgId)) return;
   try {
     await updateDoc(doc(db, 'groupChat', msgId), { pinned });
@@ -335,6 +385,10 @@ export async function togglePinGroupMessage(msgId: string, pinned: boolean): Pro
 }
 
 export async function deleteGroupMsg(msgId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
+    throw new Error('Please sign in first.');
+  }
   if (!VALID_ID.test(msgId)) return;
   try {
     await deleteDoc(doc(db, 'groupChat', msgId));
@@ -433,46 +487,89 @@ export function subscribeMyDirectThreads(
   );
 }
 
+function mapDirectThreadDoc(id: string, d: Record<string, unknown>): DirectThread {
+  const a = typeof d.participantA === 'string' ? d.participantA : '';
+  const b = typeof d.participantB === 'string' ? d.participantB : '';
+  return {
+    id,
+    participants: [a, b] as [string, string],
+    participantA: a,
+    participantB: b,
+    participantAName: typeof d.participantAName === 'string' ? d.participantAName : 'Member',
+    participantBName: typeof d.participantBName === 'string' ? d.participantBName : 'Member',
+    lastText: typeof d.lastText === 'string' ? d.lastText : '',
+    lastSenderUid: typeof d.lastSenderUid === 'string' ? d.lastSenderUid : '',
+    lastMsgType: safeMsgType(d.lastMsgType),
+    unreadA: Math.max(0, Number(d.unreadA) || 0),
+    unreadB: Math.max(0, Number(d.unreadB) || 0),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
 export async function ensureDirectThread(
   me: AuthUser,
   otherUid: string,
   otherName: string
-): Promise<string> {
+): Promise<DirectThread> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified || !VALID_ID.test(otherUid) || fbUser.uid === otherUid) {
-    throw new Error('Cannot start direct conversation.');
+  if (!fbUser || !fbUser.emailVerified) {
+    throw new Error('Please sign in with a verified email to start direct chats.');
+  }
+  if (!VALID_ID.test(otherUid) || fbUser.uid === otherUid) {
+    throw new Error('Cannot start direct conversation with this user.');
   }
   const threadId = getDirectThreadId(fbUser.uid, otherUid);
   const [participantA, participantB] = [fbUser.uid, otherUid].sort();
   const meName = (me.displayName || me.username || 'Member').trim().slice(0, 32) || 'Member';
   const cleanOther = (otherName || 'Member').trim().slice(0, 32) || 'Member';
+  const participantAName = participantA === fbUser.uid ? meName : cleanOther;
+  const participantBName = participantB === fbUser.uid ? meName : cleanOther;
   const ref = doc(db, 'directThreads', threadId);
+  const nowIso = new Date().toISOString();
+
   try {
     const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        participants: [participantA, participantB],
-        participantA,
-        participantB,
-        participantAName: participantA === fbUser.uid ? meName : cleanOther,
-        participantBName: participantB === fbUser.uid ? meName : cleanOther,
-        lastText: '',
-        lastSenderUid: '',
-        lastMsgType: 'text',
-        unreadA: 0,
-        unreadB: 0,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+    if (snap.exists()) {
+      return mapDirectThreadDoc(snap.id, snap.data() as Record<string, unknown>);
     }
+    await setDoc(ref, {
+      participants: [participantA, participantB],
+      participantA,
+      participantB,
+      participantAName,
+      participantBName,
+      lastText: '',
+      lastSenderUid: '',
+      lastMsgType: 'text',
+      unreadA: 0,
+      unreadB: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      id: threadId,
+      participants: [participantA, participantB],
+      participantA,
+      participantB,
+      participantAName,
+      participantBName,
+      lastText: '',
+      lastSenderUid: '',
+      lastMsgType: 'text',
+      unreadA: 0,
+      unreadB: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
   } catch (err) {
-    // Handle race where thread was created right before
+    // Handle race where thread was created concurrently
     const retry = await getDoc(ref).catch(() => null);
-    if (!retry?.exists()) {
-      handleFirestoreError(err, OperationType.WRITE, `directThreads/${threadId}`);
+    if (retry?.exists()) {
+      return mapDirectThreadDoc(retry.id, retry.data() as Record<string, unknown>);
     }
+    handleFirestoreError(err, OperationType.WRITE, `directThreads/${threadId}`);
   }
-  return threadId;
 }
 
 export function subscribeDirectMessages(
@@ -565,6 +662,7 @@ export async function sendDirectMessage(
     : msgType === 'voice'
     ? '🎤 Voice'
     : '✨ Sticker';
+  const senderDisplay = (displayName || username).trim().slice(0, 32) || 'Member';
   await updateDoc(doc(db, 'directThreads', thread.id), {
     lastText: preview,
     lastSenderUid: fbUser.uid,
@@ -572,8 +670,8 @@ export async function sendDirectMessage(
     unreadA: iAmA ? 0 : Math.min(10000, thread.unreadA + 1),
     unreadB: iAmA ? Math.min(10000, thread.unreadB + 1) : 0,
     ...(iAmA
-      ? { participantAName: displayName || username }
-      : { participantBName: displayName || username }),
+      ? { participantAName: senderDisplay }
+      : { participantBName: senderDisplay }),
     updatedAt: serverTimestamp(),
   });
 }
@@ -597,19 +695,62 @@ export async function markDirectThreadRead(thread: DirectThread, myUid: string, 
 }
 
 export async function editDirectMessage(threadId: string, msgId: string, newText: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) throw new Error('Please sign in with a verified account.');
   if (!VALID_ID.test(threadId) || !VALID_ID.test(msgId)) return;
   const text = newText.trim().slice(0, 1200);
   if (!text) return;
-  await updateDoc(doc(db, 'directThreads', threadId, 'messages', msgId), {
-    text,
-    edited: true,
-    editedAt: serverTimestamp(),
-  });
+  try {
+    await updateDoc(doc(db, 'directThreads', threadId, 'messages', msgId), {
+      text,
+      edited: true,
+      editedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `directThreads/${threadId}/messages/${msgId}`);
+  }
 }
 
 export async function deleteDirectMessage(threadId: string, msgId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) throw new Error('Please sign in first.');
   if (!VALID_ID.test(threadId) || !VALID_ID.test(msgId)) return;
-  await deleteDoc(doc(db, 'directThreads', threadId, 'messages', msgId));
+  try {
+    await deleteDoc(doc(db, 'directThreads', threadId, 'messages', msgId));
+    // Refresh thread last message preview if needed
+    const latestSnap = await getDocs(
+      query(collection(db, 'directThreads', threadId, 'messages'), orderBy('createdAt', 'desc'), limit(1))
+    ).catch(() => null);
+    if (latestSnap) {
+      if (latestSnap.empty) {
+        await updateDoc(doc(db, 'directThreads', threadId), {
+          lastText: '',
+          lastSenderUid: '',
+          lastMsgType: 'text',
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      } else {
+        const d = latestSnap.docs[0].data() as Record<string, unknown>;
+        const msgType = safeMsgType(d.msgType);
+        const text = typeof d.text === 'string' ? d.text.trim() : '';
+        const preview = text
+          ? text.slice(0, 160)
+          : msgType === 'image'
+          ? '📷 Photo'
+          : msgType === 'voice'
+          ? '🎤 Voice'
+          : '✨ Sticker';
+        await updateDoc(doc(db, 'directThreads', threadId), {
+          lastText: preview,
+          lastSenderUid: typeof d.uid === 'string' ? d.uid : '',
+          lastMsgType: msgType,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `directThreads/${threadId}/messages/${msgId}`);
+  }
 }
 
 export function subscribeDirectReactions(threadId: string, onItems: (items: ChatReaction[]) => void): () => void {
@@ -698,47 +839,115 @@ export async function writeChatPresence(user: AuthUser, roomId: string, typingUn
 }
 
 // ---------------- Moderation Config, Sanctions & Reports ----------------
+export const DEFAULT_CHAT_MODERATION_CONFIG: ChatModerationConfig = {
+  chatEnabled: true,
+  slowModeSeconds: 0,
+  blockSuspiciousLinks: true,
+  allowImages: true,
+  allowVoice: true,
+  allowStickers: true,
+  allowMemberDelete: true,
+  allowMemberEdit: true,
+  maxMessageLength: 1200,
+  noticeText: '',
+  updatedBy: 'system',
+  updatedAt: '',
+};
+
+function parseChatModerationDoc(d: Record<string, unknown>): ChatModerationConfig {
+  const rawMax = Number(d.maxMessageLength);
+  return {
+    chatEnabled: d.chatEnabled !== false,
+    slowModeSeconds: Math.min(120, Math.max(0, Math.floor(Number(d.slowModeSeconds) || 0))),
+    blockSuspiciousLinks: d.blockSuspiciousLinks !== false,
+    allowImages: d.allowImages !== false,
+    allowVoice: d.allowVoice !== false,
+    allowStickers: d.allowStickers !== false,
+    allowMemberDelete: d.allowMemberDelete !== false,
+    allowMemberEdit: d.allowMemberEdit !== false,
+    maxMessageLength:
+      Number.isFinite(rawMax) && rawMax >= 100 && rawMax <= 1200 ? Math.floor(rawMax) : 1200,
+    noticeText: typeof d.noticeText === 'string' ? d.noticeText.slice(0, 300) : '',
+    updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : 'admin',
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
 export function subscribeChatModeration(onConfig: (cfg: ChatModerationConfig) => void): () => void {
   return onSnapshot(
     doc(db, 'config', 'chatModeration'),
     (snap) => {
       if (!snap.exists()) {
         onConfig({
-          slowModeSeconds: 0,
-          blockSuspiciousLinks: true,
-          updatedBy: 'system',
+          ...DEFAULT_CHAT_MODERATION_CONFIG,
           updatedAt: new Date().toISOString(),
         });
         return;
       }
-      const d = snap.data() as Record<string, unknown>;
-      onConfig({
-        slowModeSeconds: Math.min(60, Math.max(0, Number(d.slowModeSeconds) || 0)),
-        blockSuspiciousLinks: d.blockSuspiciousLinks !== false,
-        updatedBy: typeof d.updatedBy === 'string' ? d.updatedBy : 'admin',
-        updatedAt: toIso(d.updatedAt),
-      });
+      onConfig(parseChatModerationDoc(snap.data() as Record<string, unknown>));
     },
     () => {
       onConfig({
-        slowModeSeconds: 0,
-        blockSuspiciousLinks: true,
-        updatedBy: 'system',
+        ...DEFAULT_CHAT_MODERATION_CONFIG,
         updatedAt: new Date().toISOString(),
       });
     }
   );
 }
 
-export async function saveChatModeration(slowModeSeconds: number, blockSuspiciousLinks: boolean): Promise<void> {
+export async function saveChatModeration(
+  cfgOrSlow: Partial<ChatModerationConfig> | number,
+  blockSuspiciousLinks?: boolean
+): Promise<void> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !isOwnerEmail(fbUser.email)) return;
-  await setDoc(doc(db, 'config', 'chatModeration'), {
-    slowModeSeconds: Math.min(60, Math.max(0, Math.floor(slowModeSeconds))),
-    blockSuspiciousLinks: Boolean(blockSuspiciousLinks),
+  if (!fbUser || !isOwnerEmail(fbUser.email)) {
+    throw new Error('Admin authorization required.');
+  }
+
+  const ref = doc(db, 'config', 'chatModeration');
+  let base: ChatModerationConfig = { ...DEFAULT_CHAT_MODERATION_CONFIG };
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      base = parseChatModerationDoc(snap.data() as Record<string, unknown>);
+    }
+  } catch {
+    // use defaults
+  }
+
+  const merged: ChatModerationConfig =
+    typeof cfgOrSlow === 'number'
+      ? {
+          ...base,
+          slowModeSeconds: cfgOrSlow,
+          blockSuspiciousLinks:
+            typeof blockSuspiciousLinks === 'boolean' ? blockSuspiciousLinks : base.blockSuspiciousLinks,
+        }
+      : {
+          ...base,
+          ...cfgOrSlow,
+        };
+
+  const payload = {
+    chatEnabled: merged.chatEnabled !== false,
+    slowModeSeconds: Math.min(120, Math.max(0, Math.floor(Number(merged.slowModeSeconds) || 0))),
+    blockSuspiciousLinks: merged.blockSuspiciousLinks !== false,
+    allowImages: merged.allowImages !== false,
+    allowVoice: merged.allowVoice !== false,
+    allowStickers: merged.allowStickers !== false,
+    allowMemberDelete: merged.allowMemberDelete !== false,
+    allowMemberEdit: merged.allowMemberEdit !== false,
+    maxMessageLength: Math.min(1200, Math.max(100, Math.floor(Number(merged.maxMessageLength) || 1200))),
+    noticeText: String(merged.noticeText || '').trim().slice(0, 300),
     updatedBy: fbUser.uid,
     updatedAt: serverTimestamp(),
-  });
+  };
+
+  try {
+    await setDoc(ref, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'config/chatModeration');
+  }
 }
 
 export function subscribeMyChatSanction(uid: string, onSanction: (s: ChatSanction | null) => void): () => void {

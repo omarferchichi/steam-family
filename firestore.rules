@@ -602,12 +602,52 @@ service cloud.firestore {
           'slowModeSeconds', 'blockSuspiciousLinks', 'updatedBy', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'slowModeSeconds', 'blockSuspiciousLinks', 'updatedBy', 'updatedAt'
+          'chatEnabled', 'slowModeSeconds', 'blockSuspiciousLinks',
+          'allowImages', 'allowVoice', 'allowStickers',
+          'allowMemberDelete', 'allowMemberEdit', 'maxMessageLength', 'noticeText',
+          'updatedBy', 'updatedAt'
         ])
-        && data.slowModeSeconds is number && data.slowModeSeconds >= 0 && data.slowModeSeconds <= 60
+        && (!('chatEnabled' in data) || data.chatEnabled is bool)
+        && data.slowModeSeconds is number && data.slowModeSeconds >= 0 && data.slowModeSeconds <= 120
         && data.blockSuspiciousLinks is bool
+        && (!('allowImages' in data) || data.allowImages is bool)
+        && (!('allowVoice' in data) || data.allowVoice is bool)
+        && (!('allowStickers' in data) || data.allowStickers is bool)
+        && (!('allowMemberDelete' in data) || data.allowMemberDelete is bool)
+        && (!('allowMemberEdit' in data) || data.allowMemberEdit is bool)
+        && (!('maxMessageLength' in data) || (data.maxMessageLength is number && data.maxMessageLength >= 100 && data.maxMessageLength <= 1200))
+        && (!('noticeText' in data) || (data.noticeText is string && data.noticeText.size() <= 300))
         && isValidId(data.updatedBy)
         && data.updatedAt is timestamp;
+    }
+
+    function hasChatModCfg() {
+      return exists(/databases/$(database)/documents/config/chatModeration);
+    }
+
+    function chatModCfg() {
+      return get(/databases/$(database)/documents/config/chatModeration).data;
+    }
+
+    function canMemberCreateGroupMsg(data) {
+      return (!hasChatModCfg() || !('chatEnabled' in chatModCfg()) || chatModCfg().chatEnabled == true)
+        && (!hasChatModCfg() || !('maxMessageLength' in chatModCfg()) || data.text.size() <= chatModCfg().maxMessageLength)
+        && (
+          !('msgType' in data)
+          || data.msgType == 'text'
+          || (data.msgType == 'image' && (!hasChatModCfg() || !('allowImages' in chatModCfg()) || chatModCfg().allowImages == true))
+          || (data.msgType == 'voice' && (!hasChatModCfg() || !('allowVoice' in chatModCfg()) || chatModCfg().allowVoice == true))
+          || (data.msgType == 'sticker' && (!hasChatModCfg() || !('allowStickers' in chatModCfg()) || chatModCfg().allowStickers == true))
+        );
+    }
+
+    function canMemberEditGroupMsg(data) {
+      return (!hasChatModCfg() || !('allowMemberEdit' in chatModCfg()) || chatModCfg().allowMemberEdit == true)
+        && (!hasChatModCfg() || !('maxMessageLength' in chatModCfg()) || data.text.size() <= chatModCfg().maxMessageLength);
+    }
+
+    function canMemberDeleteGroupMsg() {
+      return !hasChatModCfg() || !('allowMemberDelete' in chatModCfg()) || chatModCfg().allowMemberDelete == true;
     }
 
     function isValidChatSanction(data) {
@@ -1067,6 +1107,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             isNotChatSanctioned(request.auth.uid)
+            && canMemberCreateGroupMsg(incoming())
             && exists(/databases/$(database)/documents/users/$(request.auth.uid))
             && incoming().role == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
             && incoming().plan == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan
@@ -1086,12 +1127,15 @@ service cloud.firestore {
             isVerified()
             && existing().uid == request.auth.uid
             && isNotChatSanctioned(request.auth.uid)
+            && canMemberEditGroupMsg(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'editedAt'])
             && incoming().edited == true
             && incoming().editedAt == request.time
           )
         );
-      allow delete: if isSignedIn() && isValidId(msgId) && (existing().uid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn()
+        && isValidId(msgId)
+        && (isAdmin() || (existing().uid == request.auth.uid && canMemberDeleteGroupMsg()));
     }
 
     // Group chat emoji reactions (signed-in read, verified user controls own reaction only)
@@ -1117,7 +1161,12 @@ service cloud.firestore {
 
     // Private 1-on-1 direct message threads (STRICTLY isolated to the two participants only)
     match /directThreads/{threadId} {
-      allow get: if isSignedIn() && isValidId(threadId) && request.auth.uid in existing().participants;
+      allow get: if isSignedIn()
+        && isValidId(threadId)
+        && (
+          (resource == null && threadId.split('__').size() == 2 && request.auth.uid in threadId.split('__')) ||
+          (resource != null && request.auth.uid in existing().participants)
+        );
       allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
       allow create: if isVerified()
         && isValidId(threadId)

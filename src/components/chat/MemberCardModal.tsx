@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AtSign,
   Ban,
   Crown,
   ExternalLink,
@@ -28,6 +29,7 @@ interface MemberCardModalProps {
   activeSanction?: ChatSanction | null;
   onClose: () => void;
   onStartDm: (member: RichChatMember) => void;
+  onMention?: (username: string) => void;
   onOpenProfile: (uid: string) => void;
   onSanction: (uid: string, username: string, type: 'mute' | 'ban', minutes: number, reason: string) => void;
   onLiftSanction: (uid: string) => void;
@@ -42,6 +44,7 @@ export function MemberCardModal({
   activeSanction,
   onClose,
   onStartDm,
+  onMention,
   onOpenProfile,
   onSanction,
   onLiftSanction,
@@ -165,6 +168,16 @@ export function MemberCardModal({
               <ExternalLink className="h-4 w-4" />
               {ar ? 'عرض الملف' : 'View Profile'}
             </button>
+            {!isMe && onMention && (
+              <button
+                type="button"
+                onClick={() => onMention(member.username)}
+                className="sd-press col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3 py-2 text-xs font-extrabold text-[#0D9488] hover:bg-[#14C8A5]/20 dark:text-[#45E6C6]"
+              >
+                <AtSign className="h-3.5 w-3.5" />
+                {ar ? `منشن @${member.username}` : `Mention @${member.username}`}
+              </button>
+            )}
           </div>
 
           {/* Admin Moderation Controls */}

@@ -54,7 +54,7 @@ interface DropDetailPageProps {
   onUserUpdated: (user: AuthUser) => void;
   onDropLikeSynced?: (dropId: string, liked: boolean, likesCount: number) => void;
   onDropViewSynced?: (dropId: string, views: number) => void;
-  onMessagePublisher: (username: string) => void;
+  onMessagePublisher: (username: string, uid?: string) => void;
   onOpenProfile?: (userId: string) => void;
   onOpenPremium: () => void;
   onOpenEarnPoints?: (reason?: string) => void;
@@ -795,14 +795,16 @@ export function DropDetailPage({
               </p>
             </div>
           </button>
-          <button
-            type="button"
-            onClick={() => onMessagePublisher(drop.publisherName)}
-            title={lang === 'ar' ? 'مراسلة الناشر' : 'Message publisher'}
-            className="sd-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 text-slate-500 hover:border-[#14C8A5] hover:text-[#14C8A5] dark:border-slate-700"
-          >
-            <MessageSquare className="h-4 w-4" />
-          </button>
+          {drop.publisherId !== user.id && (
+            <button
+              type="button"
+              onClick={() => onMessagePublisher(drop.publisherDisplayName || drop.publisherName, drop.publisherId)}
+              title={lang === 'ar' ? 'مراسلة الناشر' : 'Message publisher'}
+              className="sd-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-300 text-slate-500 hover:border-[#14C8A5] hover:text-[#14C8A5] dark:border-slate-700"
+            >
+              <MessageSquare className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {/* Real Steam verification summary */}

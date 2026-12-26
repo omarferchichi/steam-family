@@ -29,8 +29,10 @@ import {
   Clock,
   UserPlus,
   RotateCcw,
+  MessageSquare,
 } from 'lucide-react';
 import type { AuthUser, DropItem, Lang } from '../types/steamdrop';
+import { AdminChatSettingsTab } from '../components/admin/AdminChatSettingsTab';
 import { apiRequest } from '../lib/api';
 import {
   OWNER_EMAIL,
@@ -147,7 +149,7 @@ interface AdminOverview {
   };
 }
 
-type TabId = 'settings' | 'drops' | 'store' | 'giveaways' | 'users';
+type TabId = 'settings' | 'chat' | 'drops' | 'store' | 'giveaways' | 'users';
 
 interface AdminPanelPageProps {
   lang: Lang;
@@ -296,6 +298,7 @@ export function AdminPanelPage({
 }: AdminPanelPageProps) {
   const ar = lang === 'ar';
   const [tab, setTab] = useState<TabId>('settings');
+  const [openChatReportsCount, setOpenChatReportsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -1282,6 +1285,7 @@ export function AdminPanelPage({
 
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'settings', label: ar ? 'الإعدادات' : 'Settings', icon: <Settings className="h-4 w-4" /> },
+    { id: 'chat', label: ar ? 'الشات' : 'Chat', icon: <MessageSquare className="h-4 w-4" /> },
     { id: 'drops', label: ar ? 'الحسابات' : 'Drops', icon: <Package className="h-4 w-4" /> },
     { id: 'store', label: ar ? 'المتجر' : 'Store', icon: <ShoppingBag className="h-4 w-4" /> },
     { id: 'giveaways', label: ar ? 'السحوبات' : 'Giveaways', icon: <Gift className="h-4 w-4" /> },
@@ -1445,6 +1449,15 @@ export function AdminPanelPage({
                 }`}
               >
                 +{userMetrics.new24hCount}
+              </span>
+            )}
+            {item.id === 'chat' && openChatReportsCount > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                  tab === 'chat' ? 'bg-[#0B1120]/20 text-[#0B1120]' : 'bg-rose-500/25 text-rose-400'
+                }`}
+              >
+                {openChatReportsCount}
               </span>
             )}
           </button>
@@ -1820,6 +1833,16 @@ export function AdminPanelPage({
                 )}
               </section>
             </div>
+          )}
+
+          {/* CHAT SETTINGS & MODERATION TAB */}
+          {tab === 'chat' && (
+            <AdminChatSettingsTab
+              lang={lang}
+              users={data.users}
+              onNotice={flash}
+              onOpenReportCountChange={setOpenChatReportsCount}
+            />
           )}
 
           {/* DROPS TAB */}
