@@ -17,6 +17,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, isOwnerEmail, OperationType } from './firebase';
+import { getGroupLastReadMs } from './chatUtils';
 import type {
   AuthUser,
   ChatModerationConfig,
@@ -870,3 +871,52 @@ export async function deleteChatReport(reportId: string): Promise<void> {
   if (!VALID_ID.test(reportId)) return;
   await deleteDoc(doc(db, 'chatReports', reportId));
 }
+
+// ---------------- Lightweight Global Unread Counter ----------------
+export function subscribeUnreadChatCount(
+  myUid: string,
+  onCount: (count: number) => void
+): () => void {
+  if (!VALID_ID.test(myUid)) return () => {};
+  let directUnread = 0;
+  let groupUnread = 0;
+  const emit = () => onCount(directUnread + groupUnread);
+
+  const u1 = onSnapshot(
+    query(
+      collection(db, 'directThreads'),
+      where('participants', 'array-contains', myUid),
+      limit(50)
+    ),
+    (snap) => {
+      directUnread = snap.docs.reduce((acc, d) => {
+        const data = d.data() as Record<string, unknown>;
+        const mine = data.participantA === myUid ? Number(data.unreadA) : Number(data.unreadB);
+        return acc + (Number.isFinite(mine) && mine > 0 ? Math.floor(mine) : 0);
+      }, 0);
+      emit();
+    },
+    () => {}
+  );
+
+  const u2 = onSnapshot(
+    query(collection(db, 'groupChat'), orderBy('createdAt', 'desc'), limit(20)),
+    (snap) => {
+      const lastReadMs = getGroupLastReadMs();
+      groupUnread = snap.docs.filter((d) => {
+        const data = d.data() as Record<string, unknown>;
+        if (data.uid === myUid) return false;
+        const ms = new Date(toIso(data.createdAt)).getTime();
+        return Number.isFinite(ms) && ms > lastReadMs;
+      }).length;
+      emit();
+    },
+    () => {}
+  );
+
+  return () => {
+    u1();
+    u2();
+  };
+}
+

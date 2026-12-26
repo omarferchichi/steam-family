@@ -233,7 +233,7 @@ export function HomePage({
                 <div className="space-y-2">
                   <h1 className="max-w-2xl font-display text-balance text-2xl font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
                     {t.welcomePrefix}{' '}
-                    <span className="bg-gradient-to-r from-[#14C8A5] via-[#38BDF8] to-[#A78BFA] bg-clip-text text-transparent">
+                    <span className="inline-block whitespace-nowrap bg-gradient-to-r from-[#14C8A5] via-[#38BDF8] to-[#A78BFA] bg-clip-text text-transparent">
                       {t.brand}
                     </span>
                   </h1>

@@ -26,6 +26,7 @@ import {
   toggleLikeInFirestore,
   type CloudAppConfig,
 } from './lib/firebase';
+import { subscribeUnreadChatCount } from './lib/chatService';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
@@ -704,6 +705,14 @@ export default function App() {
   }, [user?.id, refreshTotalMembers]);
 
   useEffect(() => {
+    if (!user?.id || page === 'messages') return;
+    const unsub = subscribeUnreadChatCount(user.id, (count) => {
+      setUnreadMsgs(count);
+    });
+    return () => unsub();
+  }, [user?.id, page]);
+
+  useEffect(() => {
     if (user) {
       loadDrops();
     }
@@ -1002,7 +1011,7 @@ export default function App() {
 
       {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <BannerAd lang={lang} />}
       {page !== 'messages' && <Footer onNavigate={navigate} />}
-      {page !== 'messages' && <BottomNav page={page} lang={lang} onNavigate={navigate} />}
+      {page !== 'messages' && <BottomNav page={page} lang={lang} unreadMsgs={unreadMsgs} onNavigate={navigate} />}
       </div>
     </div>
   );

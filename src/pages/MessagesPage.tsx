@@ -119,11 +119,11 @@ export function MessagesPage({
   const ar = lang === 'ar';
   const isAdmin = isOwnerEmail(user.email);
 
-  // Navigation: mobile shows 'list' (Conversations Home) or 'room' (Active Thread)
+  // Navigation: start on Conversations Home ('list') unless jumping straight to a DM
   const [mobileView, setMobileView] = useState<'list' | 'room'>(
-    defaultTab === 'direct' ? 'room' : 'room'
+    defaultTab === 'direct' ? 'room' : 'list'
   );
-  const [activeRoom, setActiveRoom] = useState<string>('group'); // 'group' | directThreadId
+  const [activeRoom, setActiveRoom] = useState<string>(''); // '' | 'group' | directThreadId
   const [listFilter, setListFilter] = useState('');
   const [newDmOpen, setNewDmOpen] = useState(false);
 
@@ -259,10 +259,11 @@ export function MessagesPage({
 
   // Presence heartbeat (every 45s while visible, never spamming)
   useEffect(() => {
-    void writeChatPresence(user, activeRoom, 0);
+    const roomTag = activeRoom || 'lobby';
+    void writeChatPresence(user, roomTag, 0);
     const interval = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void writeChatPresence(user, activeRoom, 0);
+        void writeChatPresence(user, roomTag, 0);
       }
     }, 45_000);
     return () => window.clearInterval(interval);
@@ -298,7 +299,7 @@ export function MessagesPage({
     setEditTarget(null);
     setSearchOpen(false);
     setSearchQuery('');
-    if (activeRoom === 'group') {
+    if (!activeRoom || activeRoom === 'group') {
       setLiveDmMsgs([]);
       setDmReactions([]);
       return;
@@ -316,7 +317,7 @@ export function MessagesPage({
   }, [activeRoom]);
 
   const activeThread = useMemo(
-    () => (activeRoom === 'group' ? null : directThreads.find((t) => t.id === activeRoom) || null),
+    () => (!activeRoom || activeRoom === 'group' ? null : directThreads.find((t) => t.id === activeRoom) || null),
     [activeRoom, directThreads]
   );
 
@@ -335,26 +336,29 @@ export function MessagesPage({
     return Array.from(map.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }, [olderDmMsgs, liveDmMsgs]);
 
-  const messages = activeRoom === 'group' ? mergedGroupMsgs : mergedDmMsgs;
-  const reactions = activeRoom === 'group' ? groupReactions : dmReactions;
+  const messages = !activeRoom ? [] : activeRoom === 'group' ? mergedGroupMsgs : mergedDmMsgs;
+  const reactions = !activeRoom ? [] : activeRoom === 'group' ? groupReactions : dmReactions;
 
-  // Group unread badge calculation + auto-mark read when viewing group
+  // Group unread badge calculation + auto-mark read ONLY when group room is actively opened
+  const isViewingGroupRoom =
+    activeRoom === 'group' && (mobileView === 'room' || (typeof window !== 'undefined' && window.innerWidth >= 1024));
+
   useEffect(() => {
-    if (activeRoom === 'group' && mobileView === 'room' && liveGroupMsgs.length > 0) {
+    if (isViewingGroupRoom && liveGroupMsgs.length > 0) {
       const latestMs = new Date(liveGroupMsgs[liveGroupMsgs.length - 1].createdAt).getTime();
       if (latestMs > groupLastReadMs) {
         setGroupLastReadMs(latestMs);
         setGroupLastReadMsState(latestMs);
       }
     }
-  }, [activeRoom, mobileView, liveGroupMsgs, groupLastReadMs]);
+  }, [isViewingGroupRoom, liveGroupMsgs, groupLastReadMs]);
 
   const groupUnreadCount = useMemo(() => {
-    if (activeRoom === 'group' && mobileView === 'room') return 0;
+    if (isViewingGroupRoom) return 0;
     return liveGroupMsgs.filter(
       (m) => m.uid !== user.id && new Date(m.createdAt).getTime() > groupLastReadMs
     ).length;
-  }, [liveGroupMsgs, groupLastReadMs, user.id, activeRoom, mobileView]);
+  }, [liveGroupMsgs, groupLastReadMs, user.id, isViewingGroupRoom]);
 
   const totalDirectUnread = useMemo(
     () =>
@@ -998,6 +1002,33 @@ export function MessagesPage({
           mobileView === 'list' ? 'hidden lg:flex' : 'flex'
         }`}
       >
+        {!activeRoom ? (
+          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+            <span className="flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-[#14C8A5]/20 to-[#8B5CF6]/20 text-[#14C8A5] ring-1 ring-[#14C8A5]/30">
+              <MessageSquare className="h-8 w-8" />
+            </span>
+            <h2 className="mt-4 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+              {ar ? 'اختر محادثة للبدء' : 'Select a chat to start'}
+            </h2>
+            <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              {ar
+                ? 'يمكنك دخول المجموعة العامة للتحدث مع جميع الأعضاء أو اختيار محادثة خاصة من القائمة.'
+                : 'Open the community group to chat with everyone or pick a private conversation from the list.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveRoom('group');
+                setMobileView('room');
+              }}
+              className="sd-press mt-5 inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#14C8A5] to-[#0EA5E9] px-5 py-2.5 text-xs font-extrabold text-[#051318] shadow-lg"
+            >
+              <Users className="h-4 w-4" />
+              {ar ? 'دخول مجموعة Steam Family' : 'Open Steam Family Group'}
+            </button>
+          </div>
+        ) : (
+        <>
         {/* Slim Chat Header */}
         <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-2 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#0B121F]/95 sm:px-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -1392,6 +1423,8 @@ export function MessagesPage({
           onTyping={emitTyping}
           onError={(m) => showToast(m, 'err')}
         />
+        </>
+        )}
       </section>
 
       {/* ---------------- MESSAGE ACTION SHEET ---------------- */}

@@ -6,7 +6,6 @@ import {
   Sun,
   Moon,
   Plus,
-  MessageSquare,
   Bell,
   Home,
   LayoutGrid,
@@ -119,7 +118,7 @@ export function TopBar({
       <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-4 sm:px-6">
           {/* Left: Brand Lockup + Mobile Menu trigger */}
-          <div className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -132,16 +131,16 @@ export function TopBar({
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="group flex min-w-0 items-center gap-2 whitespace-nowrap font-display text-[15px] font-bold tracking-tight text-slate-900 dark:text-white sm:shrink-0 sm:gap-2.5 sm:text-[17px]"
+              className="group flex shrink-0 items-center gap-1.5 whitespace-nowrap font-display text-[14px] font-bold tracking-tight text-slate-900 dark:text-white min-[375px]:text-[15.5px] sm:gap-2.5 sm:text-[17px]"
             >
               <img
                 src="/logo.png"
                 alt="Steam Family"
                 className="h-6 w-6 shrink-0 rounded-lg bg-black object-cover ring-1 ring-[#14C8A5]/45 shadow-[0_0_14px_-4px_rgba(20,200,165,0.6)] transition-transform duration-200 group-hover:scale-110 sm:h-7 sm:w-7"
               />
-              <span className="truncate">
+              <span className="whitespace-nowrap">
                 Steam{' '}
-                <span className="bg-gradient-to-r from-[#14C8A5] to-[#A78BFA] bg-clip-text text-transparent max-[340px]:hidden">
+                <span className="bg-gradient-to-r from-[#14C8A5] to-[#A78BFA] bg-clip-text text-transparent">
                   Family
                 </span>
               </span>
@@ -221,23 +220,6 @@ export function TopBar({
 
             <button
               type="button"
-              onClick={() => onNavigate('messages')}
-              aria-label={lang === 'ar' ? 'الشات الجماعي' : 'Group Chat'}
-              title={lang === 'ar' ? 'الشات الجماعي' : 'Group Chat'}
-              className={`sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors sm:h-9 sm:w-9 lg:hidden ${
-                page === 'messages'
-                  ? 'bg-[#14C8A5]/15 text-[#0D9488] ring-1 ring-[#14C8A5]/35 dark:text-[#45E6C6]'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
-              }`}
-            >
-              <MessageSquare className="h-[17px] w-[17px]" strokeWidth={1.85} />
-              {unreadMsgs > 0 && (
-                <span className="absolute end-1 top-1 h-1.5 w-1.5 rounded-full bg-[#14C8A5]" />
-              )}
-            </button>
-
-            <button
-              type="button"
               onClick={() => onNavigate('notifications')}
               title="Notifications"
               className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
@@ -269,20 +251,32 @@ export function TopBar({
               <Plus className="h-4 w-4" strokeWidth={2.5} />
             </button>
 
-            {/* Avatar dropdown */}
-            <div className="relative shrink-0 sm:ms-1" ref={dropdownRef}>
+            {/* Avatar -> Opens Profile directly (desktop chevron keeps quick menu) */}
+            <div className="relative flex shrink-0 items-center sm:ms-1" ref={dropdownRef}>
               <button
                 type="button"
-                onClick={() => setMenuOpen((v) => !v)}
-                className="sd-press inline-flex shrink-0 items-center gap-1 rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onNavigate('profile');
+                }}
+                aria-label={t.viewProfile}
+                title={t.viewProfile}
+                className="sd-press inline-flex shrink-0 items-center rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
               >
                 <UserAvatar
                   name={shownName}
                   avatarUrl={user.avatarUrl}
-                  sizeClass="h-7 w-7 text-xs"
-                  className="ring-1 ring-[#1A9FFF]/40"
+                  sizeClass="h-7 w-7 text-xs sm:h-8 sm:w-8"
+                  className="ring-1 ring-[#14C8A5]/50"
                 />
-                <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-label={t.menu}
+                className="hidden h-7 w-5 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/[0.06] dark:hover:text-white sm:inline-flex"
+              >
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />
               </button>
 
               {menuOpen && (
