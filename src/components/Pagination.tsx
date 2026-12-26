@@ -76,11 +76,11 @@ export function Pagination({
   };
 
   const boxBase =
-    'sd-press inline-flex h-9 min-w-[36px] items-center justify-center rounded-[10px] border px-2.5 text-sm font-bold transition-colors select-none';
+    'sd-press inline-flex h-9 min-w-[36px] items-center justify-center rounded-xl border px-2.5 text-sm font-semibold transition-all select-none';
   const boxInactive =
-    'border-slate-300 bg-white text-slate-700 hover:border-[#14C8A5]/70 hover:text-slate-900 dark:border-slate-500/75 dark:bg-[#0F1724] dark:text-slate-100 dark:hover:border-[#14C8A5]/80 dark:hover:text-white';
+    'border-slate-200 bg-white text-slate-700 hover:border-[#8B5CF6]/50 hover:bg-slate-50 hover:text-slate-950 dark:border-[#A78BFA]/18 dark:bg-[#0F1624] dark:text-slate-200 dark:hover:border-[#8B5CF6]/55 dark:hover:text-white';
   const boxActive =
-    'border-[#2FE0BD] bg-[#14C8A5] text-white shadow-[0_0_12px_rgba(20,200,165,0.28)]';
+    'border-transparent bg-gradient-to-r from-[#14C8A5] to-[#0DB8D3] text-[#051318] font-extrabold shadow-[0_6px_18px_-6px_rgba(20,200,165,0.65)]';
 
   return (
     <nav

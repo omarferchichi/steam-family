@@ -35,9 +35,12 @@ export function BannerAd({ lang }: { lang: Lang }) {
   return (
     <aside
       aria-label={ar ? 'إعلان' : 'Advertisement'}
-      className="relative mx-auto w-full max-w-7xl px-3 pt-2.5 sm:px-6 sm:pt-3"
+      className="relative mx-auto w-full max-w-7xl px-3 pt-4 sm:px-6"
     >
-      <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-slate-200/70 bg-white/60 px-3 py-2.5 dark:border-white/[0.06] dark:bg-[#0D1422]/70">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+          {ar ? 'إعلان' : 'Sponsored'}
+        </span>
         <div
           ref={containerRef}
           className="flex w-full max-w-[468px] items-center justify-center overflow-hidden rounded-lg"

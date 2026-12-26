@@ -62,7 +62,7 @@ service cloud.firestore {
           'uid', 'email', 'username', 'usernameLower', 'displayName', 'avatarUrl',
           'bio', 'nameColor', 'badge', 'plan', 'planUntil', 'role',
           'xp', 'level', 'points', 'unlocksToday', 'disabled',
-          'uploadsCount', 'totalLikes',
+          'uploadsCount', 'totalLikes', 'lastLoginAt',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
@@ -83,6 +83,7 @@ service cloud.firestore {
         && data.unlocksToday is number && data.unlocksToday >= 0 && data.unlocksToday <= 10000
         && (!('uploadsCount' in data) || (data.uploadsCount is number && data.uploadsCount >= 0 && data.uploadsCount <= 1000000))
         && (!('totalLikes' in data) || (data.totalLikes is number && data.totalLikes >= 0 && data.totalLikes <= 1000000))
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
         && data.disabled is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -241,7 +242,10 @@ service cloud.firestore {
       return data.keys().hasAll(['dailyFreeUnlockLimit', 'autoDisableReportThreshold', 'telegramHandle', 'updatedAt'])
         && data.keys().hasOnly([
           'dailyFreeUnlockLimit', 'autoDisableReportThreshold', 'telegramHandle',
-          'telegramUrl', 'announcement', 'announcementImageUrl', 'maintenanceMode', 'updatedAt'
+          'telegramUrl', 'announcement', 'announcementImageUrl', 'maintenanceMode',
+          'promoEnabled', 'promoShowPopup', 'promoTitle', 'promoAuthor',
+          'promoPoints', 'promoUrl', 'promoCode', 'promoTelegram', 'promoBody',
+          'updatedAt'
         ])
         && data.dailyFreeUnlockLimit is number && data.dailyFreeUnlockLimit >= 1 && data.dailyFreeUnlockLimit <= 1000
         && data.autoDisableReportThreshold is number && data.autoDisableReportThreshold >= 1 && data.autoDisableReportThreshold <= 100
@@ -250,6 +254,15 @@ service cloud.firestore {
         && (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 300))
         && (!('announcementImageUrl' in data) || (data.announcementImageUrl is string && data.announcementImageUrl.size() <= 700000))
         && (!('maintenanceMode' in data) || data.maintenanceMode is bool)
+        && (!('promoEnabled' in data) || data.promoEnabled is bool)
+        && (!('promoShowPopup' in data) || data.promoShowPopup is bool)
+        && (!('promoTitle' in data) || (data.promoTitle is string && data.promoTitle.size() <= 120))
+        && (!('promoAuthor' in data) || (data.promoAuthor is string && data.promoAuthor.size() <= 40))
+        && (!('promoPoints' in data) || (data.promoPoints is number && data.promoPoints >= 0 && data.promoPoints <= 100000))
+        && (!('promoUrl' in data) || (data.promoUrl is string && data.promoUrl.size() <= 300))
+        && (!('promoCode' in data) || (data.promoCode is string && data.promoCode.size() <= 64))
+        && (!('promoTelegram' in data) || (data.promoTelegram is string && data.promoTelegram.size() <= 120))
+        && (!('promoBody' in data) || (data.promoBody is string && data.promoBody.size() <= 1200))
         && data.updatedAt is timestamp;
     }
 
@@ -466,7 +479,7 @@ service cloud.firestore {
             && incoming().points >= 0
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'username', 'usernameLower', 'displayName', 'avatarUrl', 'bio', 'nameColor',
-              'badge', 'xp', 'level', 'points', 'uploadsCount', 'totalLikes', 'updatedAt'
+              'badge', 'xp', 'level', 'points', 'uploadsCount', 'totalLikes', 'lastLoginAt', 'updatedAt'
             ])
           )
         );

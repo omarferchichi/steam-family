@@ -977,8 +977,8 @@ export function DropDetailPage({
                       {drop.pointsCost > 0
                         ? needsPoints
                           ? lang === 'ar'
-                            ? `ينقصك ${drop.pointsCost - user.points} نقطة — ربح نقاط`
-                            : `Need ${drop.pointsCost - user.points} pts — Earn Points`
+                            ? `ينقصك ${drop.pointsCost - user.points} نقطة — نقاط مجانية`
+                            : `Need ${drop.pointsCost - user.points} pts — Free Points`
                           : lang === 'ar'
                           ? `شراء (${drop.pointsCost} نقطة)`
                           : `Buy (${drop.pointsCost} pts)`

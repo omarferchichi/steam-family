@@ -529,8 +529,8 @@ export function PremiumPage({
                 {user.points < 499 && <Coins className="h-4 w-4" />}
                 {user.points < 499
                   ? lang === 'ar'
-                    ? `ينقصك ${499 - user.points} نقطة — ربح نقاط`
-                    : `Need ${499 - user.points} pts — Earn Points`
+                    ? `ينقصك ${499 - user.points} نقطة — نقاط مجانية`
+                    : `Need ${499 - user.points} pts — Free Points`
                   : `Buy with 499 pts (${user.points} pts)`}
               </button>
               <a

@@ -557,6 +557,15 @@ export interface CloudAppConfig {
   announcement?: string;
   announcementImageUrl?: string;
   maintenanceMode?: boolean;
+  promoEnabled?: boolean;
+  promoShowPopup?: boolean;
+  promoTitle?: string;
+  promoAuthor?: string;
+  promoPoints?: number;
+  promoUrl?: string;
+  promoCode?: string;
+  promoTelegram?: string;
+  promoBody?: string;
 }
 
 export interface CloudStoreProduct {
@@ -589,6 +598,35 @@ export interface CloudGiveaway {
 
 const VALID_DOC_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 
+function sanitizeHttpUrl(raw: unknown, fallback = ''): string {
+  const s = String(raw ?? '').trim().slice(0, 300);
+  if (!s) return fallback;
+  if (s.startsWith('https://') || s.startsWith('http://')) return s;
+  return fallback;
+}
+
+function parseCloudAppConfig(d: Record<string, unknown>): CloudAppConfig {
+  const parsedPromoPoints = Number(d.promoPoints);
+  return {
+    dailyFreeUnlockLimit: Number(d.dailyFreeUnlockLimit) || 5,
+    autoDisableReportThreshold: Number(d.autoDisableReportThreshold) || 3,
+    telegramHandle: typeof d.telegramHandle === 'string' ? d.telegramHandle : '@omarr_rr1',
+    telegramUrl: typeof d.telegramUrl === 'string' ? d.telegramUrl : 'https://t.me/omarr_rr1',
+    announcement: typeof d.announcement === 'string' ? d.announcement : '',
+    announcementImageUrl: typeof d.announcementImageUrl === 'string' ? d.announcementImageUrl : '',
+    maintenanceMode: Boolean(d.maintenanceMode),
+    promoEnabled: d.promoEnabled !== false,
+    promoShowPopup: d.promoShowPopup !== false,
+    promoTitle: typeof d.promoTitle === 'string' ? d.promoTitle : '',
+    promoAuthor: typeof d.promoAuthor === 'string' ? d.promoAuthor : '',
+    promoPoints: Number.isFinite(parsedPromoPoints) && parsedPromoPoints >= 0 ? Math.floor(parsedPromoPoints) : undefined,
+    promoUrl: typeof d.promoUrl === 'string' ? d.promoUrl : '',
+    promoCode: typeof d.promoCode === 'string' ? d.promoCode : '',
+    promoTelegram: typeof d.promoTelegram === 'string' ? d.promoTelegram : '',
+    promoBody: typeof d.promoBody === 'string' ? d.promoBody : '',
+  };
+}
+
 export async function saveConfigToFirestore(cfg: CloudAppConfig): Promise<void> {
   const fbUser = auth.currentUser;
   if (!fbUser || !fbUser.emailVerified || !isOwnerEmail(fbUser.email)) return;
@@ -596,10 +634,19 @@ export async function saveConfigToFirestore(cfg: CloudAppConfig): Promise<void> 
     dailyFreeUnlockLimit: Math.max(1, Math.min(1000, Math.floor(Number(cfg.dailyFreeUnlockLimit) || 5))),
     autoDisableReportThreshold: Math.max(1, Math.min(100, Math.floor(Number(cfg.autoDisableReportThreshold) || 3))),
     telegramHandle: String(cfg.telegramHandle || '@omarr_rr1').trim().slice(0, 64) || '@omarr_rr1',
-    telegramUrl: String(cfg.telegramUrl || 'https://t.me/omarr_rr1').trim().slice(0, 200),
+    telegramUrl: sanitizeHttpUrl(cfg.telegramUrl, 'https://t.me/omarr_rr1').slice(0, 200),
     announcement: String(cfg.announcement || '').trim().slice(0, 300),
     announcementImageUrl: String(cfg.announcementImageUrl || '').trim().slice(0, 700000),
     maintenanceMode: Boolean(cfg.maintenanceMode),
+    promoEnabled: cfg.promoEnabled !== false,
+    promoShowPopup: cfg.promoShowPopup !== false,
+    promoTitle: String(cfg.promoTitle || '').trim().slice(0, 120),
+    promoAuthor: String(cfg.promoAuthor || '').trim().slice(0, 40),
+    promoPoints: Math.max(0, Math.min(100000, Math.floor(Number(cfg.promoPoints ?? 500) || 0))),
+    promoUrl: sanitizeHttpUrl(cfg.promoUrl, '').slice(0, 300),
+    promoCode: String(cfg.promoCode || '').trim().slice(0, 64),
+    promoTelegram: String(cfg.promoTelegram || '').trim().slice(0, 120),
+    promoBody: String(cfg.promoBody || '').trim().slice(0, 1200),
     updatedAt: serverTimestamp(),
   };
   try {
@@ -613,16 +660,7 @@ export async function loadConfigFromFirestore(): Promise<CloudAppConfig | null> 
   try {
     const snap = await getDoc(doc(db, 'config', 'app'));
     if (!snap.exists()) return null;
-    const d = snap.data() as Record<string, unknown>;
-    return {
-      dailyFreeUnlockLimit: Number(d.dailyFreeUnlockLimit) || 5,
-      autoDisableReportThreshold: Number(d.autoDisableReportThreshold) || 3,
-      telegramHandle: typeof d.telegramHandle === 'string' ? d.telegramHandle : '@omarr_rr1',
-      telegramUrl: typeof d.telegramUrl === 'string' ? d.telegramUrl : 'https://t.me/omarr_rr1',
-      announcement: typeof d.announcement === 'string' ? d.announcement : '',
-      announcementImageUrl: typeof d.announcementImageUrl === 'string' ? d.announcementImageUrl : '',
-      maintenanceMode: Boolean(d.maintenanceMode),
-    };
+    return parseCloudAppConfig(snap.data() as Record<string, unknown>);
   } catch {
     return null;
   }
@@ -1106,16 +1144,24 @@ export async function syncUserStatsToFirestore(
   return { userUpdated, publicUpdated };
 }
 
-function toIsoString(val: unknown): string {
-  if (typeof val === 'string' && val.trim()) return val;
+function toOptionalIsoString(val: unknown): string {
+  if (typeof val === 'string' && val.trim()) {
+    const ms = Date.parse(val);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+  }
   if (val && typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
     try {
-      return (val as { toDate: () => Date }).toDate().toISOString();
+      const dt = (val as { toDate: () => Date }).toDate();
+      return Number.isFinite(dt.getTime()) ? dt.toISOString() : '';
     } catch {
-      // fall through
+      return '';
     }
   }
-  return new Date().toISOString();
+  return '';
+}
+
+function toIsoString(val: unknown): string {
+  return toOptionalIsoString(val) || new Date().toISOString();
 }
 
 function mapDocToDropItem(
@@ -2340,6 +2386,53 @@ export interface CloudAdminUserRow {
   points: number;
   disabled: boolean;
   createdAt: string;
+  lastLoginAt: string;
+  updatedAt: string;
+}
+
+function mapAdminUserDoc(id: string, data: Record<string, unknown>): CloudAdminUserRow {
+  const rawXp = Math.max(1, Math.floor(Number(data.xp) || 1));
+  const rawLevel = Math.max(1, Math.floor(Number(data.level) || Math.floor(rawXp / 100) + 1));
+  const createdAt = toOptionalIsoString(data.createdAt);
+  const updatedAt = toOptionalIsoString(data.updatedAt) || createdAt;
+  const lastLoginAt = toOptionalIsoString(data.lastLoginAt) || updatedAt || createdAt;
+  return {
+    id,
+    email: typeof data.email === 'string' ? data.email : '',
+    username: typeof data.username === 'string' ? data.username : 'Member',
+    displayName: typeof data.displayName === 'string' ? data.displayName : '',
+    plan: data.plan === 'pro' ? 'pro' : data.plan === 'premium' ? 'premium' : 'free',
+    planUntil: typeof data.planUntil === 'string' ? data.planUntil : null,
+    role: data.role === 'admin' ? 'admin' : data.role === 'mod' ? 'mod' : 'user',
+    xp: Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1),
+    level: rawLevel,
+    points: Math.max(0, Math.floor(Number(data.points) || 0)),
+    disabled: Boolean(data.disabled),
+    createdAt,
+    lastLoginAt,
+    updatedAt,
+  };
+}
+
+function sortAdminUsersByNewest(rows: CloudAdminUserRow[]): CloudAdminUserRow[] {
+  return [...rows].sort((a, b) => {
+    const tA = a.createdAt ? Date.parse(a.createdAt) || 0 : 0;
+    const tB = b.createdAt ? Date.parse(b.createdAt) || 0 : 0;
+    return tB - tA;
+  });
+}
+
+export async function recordUserLoginTimestamp(uid: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || fbUser.uid !== uid || !VALID_DOC_ID.test(uid)) return;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      lastLoginAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // non-fatal if profile doc is not yet initialized
+  }
 }
 
 export async function loadUsersForAdminFromFirestore(): Promise<CloudAdminUserRow[]> {
@@ -2347,28 +2440,33 @@ export async function loadUsersForAdminFromFirestore(): Promise<CloudAdminUserRo
   if (!fbUser || !fbUser.emailVerified || !isOwnerEmail(fbUser.email)) return [];
   try {
     const snap = await getDocs(query(collection(db, 'users'), limit(500)));
-    return snap.docs.map((d) => {
-      const data = d.data() as Record<string, unknown>;
-      const rawXp = Math.max(1, Math.floor(Number(data.xp) || 1));
-      const rawLevel = Math.max(1, Math.floor(Number(data.level) || Math.floor(rawXp / 100) + 1));
-      return {
-        id: d.id,
-        email: typeof data.email === 'string' ? data.email : '',
-        username: typeof data.username === 'string' ? data.username : 'Member',
-        displayName: typeof data.displayName === 'string' ? data.displayName : '',
-        plan: data.plan === 'pro' ? 'pro' : data.plan === 'premium' ? 'premium' : 'free',
-        planUntil: typeof data.planUntil === 'string' ? data.planUntil : null,
-        role: data.role === 'admin' ? 'admin' : data.role === 'mod' ? 'mod' : 'user',
-        xp: Math.max(rawXp, rawLevel > 1 ? (rawLevel - 1) * 100 : 1),
-        level: rawLevel,
-        points: Math.max(0, Math.floor(Number(data.points) || 0)),
-        disabled: Boolean(data.disabled),
-        createdAt: toIsoString(data.createdAt),
-      };
-    });
+    return sortAdminUsersByNewest(
+      snap.docs.map((d) => mapAdminUserDoc(d.id, d.data() as Record<string, unknown>))
+    );
   } catch {
     return [];
   }
+}
+
+export function subscribeToAdminUsers(
+  onUsers: (users: CloudAdminUserRow[]) => void
+): () => void {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !isOwnerEmail(fbUser.email)) {
+    return () => {};
+  }
+  return onSnapshot(
+    query(collection(db, 'users'), limit(500)),
+    (snap) => {
+      const rows = sortAdminUsersByNewest(
+        snap.docs.map((d) => mapAdminUserDoc(d.id, d.data() as Record<string, unknown>))
+      );
+      onUsers(rows);
+    },
+    (error) => {
+      console.warn('Firestore admin users listener warning:', error);
+    }
+  );
 }
 
 export async function deleteCommentFromFirestore(dropId: string, commentId: string): Promise<void> {
@@ -2414,16 +2512,7 @@ export function subscribeToAppConfig(onUpdate: (cfg: CloudAppConfig) => void): (
     doc(db, 'config', 'app'),
     (snap) => {
       if (!snap.exists()) return;
-      const d = snap.data() as Record<string, unknown>;
-      onUpdate({
-        dailyFreeUnlockLimit: Number(d.dailyFreeUnlockLimit) || 5,
-        autoDisableReportThreshold: Number(d.autoDisableReportThreshold) || 3,
-        telegramHandle: typeof d.telegramHandle === 'string' ? d.telegramHandle : '@omarr_rr1',
-        telegramUrl: typeof d.telegramUrl === 'string' ? d.telegramUrl : 'https://t.me/omarr_rr1',
-        announcement: typeof d.announcement === 'string' ? d.announcement : '',
-        announcementImageUrl: typeof d.announcementImageUrl === 'string' ? d.announcementImageUrl : '',
-        maintenanceMode: Boolean(d.maintenanceMode),
-      });
+      onUpdate(parseCloudAppConfig(snap.data() as Record<string, unknown>));
     },
     (error) => {
       console.warn('Firestore config listener warning:', error);

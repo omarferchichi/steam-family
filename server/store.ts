@@ -451,44 +451,7 @@ function createInitialState(): DatabaseState {
     },
   ];
 
-  const products: StoredProduct[] = [
-    {
-      id: 'prod-dayz',
-      title: 'DAYZ Steam Account [offline]',
-      category: 'Steam Account',
-      pricePoints: 100,
-      inStock: false,
-      stockCount: 0,
-      rating: 0,
-      gradient: 'from-slate-600/70 via-slate-800 to-slate-950',
-      tag: 'DAYZ',
-      description: 'Restocked periodically via @omarr_rr1 on Telegram.',
-    },
-    {
-      id: 'prod-badge-pack',
-      title: 'Custom Profile Badge Pack',
-      category: 'Cosmetic',
-      pricePoints: 40,
-      inStock: true,
-      stockCount: 50,
-      rating: 4.8,
-      gradient: 'from-teal-500/40 via-slate-800 to-indigo-900',
-      tag: 'BADGE',
-      description: 'Unlock extra profile flair badges displayed on comments and leaderboard.',
-    },
-    {
-      id: 'prod-pro-voucher',
-      title: 'Pro VIP Telegram Order Pass',
-      category: 'VIP Upgrade',
-      pricePoints: 250,
-      inStock: true,
-      stockCount: 25,
-      rating: 5.0,
-      gradient: 'from-amber-500/40 via-slate-800 to-blue-950',
-      tag: 'VIP',
-      description: 'Reserve a Pro upgrade or buy directly via Telegram t.me/omarr_rr1 for $2.99/month.',
-    },
-  ];
+  const products: StoredProduct[] = [];
 
   return {
     users: [],
@@ -717,18 +680,13 @@ export function getDb(): DatabaseState {
           memberCountOffset: 0,
         },
       };
-      // Ensure existing users have referral codes and update old $2.99/year product copy
+      // Ensure existing users have referral codes
       let normalizedExisting = false;
       for (const u of cachedDb.users) {
         if (!u.referralCode) {
           u.referralCode = generateReferralCode(u.id);
           normalizedExisting = true;
         }
-      }
-      const proVoucher = cachedDb.products.find((p) => p.id === 'prod-pro-voucher');
-      if (proVoucher && proVoucher.description.includes('$2.99/year')) {
-        proVoucher.description = proVoucher.description.replace('$2.99/year', '$2.99/month');
-        normalizedExisting = true;
       }
       cachedDbMtimeMs = stat.mtimeMs;
       const seededAdded = ensureSeededPlanGrants(cachedDb);

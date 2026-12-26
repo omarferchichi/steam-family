@@ -417,7 +417,7 @@ export function LuckyWheelPage({
           </span>
           <div className="min-w-0">
             <h1 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              {ar ? 'ربح نقاط' : 'Earn Points'}
+              {ar ? 'نقاط مجانية' : 'Free Points'}
             </h1>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {ar

@@ -2,24 +2,29 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Search,
   Plus,
-  Users,
   ShieldCheck,
   Send,
   Megaphone,
   AlertTriangle,
   Crown,
   ArrowRight,
+  Disc3,
   X,
+  Sparkles,
+  Users,
+  ShoppingBag,
+  User,
 } from 'lucide-react';
 import { AppPage, AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { DropCard } from '../components/DropCard';
 import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
-import { isOwnerEmail } from '../lib/firebase';
+import { isOwnerEmail, type CloudAppConfig } from '../lib/firebase';
 import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { GamingTile } from '../components/GamingTile';
 import { Pagination } from '../components/Pagination';
 import { OKX_PROMO_STORAGE_KEY, SiteNewsCard, SiteNewsModal } from '../components/SiteNewsPromo';
+import { AnimatedNumber, DropCardSkeleton, ScrollReveal } from '../components/MotionPrimitives';
 
 const DROPS_PER_PAGE = 12;
 
@@ -34,132 +39,12 @@ interface HomePageProps {
   announcement?: string;
   announcementImageUrl?: string;
   maintenanceMode?: boolean;
+  promoConfig?: Partial<CloudAppConfig>;
   onSearch: (q: string, filter: 'all' | 'free' | 'points' | 'vip') => void;
   onOpenDrop: (id: string) => void;
   onOpenProfile?: (userId: string) => void;
   onToggleLike?: (drop: DropItem) => void;
   onNavigate: (page: AppPage) => void;
-}
-
-function WheelEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <defs>
-        <radialGradient id="wheelGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#F5B942" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="24" cy="24" r="23" fill="url(#wheelGlow)" />
-      <g className="sd-spin-slow origin-center" style={{ transformOrigin: '24px 24px' }}>
-        <circle cx="24" cy="24" r="16" fill="#0F1C2E" stroke="#F5B942" strokeWidth="2.5" />
-        <path d="M24 24 L24 9 A15 15 0 0 1 39 24 Z" fill="#14C8A5" opacity="0.9" />
-        <path d="M24 24 L39 24 A15 15 0 0 1 24 39 Z" fill="#F5B942" opacity="0.9" />
-        <path d="M24 24 L24 39 A15 15 0 0 1 9 24 Z" fill="#38BDF8" opacity="0.9" />
-        <path d="M24 24 L9 24 A15 15 0 0 1 24 9 Z" fill="#FBBF24" opacity="0.85" />
-        <circle cx="24" cy="24" r="15" fill="none" stroke="#FDE68A" strokeWidth="1.5" />
-      </g>
-      <polygon points="24,4 21,10 27,10" fill="#FDE68A" />
-      <circle cx="24" cy="24" r="4.5" fill="#0A1422" stroke="#FDE68A" strokeWidth="2" />
-    </svg>
-  );
-}
-
-function StoreEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="bagGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#14C8A5" />
-          <stop offset="100%" stopColor="#38BDF8" />
-        </linearGradient>
-      </defs>
-      <path d="M17 17v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#7DD3FC" strokeWidth="2.5" strokeLinecap="round" />
-      <rect x="11" y="16" width="26" height="22" rx="5" fill="#0E2036" stroke="url(#bagGrad)" strokeWidth="2.2" />
-      <rect x="17" y="22" width="14" height="10" rx="2.5" fill="url(#bagGrad)" opacity="0.3" />
-      <path d="M21 27h6M24 24v6" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function TrophyEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="goldTrophy" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FDE68A" />
-          <stop offset="100%" stopColor="#D97706" />
-        </linearGradient>
-      </defs>
-      <path d="M16 12h16v10a8 8 0 0 1-16 0V12Z" fill="url(#goldTrophy)" />
-      <path d="M16 15H11a3 3 0 0 0 0 6h5M32 15h5a3 3 0 0 1 0 6h-5" fill="none" stroke="#FBBF24" strokeWidth="2.2" strokeLinecap="round" />
-      <path d="M24 30v6M17 38h14" stroke="#FDE68A" strokeWidth="2.5" strokeLinecap="round" />
-      <polygon points="24,15 25.4,18.2 28.8,18.5 26.2,20.7 27,24 24,22.2 21,24 21.8,20.7 19.2,18.5 22.6,18.2" fill="#0B1422" opacity="0.65" />
-    </svg>
-  );
-}
-
-function GiftEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <rect x="11" y="21" width="26" height="17" rx="3.5" fill="#0E2532" stroke="#14C8A5" strokeWidth="2.2" />
-      <rect x="9" y="16" width="30" height="6" rx="2.5" fill="#14C8A5" opacity="0.88" />
-      <path d="M24 16v22" stroke="#F5B942" strokeWidth="3" />
-      <path d="M24 16c-3-4-8-4-8-1s4 1 8 1ZM24 16c3-4 8-4 8-1s-4 1-8 1Z" fill="none" stroke="#FDE68A" strokeWidth="2" />
-    </svg>
-  );
-}
-
-function CrownEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="crownGold" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FEF08A" />
-          <stop offset="50%" stopColor="#F5B942" />
-          <stop offset="100%" stopColor="#B45309" />
-        </linearGradient>
-      </defs>
-      <path d="M9 32L12 16l8 7 4-9 4 9 8-7 3 16H9Z" fill="url(#crownGold)" stroke="#FEF08A" strokeWidth="1.2" strokeLinejoin="round" />
-      <rect x="10" y="34" width="28" height="3.5" rx="1.75" fill="#F5B942" />
-      <circle cx="24" cy="12" r="2" fill="#FEF08A" />
-      <circle cx="12" cy="14" r="1.8" fill="#FEF08A" />
-      <circle cx="36" cy="14" r="1.8" fill="#FEF08A" />
-    </svg>
-  );
-}
-
-function AdminShieldEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="shieldEdge" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#14C8A5" />
-          <stop offset="100%" stopColor="#6366F1" />
-        </linearGradient>
-      </defs>
-      <path d="M24 8l13 5v10c0 8.5-5.5 14.5-13 17-7.5-2.5-13-8.5-13-17V13l13-5Z" fill="#0E2036" stroke="url(#shieldEdge)" strokeWidth="2.4" />
-      <circle cx="21.5" cy="22.5" r="4" fill="none" stroke="#F5B942" strokeWidth="2.2" />
-      <path d="M24.5 25.5L30 31M27.5 28.5l2-2" stroke="#F5B942" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function MessagesEmblem({ className = 'h-10 w-10' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      <path
-        d="M11 14a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H21l-7 5v-5h1a4 4 0 0 1-4-4V14Z"
-        fill="#0E2036"
-        stroke="#38BDF8"
-        strokeWidth="2.3"
-        strokeLinejoin="round"
-      />
-      <circle cx="19" cy="21" r="1.8" fill="#14C8A5" />
-      <circle cx="24" cy="21" r="1.8" fill="#14C8A5" />
-      <circle cx="29" cy="21" r="1.8" fill="#14C8A5" />
-    </svg>
-  );
 }
 
 export function HomePage({
@@ -173,6 +58,7 @@ export function HomePage({
   announcement,
   announcementImageUrl,
   maintenanceMode,
+  promoConfig,
   onSearch,
   onOpenDrop,
   onOpenProfile,
@@ -191,8 +77,11 @@ export function HomePage({
   const firstMountRef = useRef(true);
   const isBrowse = mode === 'browse';
 
+  const promoEnabled = promoConfig?.promoEnabled !== false;
+  const promoShowPopup = promoConfig?.promoShowPopup !== false;
+
   useEffect(() => {
-    if (isBrowse) return;
+    if (isBrowse || !promoEnabled || !promoShowPopup) return;
     try {
       if (window.sessionStorage.getItem(OKX_PROMO_STORAGE_KEY) === '1') return;
     } catch {
@@ -202,7 +91,7 @@ export function HomePage({
       setPromoOpen(true);
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [isBrowse]);
+  }, [isBrowse, promoEnabled, promoShowPopup]);
 
   const handleClosePromo = () => {
     setPromoOpen(false);
@@ -212,19 +101,20 @@ export function HomePage({
       // ignore storage errors
     }
   };
+
   const isAdmin = isOwnerEmail(user.email);
   const xpInLevel = user.xp % 100;
   const shownName = user.displayName || user.username;
-  const planBadgeText =
+  const planLabel =
     user.plan === 'pro'
       ? ar
-        ? 'عضو PRO'
-        : 'PRO MEMBER'
+        ? 'خطة Pro'
+        : 'Pro Plan'
       : user.plan === 'premium'
-      ? 'PREMIUM'
+      ? 'Premium'
       : ar
       ? 'عضو مجاني'
-      : 'FREE MEMBER';
+      : 'Free Plan';
 
   useEffect(() => {
     if (initialQuery.trim()) {
@@ -299,351 +189,321 @@ export function HomePage({
     resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const quickTiles: Array<{
-    id: AppPage;
-    label: string;
-    emblem: React.ReactNode;
-  }> = [
-    { id: 'wheel', label: t.luckyWheel, emblem: <WheelEmblem className="h-10 w-10" /> },
-    { id: 'store', label: t.store, emblem: <StoreEmblem className="h-10 w-10" /> },
-    { id: 'leaderboard', label: t.leaderboard, emblem: <TrophyEmblem className="h-10 w-10" /> },
-    { id: 'giveaways', label: t.giveaways, emblem: <GiftEmblem className="h-10 w-10" /> },
-    { id: 'premium', label: 'VIP / Pro', emblem: <CrownEmblem className="h-10 w-10" /> },
-    ...(isAdmin
-      ? [
-          {
-            id: 'admin' as AppPage,
-            label: ar ? 'لوحة الأدمن' : 'Admin Panel',
-            emblem: <AdminShieldEmblem className="h-10 w-10" />,
-          },
-        ]
-      : [
-          {
-            id: 'messages' as AppPage,
-            label: t.messages,
-            emblem: <MessagesEmblem className="h-10 w-10" />,
-          },
-        ]),
+  const quickTiles: Array<{ id: AppPage; label: string; subtitle: string }> = [
+    { id: 'wheel', label: t.luckyWheel, subtitle: ar ? 'أدر واربح' : 'Spin & win' },
+    { id: 'store', label: t.store, subtitle: ar ? 'استبدل نقاطك' : 'Redeem rewards' },
+    { id: 'leaderboard', label: t.leaderboard, subtitle: ar ? 'أفضل اللاعبين' : 'Top players' },
+    { id: 'giveaways', label: t.giveaways, subtitle: ar ? 'سحوبات مجانية' : 'Free drops' },
+    { id: 'premium', label: ar ? 'VIP و Pro' : 'VIP & Pro', subtitle: ar ? 'مزايا حصرية' : 'Exclusive perks' },
+    isAdmin
+      ? { id: 'admin', label: ar ? 'لوحة الأدمن' : 'Admin Panel', subtitle: ar ? 'إدارة كاملة' : 'Full control' }
+      : { id: 'messages', label: t.messages, subtitle: ar ? 'تواصل مباشر' : 'Direct chat' },
   ];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4 px-3 pb-6 pt-3 sm:space-y-5 sm:px-6 sm:pb-8 lg:max-w-6xl lg:space-y-6 lg:pt-5 xl:max-w-7xl">
+    <div className="mx-auto max-w-7xl space-y-5 px-3.5 pb-6 pt-4 sm:space-y-6 sm:px-6 sm:pt-6">
       {!isBrowse && (
         <>
-          {/* Centered SteamDrop Brand Crest matching mockup */}
-          <div className="sd-fade-up flex items-center justify-center gap-2 pt-0.5 sm:hidden">
-            <img
-              src="/logo.png"
-              alt="Steam Family"
-              className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/20"
-            />
-            <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 dark:text-[#14C8A5]">
-              Steam <span className="text-[#14C8A5] dark:text-white">Family</span>
-            </span>
-          </div>
+          {/* 1. Hero + Player Card */}
+          <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-5">
+            {/* Typographic Gaming Hero — ONE dominant primary CTA, zero images */}
+            <section className="sd-fade-up relative flex flex-col justify-center overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-[#F0FDFA] to-[#F5F3FF] p-5 shadow-sm dark:border-[#A78BFA]/20 dark:from-[#111B2E] dark:via-[#0D1525] dark:to-[#131229] dark:shadow-[0_22px_54px_-24px_rgba(0,0,0,0.88)] sm:p-8 lg:col-span-8 lg:p-10">
+              {/* Subtle ambient accents */}
+              <div
+                aria-hidden="true"
+                className="sd-ambient-orb pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full bg-[#14C8A5]/15 blur-[85px] dark:bg-[#14C8A5]/20"
+              />
+              <div
+                aria-hidden="true"
+                className="sd-ambient-orb pointer-events-none absolute -bottom-20 left-1/4 h-56 w-56 rounded-full bg-[#8B5CF6]/14 blur-[85px] dark:bg-[#8B5CF6]/20"
+                style={{ animationDelay: '-4.5s' }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#14C8A5] via-[#8B5CF6] to-transparent"
+              />
 
-      {/* Top Dashboard Split: stacked on mobile, crisp Hero (8 cols) + Member Card (4 cols) side-by-side on PC */}
-      <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-6">
-        {/* User Status Card: top on mobile, right panel on PC */}
-        <div
-          className="sd-fade-up sd-glass order-1 flex flex-col justify-between rounded-[20px] border border-slate-200 bg-white p-3.5 text-start shadow-sm dark:border-[#243B55] sm:rounded-[22px] sm:p-4 lg:order-2 lg:col-span-4 lg:p-6"
-          style={{ animationDelay: '35ms' }}
-        >
-          <button
-            type="button"
-            onClick={() => onNavigate('profile')}
-            className="sd-press w-full text-start"
-          >
-            <div className="flex items-center justify-between gap-2.5 sm:gap-3 lg:flex-col lg:items-start lg:gap-4">
-              <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-                <div className="relative shrink-0">
-                  <div className="rounded-full p-0.5 ring-2 ring-[#14C8A5]/75 shadow-[0_0_16px_rgba(20,200,165,0.3)]">
-                    <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-11 w-11 sm:h-12 sm:w-12 lg:h-14 lg:w-14 text-base" />
-                  </div>
-                  <span className="absolute -bottom-1 start-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#F5B942] px-1.5 py-0.5 text-[9px] font-black text-[#0B1120] shadow rtl:translate-x-1/2 sm:px-2">
-                    Lv {user.level}
-                  </span>
+              <div className="relative z-10 space-y-4 sm:space-y-5">
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3 py-1 text-xs font-bold text-[#0D9488] dark:border-[#14C8A5]/35 dark:bg-[#14C8A5]/12 dark:text-[#5CF2D6]">
+                  <Users className="h-3.5 w-3.5" strokeWidth={2.2} />
+                  <AnimatedNumber value={totalMembers} />
+                  <span>{ar ? 'عضو مسجل' : 'members'}</span>
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1 truncate font-display text-sm font-extrabold text-slate-900 dark:text-white sm:gap-1.5 sm:text-base lg:text-lg">
-                    <span
-                      key={user.nameColor}
-                      className={`truncate ${getNameTextClass(user.nameColor)}`}
-                      style={getNameTextStyle(user.nameColor)}
-                    >
-                      {shownName}
+                <div className="space-y-2">
+                  <h1 className="max-w-2xl font-display text-balance text-2xl font-extrabold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
+                    {t.welcomePrefix}{' '}
+                    <span className="bg-gradient-to-r from-[#14C8A5] via-[#38BDF8] to-[#A78BFA] bg-clip-text text-transparent">
+                      {t.brand}
                     </span>
-                    {user.plan !== 'free' ? (
-                      <Crown className="h-3.5 w-3.5 shrink-0 text-[#F5B942] sm:h-4 sm:w-4" />
-                    ) : (
-                      <ProfileBadgeIcon badge={user.badge} className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-                    )}
-                  </p>
-                  <p className="mt-0.5 font-mono text-sm font-black text-[#D97706] dark:text-[#F5B942] tabular-nums sm:text-base lg:text-lg">
-                    {user.points.toLocaleString()} pts
+                  </h1>
+                  <p className="max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300/90 sm:text-[15px]">
+                    {t.heroDesc}
                   </p>
                 </div>
-              </div>
 
-              <div className="shrink-0 text-end lg:w-full lg:text-start">
-                <div className="flex items-center justify-end lg:justify-between">
-                  <span
-                    className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-extrabold tracking-wider sm:px-2.5 ${
-                      user.plan !== 'free'
-                        ? 'border-[#F5B942]/50 bg-[#F5B942]/12 text-[#F5B942]'
-                        : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300'
-                    }`}
+                {/* Single dominant primary button + subtle text links */}
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('submit')}
+                    className="sd-btn-primary sd-sheen sd-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-extrabold sm:w-auto"
                   >
-                    {planBadgeText}
-                  </span>
-                  <span className="hidden text-[11px] font-semibold text-slate-400 lg:inline">
-                    {xpInLevel}/100 XP
-                  </span>
-                </div>
-                <p className="mt-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums lg:hidden">
-                  {xpInLevel}/100 XP · Lv.{user.level + 1}
-                </p>
-                <div className="ms-auto mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 min-[390px]:w-24 sm:w-32 lg:ms-0 lg:mt-2 lg:h-2 lg:w-full">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#14C8A5] to-[#38BDF8] shadow-[0_0_8px_rgba(20,200,165,0.65)] transition-all duration-500"
-                    style={{ width: `${Math.max(6, xpInLevel)}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </button>
+                    <Plus className="h-4 w-4" strokeWidth={2.6} />
+                    <span>{t.submitAccount}</span>
+                  </button>
 
-          {/* Desktop Quick Account Actions */}
-          <div className="mt-5 hidden grid-cols-2 gap-2 border-t border-slate-200/70 pt-4 dark:border-[#1E334D] lg:grid">
-            <button
-              type="button"
-              onClick={() => onNavigate('profile')}
-              className="sd-press rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-[#14C8A5]/50 hover:text-[#14C8A5] dark:border-[#243B55] dark:bg-[#0D1A2B] dark:text-slate-200"
-            >
-              {t.viewProfile}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('store')}
-              className="sd-press rounded-xl border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3 py-2 text-xs font-bold text-[#0EA587] hover:bg-[#14C8A5]/20 dark:text-[#14C8A5]"
-            >
-              {t.store}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('giveaways')}
-              className="sd-press rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-[#14C8A5]/50 hover:text-[#14C8A5] dark:border-[#243B55] dark:bg-[#0D1A2B] dark:text-slate-200"
-            >
-              {t.giveaways}
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('leaderboard')}
-              className="sd-press rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:border-[#F5B942]/50 hover:text-[#F5B942] dark:border-[#243B55] dark:bg-[#0D1A2B] dark:text-slate-200"
-            >
-              {t.leaderboard}
-            </button>
-          </div>
-        </div>
-
-        {/* Main Glowing Hero Card */}
-        <section
-          className="sd-fade-up sd-glass-teal order-2 relative overflow-hidden rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm dark:border-[#14C8A5]/30 sm:rounded-[24px] sm:p-5 md:p-7 lg:order-1 lg:col-span-8 lg:p-8"
-          style={{ animationDelay: '70ms' }}
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 start-1/2 h-48 w-80 -translate-x-1/2 rounded-full rtl:translate-x-1/2"
-            style={{
-              background:
-                'radial-gradient(ellipse at center, rgba(20, 200, 165, 0.22) 0%, rgba(20, 200, 165, 0.06) 45%, transparent 72%)',
-            }}
-          />
-
-          <div className="relative space-y-3.5 text-center sm:space-y-4 lg:text-start">
-            {/* Member count pill with subtle teal pulse waves */}
-            <div className="flex items-center justify-center gap-2 lg:justify-start">
-              <span className="hidden h-px w-8 bg-gradient-to-r from-transparent to-[#14C8A5]/70 sm:block lg:hidden" />
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3 py-1 text-[11px] font-bold text-[#0EA587] dark:text-[#7CEAD4] sm:px-3.5 sm:text-xs">
-                <Users className="h-3.5 w-3.5 text-[#14C8A5]" />
-                <span className="tabular-nums">
-                  {totalMembers.toLocaleString()} {ar ? 'عضو مسجل' : 'Registered Members'}
-                </span>
-              </div>
-              <svg viewBox="0 0 36 16" className="h-4 w-9 text-[#14C8A5]/80" fill="none" aria-hidden="true">
-                <path
-                  d="M1 8h8l3-5 4 10 3-5h16"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-
-            <h1 className="font-display text-balance text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
-              {t.welcomePrefix} <span className="text-[#14C8A5]">{t.brand}</span>
-            </h1>
-            <p className="mx-auto max-w-xl text-xs leading-relaxed text-slate-600 dark:text-slate-300 sm:text-sm lg:mx-0">
-              {t.heroDesc}
-            </p>
-
-            {/* Primary glowing action + dual quick buttons */}
-            <div className="mx-auto max-w-xl space-y-2.5 pt-1 lg:mx-0 lg:max-w-none">
-              <button
-                type="button"
-                onClick={() => onNavigate('submit')}
-                className="sd-press sd-sheen flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] px-4 py-3 text-sm font-extrabold text-[#07101C] shadow-[0_6px_26px_rgba(20,200,165,0.32)] hover:brightness-105 sm:px-5"
-              >
-                <Plus className="h-4 w-4 stroke-[2.5]" />
-                {t.submitAccount}
-              </button>
-
-              {/* Dual action buttons: Lucky Wheel & Telegram */}
-              <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('wheel')}
-                  className="sd-press flex min-w-0 items-center gap-1.5 rounded-2xl border border-[#F5B942]/40 bg-gradient-to-br from-[#F5B942]/16 to-[#F5B942]/5 px-2 py-2 text-start hover:border-[#F5B942]/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
-                >
-                  <WheelEmblem className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-extrabold text-slate-900 dark:text-[#FDE68A] sm:text-sm">
-                      {t.luckyWheel}
-                    </p>
-                    <p className="truncate text-[9.5px] font-semibold text-slate-500 dark:text-[#F5B942]/80 sm:text-[10px]">
-                      {ar ? 'إعلانات وعجلة الحظ' : 'Ads & Wheel'}
-                    </p>
-                  </div>
-                </button>
-
-                <a
-                  href={TELEGRAM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="sd-press flex min-w-0 items-center gap-1.5 rounded-2xl border border-sky-400/40 bg-gradient-to-br from-sky-500/16 to-sky-500/5 px-2 py-2 text-start hover:border-sky-400/70 sm:gap-2.5 sm:px-3 sm:py-2.5"
-                >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400 ring-1 ring-sky-400/35 sm:h-9 sm:w-9">
-                    <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-extrabold text-slate-900 dark:text-white sm:text-sm">
-                      {TELEGRAM_HANDLE}
-                    </p>
-                    <p className="truncate text-[9.5px] font-semibold text-slate-500 dark:text-sky-300/80 sm:text-[10px]">
-                      {ar ? 'طلبات تيليغرام' : 'Telegram'}
-                    </p>
-                  </div>
-                </a>
-              </div>
-
-              {/* Integrated Search bar with PC Ctrl+K shortcut hint */}
-              <form onSubmit={handleSubmitSearch} className="flex items-center gap-2 pt-0.5">
-                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 focus-within:border-[#14C8A5] dark:border-[#243B55] dark:bg-[#08121E]/90 sm:px-3.5">
-                  <Search className="h-4 w-4 shrink-0 text-slate-400" />
-                  <input
-                    ref={searchInputRef}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={t.searchPlaceholder}
-                    className="min-w-0 w-full bg-transparent text-sm outline-none"
-                  />
-                  {!query && (
-                    <kbd className="hidden shrink-0 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400 dark:border-slate-700 dark:bg-slate-800/80 lg:inline-flex">
-                      Ctrl+K
-                    </kbd>
-                  )}
-                  {query && (
+                  <div className="flex w-full items-center justify-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-300 sm:w-auto sm:justify-start">
                     <button
                       type="button"
-                      onClick={handleClearSearch}
-                      aria-label="Clear search"
-                      className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+                      onClick={() => onNavigate('wheel')}
+                      className="inline-flex items-center gap-1.5 transition-colors hover:text-[#F5B731]"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <Disc3 className="h-4 w-4 text-[#F5B731]" strokeWidth={2} />
+                      <span>{t.luckyWheel}</span>
                     </button>
-                  )}
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                    <a
+                      href={TELEGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 transition-colors hover:text-[#14C8A5]"
+                    >
+                      <Send className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2} />
+                      <span>{TELEGRAM_HANDLE}</span>
+                    </a>
+                  </div>
                 </div>
-                <button
-                  type="submit"
-                  className="sd-press shrink-0 rounded-xl border border-slate-300 bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-slate-800 dark:border-[#2A4362] dark:bg-[#17283D] dark:hover:bg-[#1E3550] sm:px-5 sm:text-sm"
-                >
-                  {t.searchBtn}
-                </button>
-              </form>
-            </div>
-          </div>
-        </section>
-      </div>
+              </div>
+            </section>
 
-      {maintenanceMode && (
-        <div className="sd-fade-up flex items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-300">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>
-            {ar
-              ? 'الموقع في وضع الصيانة المؤقتة — قد تتأخر بعض العمليات.'
-              : 'Maintenance mode is currently active — some actions may be delayed.'}
-          </span>
-        </div>
-      )}
-
-      {(announcement || announcementImageUrl) && (
-        <div
-          className={`sd-fade-up relative flex items-center gap-3 overflow-hidden rounded-2xl border border-[#14C8A5]/40 px-4 py-3.5 text-sm font-bold ${
-            announcementImageUrl ? 'min-h-[72px] text-white' : 'bg-[#14C8A5]/10 text-[#14C8A5]'
-          }`}
-        >
-          {announcementImageUrl && (
-            <>
-              <img
-                src={announcementImageUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 h-full w-full object-cover"
+            {/* Compact Player Summary Card */}
+            <aside
+              className="sd-fade-up sd-surface relative flex flex-col justify-between overflow-hidden rounded-2xl p-5 lg:col-span-4"
+              style={{ animationDelay: '70ms' }}
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#8B5CF6] via-[#14C8A5] to-transparent"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0B1120]/85 via-[#0B1120]/70 to-[#0B1120]/55" />
-            </>
-          )}
-          <Megaphone className="relative z-10 h-4 w-4 shrink-0 text-[#14C8A5]" />
-          {announcement && <span className="relative z-10 [text-shadow:0_1px_2px_rgba(0,0,0,0.45)]">{announcement}</span>}
-        </div>
-      )}
 
-      {/* Quick Action Tiles: 3x2 on mobile/tablet, sleek 6-across row on desktop */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-6 lg:gap-3.5">
-        {quickTiles.map((item, idx) => (
-          <GamingTile
-            key={item.id}
-            page={item.id}
-            label={item.label}
-            size="home"
-            animationDelay={`${110 + idx * 45}ms`}
-            onClick={() => onNavigate(item.id)}
-          />
-        ))}
-      </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="group w-full text-start"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="rounded-full bg-gradient-to-br from-[#14C8A5] via-[#8B5CF6] to-[#F5B731] p-[2px] transition-transform duration-200 group-hover:scale-105">
+                    <UserAvatar
+                      name={shownName}
+                      avatarUrl={user.avatarUrl}
+                      sizeClass="h-12 w-12 text-base"
+                      className="ring-2 ring-white dark:ring-[#0F1624]"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 truncate font-display text-base font-extrabold text-slate-900 dark:text-white">
+                      <span
+                        key={user.nameColor}
+                        className={`truncate ${getNameTextClass(user.nameColor)}`}
+                        style={getNameTextStyle(user.nameColor)}
+                      >
+                        {shownName}
+                      </span>
+                      {user.plan !== 'free' ? (
+                        <Crown className="h-4 w-4 shrink-0 text-[#F5B731]" strokeWidth={2.1} />
+                      ) : (
+                        <ProfileBadgeIcon badge={user.badge} className="h-4 w-4 shrink-0" />
+                      )}
+                    </p>
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span
+                        className={
+                          user.plan !== 'free'
+                            ? 'font-bold text-amber-500 dark:text-[#F5B731]'
+                            : ''
+                        }
+                      >
+                        {planLabel}
+                      </span>
+                      <span>·</span>
+                      <span>Lv.{user.level}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Animated Points & XP KPI row */}
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-amber-200/80 bg-amber-50/75 p-2.5 dark:border-[#F5B731]/22 dark:bg-[#F5B731]/[0.08]">
+                    <p className="text-[11px] font-semibold text-amber-700 dark:text-[#FFD166]">
+                      {ar ? 'النقاط' : 'Points'}
+                    </p>
+                    <p className="mt-0.5 font-mono text-lg font-extrabold text-slate-900 dark:text-white">
+                      <AnimatedNumber value={user.points} />
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-violet-200/80 bg-violet-50/75 p-2.5 dark:border-[#8B5CF6]/25 dark:bg-[#8B5CF6]/[0.1]">
+                    <p className="text-[11px] font-semibold text-violet-700 dark:text-[#C4B5FD]">
+                      {ar ? 'الخبرة' : 'XP'}
+                    </p>
+                    <p className="mt-0.5 font-mono text-lg font-extrabold text-slate-900 dark:text-white">
+                      <AnimatedNumber value={user.xp} />
+                    </p>
+                  </div>
+                </div>
+
+                {/* Animated XP Bar */}
+                <div className="mt-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <span>
+                      {ar ? `المستوى ${user.level + 1}` : `Level ${user.level + 1}`}
+                    </span>
+                    <span className="font-mono text-[#0D9488] tabular-nums dark:text-[#45E6C6]">
+                      {xpInLevel}/100 XP
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
+                    <div
+                      className="sd-xp-bar h-full rounded-full transition-all duration-700 ease-out"
+                      style={{ width: `${Math.max(6, xpInLevel)}%` }}
+                    />
+                  </div>
+                </div>
+              </button>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('profile')}
+                  className="sd-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+                >
+                  <User className="h-3.5 w-3.5 text-[#14C8A5]" strokeWidth={2.2} />
+                  <span>{t.viewProfile}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('store')}
+                  className="sd-btn-secondary inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2.2} />
+                  <span>{t.store}</span>
+                </button>
+              </div>
+            </aside>
+          </div>
+
+          {/* 2. Dedicated Clean Search Bar */}
+          <form onSubmit={handleSubmitSearch} className="sd-fade-up flex items-center gap-2" style={{ animationDelay: '100ms' }}>
+            <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 shadow-sm transition-all focus-within:border-[#14C8A5] focus-within:shadow-[0_0_0_3px_rgba(20,200,165,0.16)] dark:border-[#A78BFA]/20 dark:bg-[#0F1624]">
+              <Search className="h-4 w-4 shrink-0 text-[#14C8A5]" strokeWidth={2} />
+              <input
+                ref={searchInputRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.searchPlaceholder}
+                className="min-w-0 w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none dark:text-white"
+              />
+              {!query && (
+                <kbd className="hidden shrink-0 rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-300 sm:inline-flex">
+                  Ctrl K
+                </kbd>
+              )}
+              {query && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  aria-label="Clear search"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="submit"
+              className="sd-btn-secondary h-11 shrink-0 rounded-xl px-4 text-sm font-bold sm:px-5"
+            >
+              {t.searchBtn}
+            </button>
+          </form>
+
+          {maintenanceMode && (
+            <div className="sd-fade-up flex items-center gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/12 px-4 py-3 text-sm font-medium text-amber-600 dark:text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <span>
+                {ar
+                  ? 'الموقع في وضع الصيانة المؤقتة — قد تتأخر بعض العمليات.'
+                  : 'Maintenance mode is currently active — some actions may be delayed.'}
+              </span>
+            </div>
+          )}
+
+          {(announcement || announcementImageUrl) && (
+            <div
+              className={`sd-fade-up relative flex items-center gap-3 overflow-hidden rounded-xl border border-[#14C8A5]/30 px-4 py-3.5 text-sm font-medium ${
+                announcementImageUrl
+                  ? 'min-h-[72px] text-white'
+                  : 'bg-gradient-to-r from-[#14C8A5]/10 to-[#8B5CF6]/10 text-slate-900 dark:text-slate-100'
+              }`}
+            >
+              {announcementImageUrl && (
+                <>
+                  <img
+                    src={announcementImageUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/70 to-black/50" />
+                </>
+              )}
+              <Megaphone className="relative z-10 h-4 w-4 shrink-0 text-[#14C8A5]" strokeWidth={2} />
+              {announcement && <span className="relative z-10">{announcement}</span>}
+            </div>
+          )}
+
+          {/* 3. Sections Quick Grid */}
+          <ScrollReveal>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+              {quickTiles.map((item, idx) => (
+                <GamingTile
+                  key={item.id}
+                  page={item.id}
+                  label={item.label}
+                  subtitle={item.subtitle}
+                  size="home"
+                  animationDelay={`${idx * 35}ms`}
+                  onClick={() => onNavigate(item.id)}
+                />
+              ))}
+            </div>
+          </ScrollReveal>
         </>
       )}
 
       {isBrowse && (
-        <div className="sd-fade-up sd-glass-teal space-y-3 rounded-[22px] border border-slate-200 bg-white p-4 dark:border-[#14C8A5]/30 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="font-display text-xl font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-              {t.exploreAccounts}
-            </h1>
+        <div className="sd-fade-up sd-surface space-y-4 rounded-2xl p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                {t.exploreAccounts}
+              </h1>
+              <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+                {ar ? 'ابحث وفلتر جميع الحسابات المتاحة' : 'Search and filter verified Steam accounts'}
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('submit')}
-              className="sd-press inline-flex items-center gap-1.5 rounded-xl bg-[#14C8A5] px-3 py-1.5 text-xs font-extrabold text-[#07101C]"
+              className="sd-btn-primary sd-sheen inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold"
             >
-              <Plus className="h-3.5 w-3.5" />
-              {t.submitAccount}
+              <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
+              <span>{t.submitAccount}</span>
             </button>
           </div>
           <form onSubmit={handleSubmitSearch} className="flex items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 focus-within:border-[#14C8A5] dark:border-[#243B55] dark:bg-[#08121E]/90 sm:px-3.5">
-              <Search className="h-4 w-4 shrink-0 text-slate-400" />
+            <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 transition-all focus-within:border-[#14C8A5] focus-within:shadow-[0_0_0_3px_rgba(20,200,165,0.16)] dark:border-[#A78BFA]/20 dark:bg-[#080D16]">
+              <Search className="h-4 w-4 shrink-0 text-[#14C8A5]" strokeWidth={2} />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -655,7 +515,7 @@ export function HomePage({
                   type="button"
                   onClick={handleClearSearch}
                   aria-label="Clear search"
-                  className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-white"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -663,7 +523,7 @@ export function HomePage({
             </div>
             <button
               type="submit"
-              className="sd-press shrink-0 rounded-xl bg-[#14C8A5] px-3.5 py-2.5 text-xs font-extrabold text-[#07101C] sm:px-5 sm:text-sm"
+              className="sd-btn-primary h-11 shrink-0 rounded-xl px-5 text-sm font-extrabold"
             >
               {t.searchBtn}
             </button>
@@ -671,159 +531,185 @@ export function HomePage({
         </div>
       )}
 
-      {/* Pinned Site News Promo Card */}
-      {!isBrowse && !activeQuery && (
-        <SiteNewsCard onOpenModal={() => setPromoOpen(true)} />
+      {/* 4. Featured Site News */}
+      {!isBrowse && !activeQuery && promoEnabled && (
+        <ScrollReveal delayMs={40}>
+          <SiteNewsCard onOpenModal={() => setPromoOpen(true)} config={promoConfig} />
+        </ScrollReveal>
       )}
 
-      {/* Latest Steam Accounts Feed */}
-      <section ref={resultsRef} className="sd-fade-up scroll-mt-16 space-y-3.5" style={{ animationDelay: '240ms' }}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="min-w-0 font-display text-lg font-extrabold text-slate-900 dark:text-white sm:text-2xl">
-            {activeQuery
-              ? ar
-                ? `نتائج البحث عن "${activeQuery}" (${drops.length})`
-                : `Results for "${activeQuery}" (${drops.length})`
-              : ar
-              ? 'أحدث حسابات ستيم'
-              : 'Latest Steam Accounts'}
-          </h2>
-          {activeQuery ? (
-            <button
-              type="button"
-              onClick={handleClearSearch}
-              className="inline-flex items-center gap-1 text-xs font-extrabold text-rose-400 hover:underline sm:text-sm"
-            >
-              <X className="h-3.5 w-3.5" />
-              {ar ? 'مسح البحث' : 'Clear search'}
-            </button>
-          ) : (
-            !isBrowse && (
-              <button
-                type="button"
-                onClick={() => onNavigate('browse')}
-                className="inline-flex items-center gap-1 text-xs font-extrabold text-[#14C8A5] hover:underline sm:text-sm"
-              >
-                {ar ? 'تصفح الكل' : 'Explore All'}
-                <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
-              </button>
-            )
-          )}
-        </div>
+      {/* 5. Latest Accounts Feed */}
+      <ScrollReveal delayMs={60}>
+        <section ref={resultsRef} className="scroll-mt-20 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
+              {activeQuery
+                ? ar
+                  ? `نتائج البحث عن "${activeQuery}" (${drops.length})`
+                  : `Results for "${activeQuery}" (${drops.length})`
+                : ar
+                ? 'أحدث حسابات ستيم'
+                : 'Latest Steam Accounts'}
+            </h2>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { id: 'all', label: ar ? 'الكل' : 'All' },
-              { id: 'free', label: ar ? 'مجاني' : 'Free' },
-              { id: 'points', label: ar ? 'نقاط' : 'Points' },
-              { id: 'vip', label: 'VIP' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleFilter(tab.id)}
-              className={`sd-press rounded-full border px-3.5 py-1 text-xs font-bold transition-colors ${
-                filter === tab.id
-                  ? 'border-[#14C8A5] bg-[#14C8A5]/15 text-[#0EA587] shadow-[0_0_12px_rgba(20,200,165,0.25)] dark:text-[#14C8A5]'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-[#243B55] dark:bg-[#0E1A2B] dark:text-slate-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-[#A78BFA]/18 dark:bg-[#0F1624]">
+                {(
+                  [
+                    { id: 'all', label: ar ? 'الكل' : 'All' },
+                    { id: 'free', label: ar ? 'مجاني' : 'Free' },
+                    { id: 'points', label: ar ? 'نقاط' : 'Points' },
+                    { id: 'vip', label: 'VIP' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleFilter(tab.id)}
+                    className={`sd-press rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                      filter === tab.id
+                        ? tab.id === 'vip'
+                          ? 'bg-[#F5B731] text-[#0B1120] shadow-[0_4px_12px_-4px_rgba(245,183,49,0.7)]'
+                          : 'bg-gradient-to-r from-[#14C8A5] to-[#0DB8D3] text-[#051318] shadow-[0_4px_12px_-4px_rgba(20,200,165,0.65)]'
+                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-        {loading ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="sd-shimmer h-44 rounded-[20px]" />
-            ))}
-          </div>
-        ) : drops.length === 0 ? (
-          <div className="sd-glass rounded-[22px] border border-slate-200 bg-white p-5 shadow-sm dark:border-[#243B55]">
-            <div className="flex items-start gap-3.5">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#14C8A5]/35 bg-[#14C8A5]/10 text-[#14C8A5] shadow-[0_0_18px_rgba(20,200,165,0.18)]">
-                {activeQuery ? <Search className="h-7 w-7" /> : <ShieldCheck className="h-7 w-7" />}
-              </div>
-              <div className="min-w-0 flex-1 text-start">
-                <h3 className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                  {activeQuery
-                    ? ar
-                      ? `لا توجد نتائج مطابقة لـ "${activeQuery}"`
-                      : `No results matching "${activeQuery}"`
-                    : filter === 'points'
-                    ? ar
-                      ? 'لا توجد حسابات معروضة بالنقاط بعد'
-                      : 'No Points Accounts Listed Yet'
-                    : filter === 'free'
-                    ? ar
-                      ? 'لا توجد حسابات مجانية بعد'
-                      : 'No Free Accounts Listed Yet'
-                    : filter === 'vip'
-                    ? ar
-                      ? 'لا توجد حسابات VIP بعد'
-                      : 'No VIP Accounts Listed Yet'
-                    : ar
-                    ? 'لا توجد حسابات منشورة بعد'
-                    : 'No Steam Accounts Listed Yet'}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                  {activeQuery
-                    ? ar
-                      ? 'جرّب البحث باسم لعبة مختلفة أو اسم حساب آخر، أو امسح البحث لعرض جميع الحسابات.'
-                      : 'Try another game title or account name, or clear the search to see all listings.'
-                    : filter === 'points'
-                    ? ar
-                      ? 'لا نضيف أي حسابات وهمية. انشر حساباً واختر "للبيع بنقاط" ليظهر هنا فوراً ويكسبك نقاطاً + 20 XP.'
-                      : 'No fake listings are added. Submit an account set to "Sell for Points" and it will appear here right away.'
-                    : ar
-                    ? 'لا نضيف أي حساب وهمي. اضغط على نشر حساب وانشر حسابك الموثق ليظهر هنا فوراً!'
-                    : 'No fake accounts allowed. Submit a verified Steam account and it will appear here instantly!'}
-                </p>
-              </div>
+              {activeQuery ? (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-rose-400 hover:underline"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  {ar ? 'مسح البحث' : 'Clear'}
+                </button>
+              ) : (
+                !isBrowse && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('browse')}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0D9488] transition-colors hover:text-[#8B5CF6] dark:text-[#45E6C6] dark:hover:text-[#C4B5FD]"
+                  >
+                    <span>{ar ? 'تصفح الكل' : 'Explore All'}</span>
+                    <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" strokeWidth={2.2} />
+                  </button>
+                )
+              )}
             </div>
-            {activeQuery ? (
-              <button
-                type="button"
-                onClick={handleClearSearch}
-                className="sd-press mt-4 flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-100 px-5 py-3 text-sm font-extrabold text-slate-800 hover:bg-slate-200 dark:border-[#243B55] dark:bg-[#132238] dark:text-white dark:hover:bg-[#1A2F4C]"
-              >
-                <X className="h-4 w-4" />
-                {ar ? 'إظهار جميع الحسابات' : 'Show All Accounts'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onNavigate('submit')}
-                className="sd-press sd-sheen mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] px-5 py-3 text-sm font-extrabold text-[#07101C] shadow-[0_4px_20px_rgba(20,200,165,0.28)] hover:brightness-105"
-              >
-                <Plus className="h-4 w-4 stroke-[2.5]" />
-                {t.uploadAccount} (+50 XP)
-              </button>
-            )}
           </div>
-        ) : (
-          <>
-            <div className="grid items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {pagedDrops.map((drop, i) => (
-                <div key={drop.id} className="sd-fade-up h-full min-w-0" style={{ animationDelay: `${i * 50}ms` }}>
-                  <DropCard drop={drop} onOpen={onOpenDrop} onOpenProfile={onOpenProfile} onToggleLike={onToggleLike} />
-                </div>
+
+          {loading ? (
+            <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <DropCardSkeleton key={n} />
               ))}
             </div>
-            <Pagination
-              currentPage={safePage}
-              totalPages={totalPages}
-              onPageChange={handlePageChange}
-              lang={lang}
-            />
-          </>
-        )}
-      </section>
+          ) : drops.length === 0 ? (
+            <div className="sd-surface rounded-2xl p-8 text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#14C8A5]/18 to-[#8B5CF6]/18 text-[#14C8A5] ring-1 ring-[#14C8A5]/35">
+                {activeQuery ? (
+                  <Search className="h-6 w-6" strokeWidth={2} />
+                ) : (
+                  <ShieldCheck className="h-6 w-6" strokeWidth={2} />
+                )}
+              </div>
+              <h3 className="mt-4 font-display text-lg font-bold text-slate-900 dark:text-white">
+                {activeQuery
+                  ? ar
+                    ? `لا توجد نتائج مطابقة لـ "${activeQuery}"`
+                    : `No results matching "${activeQuery}"`
+                  : filter === 'points'
+                  ? ar
+                    ? 'لا توجد حسابات معروضة بالنقاط بعد'
+                    : 'No Points Accounts Listed Yet'
+                  : filter === 'free'
+                  ? ar
+                    ? 'لا توجد حسابات مجانية بعد'
+                    : 'No Free Accounts Listed Yet'
+                  : filter === 'vip'
+                  ? ar
+                    ? 'لا توجد حسابات VIP بعد'
+                    : 'No VIP Accounts Listed Yet'
+                  : ar
+                  ? 'لا توجد حسابات منشورة بعد'
+                  : 'No Steam Accounts Listed Yet'}
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500 dark:text-slate-400">
+                {activeQuery
+                  ? ar
+                    ? 'جرّب البحث باسم لعبة مختلفة أو امسح البحث لعرض جميع الحسابات.'
+                    : 'Try another game title or clear the search to see all listings.'
+                  : ar
+                  ? 'انشر حساباً موثقاً ليظهر هنا فوراً ويمنحك نقاطاً و 50 XP.'
+                  : 'Submit a verified Steam account to list it here immediately and earn 50 XP.'}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                {activeQuery ? (
+                  <button
+                    type="button"
+                    onClick={handleClearSearch}
+                    className="sd-btn-secondary inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-bold"
+                  >
+                    <X className="h-4 w-4" />
+                    <span>{ar ? 'إظهار جميع الحسابات' : 'Show All Accounts'}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('submit')}
+                      className="sd-btn-primary sd-sheen inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-extrabold"
+                    >
+                      <Plus className="h-4 w-4" strokeWidth={2.5} />
+                      <span>{t.uploadAccount} (+50 XP)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('wheel')}
+                      className="sd-btn-secondary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold"
+                    >
+                      <Sparkles className="h-4 w-4 text-[#F5B731]" />
+                      <span>{ar ? 'نقاط مجانية' : 'Free Points'}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid items-stretch gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+                {pagedDrops.map((drop, i) => (
+                  <div
+                    key={drop.id}
+                    className="sd-fade-up h-full min-w-0"
+                    style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+                  >
+                    <DropCard
+                      drop={drop}
+                      onOpen={onOpenDrop}
+                      onOpenProfile={onOpenProfile}
+                      onToggleLike={onToggleLike}
+                    />
+                  </div>
+                ))}
+              </div>
+              <Pagination
+                currentPage={safePage}
+                totalPages={totalPages}
+                onPageChange={handlePageChange}
+                lang={lang}
+              />
+            </>
+          )}
+        </section>
+      </ScrollReveal>
 
-      <SiteNewsModal open={promoOpen} onClose={handleClosePromo} />
+      <SiteNewsModal open={promoOpen} onClose={handleClosePromo} config={promoConfig} />
     </div>
   );
 }

@@ -19,7 +19,7 @@ import {
   ChevronRight,
   ChevronDown,
   Globe,
-  Coins,
+  Disc3,
   KeyRound,
   ShieldCheck,
   Download,
@@ -28,7 +28,7 @@ import { AppPage, AuthUser, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { ProfileBadgeIcon, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { isOwnerEmail } from '../lib/firebase';
-import { GamingIconBadge, getTileAccent } from './GamingTile';
+import { GamingIconBadge } from './GamingTile';
 
 interface TopBarProps {
   page: AppPage;
@@ -78,24 +78,24 @@ export function TopBar({
   const shownName = user.displayName || user.username;
 
   const drawerLinks: { id: AppPage; label: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: t.home, icon: <Home className="h-4 w-4" /> },
-    { id: 'browse', label: t.browse, icon: <LayoutGrid className="h-4 w-4" /> },
-    { id: 'wheel', label: t.luckyWheel, icon: <Coins className="h-4 w-4 text-[#F5B942]" /> },
-    { id: 'store', label: t.store, icon: <ShoppingBag className="h-4 w-4" /> },
-    { id: 'leaderboard', label: t.leaderboard, icon: <Trophy className="h-4 w-4" /> },
-    { id: 'giveaways', label: t.giveaways, icon: <Gift className="h-4 w-4" /> },
-    { id: 'premium', label: t.premium, icon: <Crown className="h-4 w-4 text-[#F5B942]" /> },
+    { id: 'home', label: t.home, icon: <Home className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'browse', label: t.browse, icon: <LayoutGrid className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'wheel', label: t.luckyWheel, icon: <Disc3 className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'store', label: t.store, icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'leaderboard', label: t.leaderboard, icon: <Trophy className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'giveaways', label: t.giveaways, icon: <Gift className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'premium', label: t.premium, icon: <Crown className="h-4 w-4" strokeWidth={1.75} /> },
     ...(isOwnerEmail(user.email)
       ? [
           {
             id: 'admin' as AppPage,
             label: lang === 'ar' ? 'لوحة الأدمن' : 'Admin Panel',
-            icon: <ShieldCheck className="h-4 w-4 text-[#F5B942]" />,
+            icon: <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />,
           },
           {
             id: 'owner-codes' as AppPage,
             label: lang === 'ar' ? 'صانع الأكواد' : 'Code Generator',
-            icon: <KeyRound className="h-4 w-4 text-[#F5B942]" />,
+            icon: <KeyRound className="h-4 w-4" strokeWidth={1.75} />,
           },
         ]
       : []),
@@ -115,38 +115,40 @@ export function TopBar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/80 bg-white dark:border-[#1E334D]/85 dark:bg-[#08111E]">
-        <div className="mx-auto flex h-12 w-full max-w-7xl items-center justify-between gap-1 px-2 sm:h-14 sm:gap-2 sm:px-5">
-          {/* Left: Menu pill button + Desktop SteamDrop crest */}
-          <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+      <header className="sticky top-0 z-40 w-full max-w-full border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-3 sm:px-6">
+          {/* Left: Brand Lockup + Mobile Menu trigger */}
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={t.menu}
-              className="sd-press inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-100 px-2 text-xs font-bold text-slate-800 hover:border-[#14C8A5]/50 dark:border-[#243B55] dark:bg-[#101D30] dark:text-slate-100 min-[400px]:px-2.5 sm:h-9 sm:gap-2 sm:px-3"
+              className="sd-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-[#A78BFA]/20 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-[#8B5CF6]/50 dark:hover:bg-[#8B5CF6]/15 lg:hidden"
             >
-              <Menu className="h-4 w-4 shrink-0" />
-              <span className="hidden min-[400px]:inline">{t.menu}</span>
+              <Menu className="h-[18px] w-[18px]" strokeWidth={2} />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="hidden shrink-0 items-center gap-2 whitespace-nowrap font-display text-base font-extrabold text-slate-900 dark:text-white sm:flex"
+              className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-[17px] font-bold tracking-tight text-slate-900 dark:text-white"
             >
               <img
                 src="/logo.png"
                 alt="Steam Family"
-                className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/15"
+                className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-[#14C8A5]/45 shadow-[0_0_14px_-4px_rgba(20,200,165,0.6)] transition-transform duration-200 group-hover:scale-110"
               />
               <span>
-                Steam <span className="text-[#14C8A5]">Family</span>
+                Steam{' '}
+                <span className="bg-gradient-to-r from-[#14C8A5] to-[#A78BFA] bg-clip-text text-transparent">
+                  Family
+                </span>
               </span>
             </button>
           </div>
 
-          {/* Center: Single-line Desktop Navigation (visible >= 1024px) */}
-          <nav aria-label="Primary Navigation" className="hidden items-center gap-1 lg:flex">
+          {/* Center: Clean typographic navigation links with glowing active underline */}
+          <nav aria-label="Primary Navigation" className="hidden h-full items-center gap-1 lg:flex">
             {desktopNavLinks.map((item) => {
               const active =
                 page === item.id || (item.id === 'browse' && page === 'detail');
@@ -155,83 +157,73 @@ export function TopBar({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`sd-press inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition-colors xl:px-3 ${
+                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap px-3 text-[13.5px] font-semibold transition-colors ${
                     item.isAdmin
                       ? active
-                        ? 'border border-[#F5B942]/60 bg-[#F5B942]/18 text-[#F5B942] shadow-[0_0_12px_rgba(245,185,66,0.25)]'
-                        : 'text-[#F5B942]/90 hover:bg-[#F5B942]/12 hover:text-[#F5B942]'
+                        ? 'text-amber-500 dark:text-[#F5B731]'
+                        : 'text-amber-600/80 hover:text-amber-500 dark:text-[#F5B731]/80 dark:hover:text-[#F5B731]'
                       : active
-                      ? 'border border-[#14C8A5]/45 bg-[#14C8A5]/15 text-[#0EA587] shadow-[0_0_12px_rgba(20,200,165,0.2)] dark:text-[#14C8A5]'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#101D30] dark:hover:text-white'
+                      ? 'text-slate-950 dark:text-white'
+                      : 'text-slate-600 hover:text-slate-950 dark:text-slate-300/80 dark:hover:text-white'
                   }`}
                 >
-                  {item.isAdmin && <ShieldCheck className="h-3.5 w-3.5 shrink-0" />}
-                  {item.label}
+                  <span>{item.label}</span>
+                  {active && (
+                    <span
+                      className={`sd-underline-in absolute inset-x-2.5 bottom-0 h-[2.5px] rounded-t-full ${
+                        item.isAdmin
+                          ? 'bg-[#F5B731] shadow-[0_0_10px_rgba(245,183,49,0.7)]'
+                          : 'bg-gradient-to-r from-[#14C8A5] to-[#8B5CF6] shadow-[0_0_10px_rgba(20,200,165,0.65)]'
+                      }`}
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Right icon toolbar */}
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          {/* Right: Streamlined action toolbar */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             {canInstall && onInstallApp && (
               <button
                 type="button"
                 onClick={onInstallApp}
                 title={lang === 'ar' ? 'تثبيت التطبيق على جهازك' : 'Install App on PC / Phone'}
-                className="sd-press hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/12 px-2.5 text-[11px] font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/22 sm:inline-flex"
+                className="sd-btn-secondary hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold sm:inline-flex"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span className="hidden xl:inline">{lang === 'ar' ? 'تثبيت' : 'Install'}</span>
               </button>
             )}
 
             <button
               type="button"
-              onClick={() => onNavigate('premium')}
-              title={t.premium}
-              className="sd-press hidden h-9 w-9 items-center justify-center rounded-xl text-[#F5B942] hover:bg-[#F5B942]/10 sm:inline-flex"
-            >
-              <Crown className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
               onClick={onToggleTheme}
               title="Theme"
-              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
+              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
             >
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {dark ? <Sun className="h-[17px] w-[17px]" strokeWidth={1.75} /> : <Moon className="h-[17px] w-[17px]" strokeWidth={1.75} />}
             </button>
 
             <button
               type="button"
               onClick={onToggleLang}
               title="Language EN / AR"
-              className="sd-press inline-flex h-8 items-center gap-1 rounded-xl px-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:px-2"
+              className="sd-press inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9"
             >
-              <Globe className="h-3.5 w-3.5 text-[#14C8A5]" />
-              {lang === 'en' ? 'AR' : 'EN'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('submit')}
-              title={t.submitAccount}
-              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-700 hover:bg-[#14C8A5]/15 hover:text-[#14C8A5] dark:text-slate-200 sm:h-9 sm:w-9"
-            >
-              <Plus className="h-4 w-4 sm:h-5 sm:w-5" />
+              <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{lang === 'en' ? 'AR' : 'EN'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('messages')}
               title={t.messages}
-              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
+              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
             >
-              <MessageSquare className="h-4 w-4" />
+              <MessageSquare className="h-[17px] w-[17px]" strokeWidth={1.75} />
               {unreadMsgs > 0 && (
-                <span className="absolute end-1 top-1 h-2 w-2 rounded-full bg-[#14C8A5]" />
+                <span className="absolute end-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#14B8A6]" />
               )}
             </button>
 
@@ -239,34 +231,55 @@ export function TopBar({
               type="button"
               onClick={() => onNavigate('notifications')}
               title="Notifications"
-              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9"
+              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-[17px] w-[17px]" strokeWidth={1.75} />
               {unreadNotifs > 0 && (
-                <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14C8A5] px-1 text-[9px] font-extrabold text-[#0B1120] sm:end-1 sm:top-1">
+                <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14B8A6] px-1 text-[9px] font-bold text-[#051114] tabular-nums">
                   {unreadNotifs}
                 </span>
               )}
             </button>
 
+            <button
+              type="button"
+              onClick={() => onNavigate('submit')}
+              title={t.submitAccount}
+              className="sd-btn-primary ms-0.5 hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold sm:inline-flex"
+            >
+              <Plus className="h-3.5 w-3.5" strokeWidth={2.25} />
+              <span>{lang === 'ar' ? 'نشر حساب' : 'Submit'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('submit')}
+              title={t.submitAccount}
+              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#16D6B0] to-[#0EA5E9] text-[#041218] shadow-[0_4px_12px_-3px_rgba(20,200,165,0.55)] sm:hidden"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.5} />
+            </button>
+
             {/* Avatar dropdown */}
-            <div className="relative shrink-0" ref={dropdownRef}>
+            <div className="relative ms-1 shrink-0" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
-                className="sd-press inline-flex shrink-0 items-center gap-1 rounded-full p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="sd-press inline-flex shrink-0 items-center gap-1 rounded-xl p-1 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
               >
-                <span className="relative flex h-7 w-7 items-center justify-center rounded-full border border-[#14C8A5]/50 bg-[#0F1B2D] sm:h-8 sm:w-8">
-                  <UserAvatar name={shownName} avatarUrl={user.avatarUrl} sizeClass="h-7 w-7 sm:h-8 sm:w-8 text-xs" />
-                  <span className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#08111E] bg-[#14C8A5]" />
-                </span>
-                <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
+                <UserAvatar
+                  name={shownName}
+                  avatarUrl={user.avatarUrl}
+                  sizeClass="h-7 w-7 text-xs"
+                  className="ring-1 ring-[#1A9FFF]/40"
+                />
+                <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" strokeWidth={1.75} />
               </button>
 
               {menuOpen && (
-                <div className="sd-pop-in absolute end-0 mt-2 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#243B55] dark:bg-[#0F1C2E]">
-                  <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-                    <p className="flex items-center gap-1.5 truncate font-bold text-slate-900 dark:text-white">
+                <div className="sd-pop-in absolute end-0 mt-2 w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#94C5FF]/18 dark:bg-[#0F1927]">
+                  <div className="border-b border-slate-100 px-4 py-3 dark:border-white/[0.07]">
+                    <p className="flex items-center gap-1.5 truncate font-semibold text-slate-900 dark:text-white">
                       <span
                         key={user.nameColor}
                         className={`truncate ${getNameTextClass(user.nameColor)}`}
@@ -276,8 +289,8 @@ export function TopBar({
                       </span>
                       <ProfileBadgeIcon badge={user.badge} className="h-3.5 w-3.5 shrink-0" />
                     </p>
-                    <p className="mt-0.5 text-xs font-semibold text-[#14C8A5]">
-                      {user.points} pts · Lv {user.level}
+                    <p className="mt-0.5 font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                      {user.points.toLocaleString()} pts · Lv {user.level}
                     </p>
                   </div>
                   <div className="p-1.5">
@@ -287,9 +300,9 @@ export function TopBar({
                         onNavigate('profile');
                         setMenuOpen(false);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/[0.06]"
                     >
-                      <User className="h-4 w-4 text-slate-400" />
+                      <User className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
                       {t.viewProfile}
                     </button>
                     <button
@@ -298,22 +311,33 @@ export function TopBar({
                         onNavigate('edit-profile');
                         setMenuOpen(false);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/[0.06]"
                     >
-                      <Settings className="h-4 w-4 text-slate-400" />
+                      <Settings className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
                       {t.editProfile}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onNavigate('premium');
+                        setMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm font-medium text-amber-600 transition-colors hover:bg-amber-500/10 dark:text-[#EAB308]"
+                    >
+                      <Crown className="h-4 w-4" strokeWidth={1.75} />
+                      {t.premium}
+                    </button>
                   </div>
-                  <div className="border-t border-slate-200 p-1.5 dark:border-slate-800">
+                  <div className="border-t border-slate-100 p-1.5 dark:border-white/[0.07]">
                     <button
                       type="button"
                       onClick={() => {
                         setMenuOpen(false);
                         onLogout();
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-start text-sm font-semibold text-red-500 hover:bg-red-500/10"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm font-medium text-red-500 transition-colors hover:bg-red-500/10"
                     >
-                      <LogOut className="h-4 w-4" />
+                      <LogOut className="h-4 w-4" strokeWidth={1.75} />
                       {t.logout}
                     </button>
                   </div>
@@ -327,47 +351,52 @@ export function TopBar({
       {/* Slide-out Menu Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex">
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
-          <aside className="sd-drawer-in relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-e border-[#1E334D] bg-[#0B1525] text-slate-100 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+          <div
+            className="sd-backdrop-in fixed inset-0 bg-black/65 backdrop-blur-[3px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="sd-drawer-in relative z-10 flex h-full w-76 max-w-[85vw] flex-col border-e border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-[#A78BFA]/20 dark:bg-gradient-to-b dark:from-[#101828] dark:to-[#080D16] dark:text-slate-100">
+            <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4 dark:border-[#A78BFA]/15">
               <div className="flex items-center gap-2.5">
                 <img
                   src="/logo.png"
                   alt="Steam Family"
-                  className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-white/15"
+                  className="h-6 w-6 rounded-md bg-black object-cover ring-1 ring-[#14C8A5]/45"
                 />
-                <span className="font-display text-lg font-extrabold">
-                  Steam <span className="text-[#14C8A5]">Family</span>
+                <span className="font-display text-base font-bold tracking-tight">
+                  Steam{' '}
+                  <span className="bg-gradient-to-r from-[#14C8A5] to-[#A78BFA] bg-clip-text text-transparent">
+                    Family
+                  </span>
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            {/* Clickable User summary + XP progress bar matching circled screenshot */}
             <button
               type="button"
               onClick={() => {
                 onNavigate('profile');
                 setDrawerOpen(false);
               }}
-              className="w-full border-b border-slate-800 px-5 py-5 text-start transition-colors hover:bg-slate-800/50"
+              className="w-full border-b border-slate-200 px-4 py-4 text-start transition-colors hover:bg-slate-50 dark:border-white/[0.08] dark:hover:bg-white/[0.03]"
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <UserAvatar
                     name={shownName}
                     avatarUrl={user.avatarUrl}
-                    sizeClass="h-12 w-12 text-base"
-                    className="border border-slate-600"
+                    sizeClass="h-10 w-10 text-sm"
+                    className="ring-1 ring-black/10 dark:ring-white/15"
                   />
                   <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 truncate font-bold text-white">
+                    <p className="flex items-center gap-1.5 truncate font-semibold">
                       <span
                         key={user.nameColor}
                         className={`truncate ${getNameTextClass(user.nameColor)}`}
@@ -377,28 +406,27 @@ export function TopBar({
                       </span>
                       <ProfileBadgeIcon badge={user.badge} className="h-3.5 w-3.5 shrink-0" />
                     </p>
-                    <p className="text-xs font-semibold text-[#14C8A5]">
-                      {user.points} pts · Lv {user.level}
+                    <p className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                      {user.points.toLocaleString()} pts · Lv {user.level}
                     </p>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 rtl:rotate-180" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 rtl:rotate-180" strokeWidth={1.75} />
               </div>
-              <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
                 <div
-                  className="h-full rounded-full bg-[#14C8A5] transition-all"
-                  style={{ width: `${Math.min(100, Math.max(4, xpInLevel))}%` }}
+                  className="sd-xp-bar h-full rounded-full transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(6, xpInLevel))}%` }}
                 />
               </div>
-              <p className="mt-1.5 text-[11px] text-slate-400">
-                {xpInLevel}/100 XP to next level
+              <p className="mt-1.5 font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                {xpInLevel}/100 XP
               </p>
             </button>
 
-            <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
+            <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
               {drawerLinks.map((item) => {
                 const active = page === item.id || (item.id === 'browse' && page === 'detail');
-                const accent = getTileAccent(item.id);
                 return (
                   <button
                     key={item.id}
@@ -407,19 +435,10 @@ export function TopBar({
                       onNavigate(item.id);
                       setDrawerOpen(false);
                     }}
-                    style={
+                    className={`sd-press group flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start text-sm font-medium transition-colors ${
                       active
-                        ? {
-                            background: `linear-gradient(90deg, ${accent.bgStart}cc 0%, ${accent.bgEnd}99 100%)`,
-                            borderColor: `${accent.frameOuter}88`,
-                            boxShadow: `0 0 14px ${accent.frameOuter}28, inset 0 1px 0 ${accent.flareColor}22`,
-                          }
-                        : undefined
-                    }
-                    className={`sd-press group flex w-full items-center gap-3 rounded-xl border px-2.5 py-2 text-start text-sm font-semibold transition-all duration-150 ${
-                      active
-                        ? 'text-white'
-                        : 'border-transparent text-slate-300 hover:border-slate-700/70 hover:bg-slate-800/60 hover:text-white'
+                        ? 'bg-[#14B8A6]/12 text-slate-950 dark:text-white'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
                     }`}
                   >
                     <GamingIconBadge page={item.id} active={active} />
@@ -428,11 +447,10 @@ export function TopBar({
                 );
               })}
 
-              <div className="my-2.5 border-t border-slate-800/80" />
+              <div className="my-2 border-t border-slate-200 dark:border-white/[0.07]" />
 
               {(['submit', 'messages'] as const).map((itemId) => {
                 const active = page === itemId;
-                const accent = getTileAccent(itemId);
                 const label = itemId === 'submit' ? t.submitAccount : t.messages;
                 return (
                   <button
@@ -442,19 +460,10 @@ export function TopBar({
                       onNavigate(itemId);
                       setDrawerOpen(false);
                     }}
-                    style={
+                    className={`sd-press group flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start text-sm font-medium transition-colors ${
                       active
-                        ? {
-                            background: `linear-gradient(90deg, ${accent.bgStart}cc 0%, ${accent.bgEnd}99 100%)`,
-                            borderColor: `${accent.frameOuter}88`,
-                            boxShadow: `0 0 14px ${accent.frameOuter}28, inset 0 1px 0 ${accent.flareColor}22`,
-                          }
-                        : undefined
-                    }
-                    className={`sd-press group flex w-full items-center gap-3 rounded-xl border px-2.5 py-2 text-start text-sm font-semibold transition-all duration-150 ${
-                      active
-                        ? 'text-white'
-                        : 'border-transparent text-slate-300 hover:border-slate-700/70 hover:bg-slate-800/60 hover:text-white'
+                        ? 'bg-[#14B8A6]/12 text-slate-950 dark:text-white'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white'
                     }`}
                   >
                     <GamingIconBadge page={itemId} active={active} />
@@ -464,7 +473,7 @@ export function TopBar({
               })}
             </nav>
 
-            <div className="space-y-2 border-t border-slate-800 p-4">
+            <div className="space-y-2 border-t border-slate-200 p-3 dark:border-white/[0.08]">
               {canInstall && onInstallApp && (
                 <button
                   type="button"
@@ -472,9 +481,9 @@ export function TopBar({
                     setDrawerOpen(false);
                     onInstallApp();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/15 px-3 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/25 sm:hidden"
+                  className="sd-btn-secondary flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold sm:hidden"
                 >
-                  <Download className="h-4 w-4" />
+                  <Download className="h-4 w-4" strokeWidth={1.75} />
                   {lang === 'ar' ? 'تثبيت التطبيق على الهاتف' : 'Install Mobile App'}
                 </button>
               )}
@@ -484,9 +493,9 @@ export function TopBar({
                   setDrawerOpen(false);
                   onLogout();
                 }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500/10"
+                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-red-500 transition-colors hover:bg-red-500/10"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-4 w-4" strokeWidth={1.75} />
                 {t.logout}
               </button>
             </div>

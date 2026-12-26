@@ -24,6 +24,7 @@
         "uploadsCount": { "type": "number" },
         "totalLikes": { "type": "number" },
         "disabled": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -205,6 +206,15 @@
         "announcement": { "type": "string", "maxLength": 300 },
         "announcementImageUrl": { "type": "string", "maxLength": 700000 },
         "maintenanceMode": { "type": "boolean" },
+        "promoEnabled": { "type": "boolean" },
+        "promoShowPopup": { "type": "boolean" },
+        "promoTitle": { "type": "string", "maxLength": 120 },
+        "promoAuthor": { "type": "string", "maxLength": 40 },
+        "promoPoints": { "type": "number" },
+        "promoUrl": { "type": "string", "maxLength": 300 },
+        "promoCode": { "type": "string", "maxLength": 64 },
+        "promoTelegram": { "type": "string", "maxLength": 120 },
+        "promoBody": { "type": "string", "maxLength": 1200 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["dailyFreeUnlockLimit", "autoDisableReportThreshold", "telegramHandle", "updatedAt"]

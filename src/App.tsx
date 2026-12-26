@@ -18,6 +18,7 @@ import {
   loadUnreadNotificationsCountFromFirestore,
   recordReferralInFirestore,
   recordReferralNotificationInFirestore,
+  recordUserLoginTimestamp,
   subscribeToAppConfig,
   subscribeToPendingSalePayouts,
   subscribeToUserProfile,
@@ -133,7 +134,7 @@ export default function App() {
       home: 'Steam Family',
       browse: 'Browse Steam Accounts — Steam Family',
       store: 'Digital Store & Rewards — Steam Family',
-      wheel: 'Earn Points — Steam Family',
+      wheel: 'Free Points — Steam Family',
       giveaways: 'Community Giveaways — Steam Family',
       leaderboard: 'Top Players Leaderboard — Steam Family',
       premium: 'VIP & Pro Membership — Steam Family',
@@ -359,6 +360,7 @@ export default function App() {
     if (d.token) setAuthToken(d.token);
     setPendingVerifyUser(null);
     setUser(mergedUser);
+    void recordUserLoginTimestamp(fbUser.uid).catch(() => {});
     setUnreadNotifs(d.unreadNotifs ?? 0);
     setUnreadMsgs(d.unreadMsgs ?? 0);
     void loadUnreadNotificationsCountFromFirestore(
@@ -772,20 +774,22 @@ export default function App() {
   return (
     <div
       className={`relative flex min-h-dvh flex-col text-slate-900 dark:text-slate-100 ${
-        dark
-          ? 'bg-[#070E19]'
-          : 'bg-[#F4F7FB]'
+        dark ? 'bg-[#080D16]' : 'bg-[#F4F7FB]'
       }`}
-      style={
-        dark
-          ? {
-              backgroundImage:
-                'radial-gradient(ellipse 90% 420px at 50% 0%, rgba(20, 200, 165, 0.13), transparent 72%)',
-              backgroundRepeat: 'no-repeat',
-            }
-          : undefined
-      }
     >
+      {dark && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div className="sd-ambient-orb absolute -top-44 left-[18%] h-[420px] w-[580px] -translate-x-1/2 rounded-full bg-[#14C8A5]/[0.09] blur-[115px]" />
+          <div
+            className="sd-ambient-orb absolute -top-28 right-[8%] h-[380px] w-[520px] rounded-full bg-[#8B5CF6]/[0.1] blur-[115px]"
+            style={{ animationDelay: '-5.5s' }}
+          />
+        </div>
+      )}
+      <div className="relative z-10 flex min-h-dvh flex-col">
       <TopBar
         page={page}
         lang={lang}
@@ -801,8 +805,6 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {page !== 'admin' && page !== 'owner-codes' && <BannerAd lang={lang} />}
-
       <main key={page} className="sd-page-enter min-w-0 flex-1">
         {(page === 'home' || page === 'browse') && (
           <HomePage
@@ -816,6 +818,7 @@ export default function App() {
             announcement={siteConfig.announcement}
             announcementImageUrl={siteConfig.announcementImageUrl}
             maintenanceMode={siteConfig.maintenanceMode}
+            promoConfig={siteConfig}
             onSearch={loadDrops}
             onOpenDrop={(id) => {
               setSelectedDropId(id);
@@ -865,16 +868,20 @@ export default function App() {
         {page === 'leaderboard' && (
           <LeaderboardPage
             lang={lang}
+            currentUser={user}
             onOpenProfile={openUserProfile}
           />
         )}
-        {page === 'giveaways' && <GiveawaysPage />}
+        {page === 'giveaways' && (
+          <GiveawaysPage lang={lang} onNavigate={navigate} />
+        )}
         {page === 'store' && (
           <StorePage
             lang={lang}
             user={user}
             onUserUpdated={handleUserUpdated}
             onOpenWheel={openEarnPoints}
+            onNavigate={navigate}
           />
         )}
         {page === 'wheel' && (
@@ -950,8 +957,10 @@ export default function App() {
         )}
       </main>
 
+      {page !== 'admin' && page !== 'owner-codes' && <BannerAd lang={lang} />}
       <Footer onNavigate={navigate} />
       <BottomNav page={page} lang={lang} onNavigate={navigate} />
+      </div>
     </div>
   );
 }
