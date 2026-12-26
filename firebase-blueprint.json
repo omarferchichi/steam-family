@@ -87,6 +87,7 @@
         "publisherId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "publisherName": { "type": "string", "maxLength": 32 },
         "instructions": { "type": "string", "maxLength": 600 },
+        "views": { "type": "number" },
         "likesCount": { "type": "number" },
         "steamVerified": { "type": "boolean" },
         "steamPersonaName": { "type": "string", "maxLength": 64 },
@@ -302,6 +303,151 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["keyHash", "dropId", "publisherId", "createdAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Global Steam Family community group chat message readable by signed-in members",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "nameColor": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "badge": { "type": "string", "minLength": 0, "maxLength": 24 },
+        "role": { "type": "string", "enum": ["user", "mod", "admin"] },
+        "plan": { "type": "string", "enum": ["free", "premium", "pro"] },
+        "msgType": { "type": "string", "enum": ["text", "image", "voice", "sticker"] },
+        "text": { "type": "string", "minLength": 0, "maxLength": 1200 },
+        "mediaUrl": { "type": "string", "minLength": 0, "maxLength": 480000 },
+        "audioDuration": { "type": "number" },
+        "stickerId": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "replyToId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "replyToName": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "replyToText": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "forwardedFrom": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "pinned": { "type": "boolean" },
+        "edited": { "type": "boolean" },
+        "editedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "role", "plan", "text", "createdAt"]
+    },
+    "ChatReaction": {
+      "title": "ChatReaction",
+      "description": "Emoji reaction keyed per message and user",
+      "type": "object",
+      "properties": {
+        "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emoji": { "type": "string", "enum": ["❤️", "🔥", "😂", "👍", "🎮", "😮"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["msgId", "uid", "emoji", "createdAt"]
+    },
+    "DirectThread": {
+      "title": "DirectThread",
+      "description": "Private 1-on-1 conversation metadata strictly accessible only to the two participants",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array" },
+        "participantA": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantB": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantAName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "participantBName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "lastText": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "lastSenderUid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "lastMsgType": { "type": "string", "enum": ["text", "image", "voice", "sticker"] },
+        "unreadA": { "type": "number" },
+        "unreadB": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "participantA", "participantB", "participantAName", "participantBName", "lastText", "lastSenderUid", "unreadA", "unreadB", "createdAt", "updatedAt"]
+    },
+    "DirectThreadMessage": {
+      "title": "DirectThreadMessage",
+      "description": "Private 1-on-1 chat message strictly isolated to the parent thread participants",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "role": { "type": "string", "enum": ["user", "mod", "admin"] },
+        "plan": { "type": "string", "enum": ["free", "premium", "pro"] },
+        "msgType": { "type": "string", "enum": ["text", "image", "voice", "sticker"] },
+        "text": { "type": "string", "minLength": 0, "maxLength": 1200 },
+        "mediaUrl": { "type": "string", "minLength": 0, "maxLength": 480000 },
+        "audioDuration": { "type": "number" },
+        "stickerId": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "replyToId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "replyToName": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "replyToText": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "forwardedFrom": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "read": { "type": "boolean" },
+        "edited": { "type": "boolean" },
+        "editedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "role", "plan", "text", "read", "createdAt"]
+    },
+    "ChatPresence": {
+      "title": "ChatPresence",
+      "description": "Lightweight real-time online presence and typing indicator per user",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "role": { "type": "string", "enum": ["user", "mod", "admin"] },
+        "plan": { "type": "string", "enum": ["free", "premium", "pro"] },
+        "roomId": { "type": "string", "minLength": 0, "maxLength": 260 },
+        "typingUntilMs": { "type": "number" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "role", "plan", "roomId", "typingUntilMs", "lastSeenAt"]
+    },
+    "ChatModerationConfig": {
+      "title": "ChatModerationConfig",
+      "description": "Admin-controlled community chat slow mode and suspicious link filter settings",
+      "type": "object",
+      "properties": {
+        "slowModeSeconds": { "type": "number" },
+        "blockSuspiciousLinks": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slowModeSeconds", "blockSuspiciousLinks", "updatedBy", "updatedAt"]
+    },
+    "ChatSanction": {
+      "title": "ChatSanction",
+      "description": "Server-enforced mute or ban sanction for community chat (admin-only write)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "type": { "type": "string", "enum": ["mute", "ban"] },
+        "reason": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "untilMs": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "untilMs", "createdBy", "createdAt"]
+    },
+    "ChatReport": {
+      "title": "ChatReport",
+      "description": "Moderation report filed against a chat message (admin read-only)",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "msgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "textSnippet": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetUid", "msgId", "roomId", "reason", "resolved", "createdAt"]
     }
   },
   "firestore": {
@@ -321,7 +467,16 @@
     "/likes/{dropId}/users/{uid}": { "schema": { "$ref": "#/entities/Like" }, "description": "Drop likes" },
     "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Moderation reports queue (admin read-only)" },
     "/referrals/{inviteeUid}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Immutable referral attribution records" },
+    "/groupChat/{msgId}": { "schema": { "$ref": "#/entities/GroupMessage" }, "description": "Global community group chat messages (verified create, owner/admin edit & delete)" },
+    "/groupChatReactions/{reactionId}": { "schema": { "$ref": "#/entities/ChatReaction" }, "description": "Emoji reactions for community group chat messages" },
+    "/directThreads/{threadId}": { "schema": { "$ref": "#/entities/DirectThread" }, "description": "Private 1-on-1 conversation threads isolated strictly to participants" },
+    "/directThreads/{threadId}/messages/{msgId}": { "schema": { "$ref": "#/entities/DirectThreadMessage" }, "description": "Private 1-on-1 chat messages isolated strictly to participants" },
+    "/directThreads/{threadId}/reactions/{reactionId}": { "schema": { "$ref": "#/entities/ChatReaction" }, "description": "Private emoji reactions isolated strictly to participants" },
+    "/chatPresence/{uid}": { "schema": { "$ref": "#/entities/ChatPresence" }, "description": "Real-time presence and typing indicators per user" },
+    "/chatSanctions/{uid}": { "schema": { "$ref": "#/entities/ChatSanction" }, "description": "Server-enforced mute/ban records (admin-only write)" },
+    "/chatReports/{reportId}": { "schema": { "$ref": "#/entities/ChatReport" }, "description": "Reported chat messages queue (admin read-only)" },
     "/admins/{uid}": { "schema": { "type": "object" }, "description": "Owner/admin allowlist (never client-writable)" },
-    "/config/app": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Global site config (admin-only write)" }
+    "/config/app": { "schema": { "$ref": "#/entities/AppConfig" }, "description": "Global site config (admin-only write)" },
+    "/config/chatModeration": { "schema": { "$ref": "#/entities/ChatModerationConfig" }, "description": "Community chat slow mode and link filter settings (admin-only write)" }
   }
 }

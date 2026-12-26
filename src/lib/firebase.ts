@@ -21,6 +21,7 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
   getDocFromServer,
   onSnapshot,
@@ -30,7 +31,7 @@ import {
   getCountFromServer,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { DropItem, Lang, NotificationItem, NotificationType } from '../types/steamdrop';
+import type { DropItem, GroupMessage, Lang, NotificationItem, NotificationType } from '../types/steamdrop';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -688,7 +689,8 @@ function buildFirestoreDropPayload(
   drop: DropItem,
   publisherId: string,
   createdAtVal: unknown,
-  likesCount = 0
+  likesCount = 0,
+  viewsCount = 0
 ): Record<string, unknown> {
   const games = Array.isArray(drop.games)
     ? drop.games.map((g) => String(g).trim().slice(0, 80)).filter(Boolean).slice(0, 40)
@@ -717,6 +719,7 @@ function buildFirestoreDropPayload(
     publisherId,
     publisherName: String(drop.publisherName || '').trim().slice(0, 32),
     instructions: String(drop.instructions || '').trim().slice(0, 600),
+    views: Math.max(0, Math.min(100_000_000, Math.floor(Number(viewsCount) || 0))),
     likesCount: Math.max(0, Math.min(10_000_000, Math.floor(Number(likesCount) || 0))),
     steamVerified: Boolean(drop.steamVerified),
     steamPersonaName: String(drop.steamPersonaName || '').trim().slice(0, 64),
@@ -755,8 +758,17 @@ export async function saveDropToFirestore(drop: DropItem, isUpdate = false): Pro
       : isAdminUser
       ? Number(drop.likesCount) || 0
       : 0;
+    const existingViews = existingSnap?.exists() ? Number(existingSnap.data()?.views) || 0 : 0;
+    const preservedViews = existingSnap?.exists()
+      ? Math.max(existingViews, isAdminUser ? Number(drop.views) || 0 : 0)
+      : isAdminUser
+      ? Number(drop.views) || 0
+      : 0;
 
-    await setDoc(ref, buildFirestoreDropPayload(drop, resolvedPub, createdAtVal, preservedLikes));
+    await setDoc(
+      ref,
+      buildFirestoreDropPayload(drop, resolvedPub, createdAtVal, preservedLikes, preservedViews)
+    );
   } catch (error) {
     console.warn('Firestore drop mirror warning:', error);
   }
@@ -1238,7 +1250,7 @@ function mapDocToDropItem(
     publisherJoinedAt: pub?.createdAt || createdAt,
     publisherUploadsCount: resolvedPublisherUploads,
     publisherTotalLikes: resolvedPublisherTotalLikes,
-    views: 0,
+    views: Math.max(0, Math.floor(Number(d.views) || 0)),
     likesCount: resolvedLikesCount,
     likedByMe: Boolean(likesInfo?.likedByMe),
     commentsCount: 0,
@@ -3046,5 +3058,207 @@ export function subscribeToPendingSalePayouts(
   );
 }
 
+// ---------------- Drop Views Counter (Atomic +1) ----------------
+export async function incrementDropViewsInFirestore(dropId: string): Promise<number | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(dropId)) {
+    return null;
+  }
+  const ref = doc(db, 'drops', dropId);
+  try {
+    const nextViews = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return null;
+      const data = snap.data() as Record<string, unknown>;
+      if (data.status !== 'active') return null;
+      const rawPrev = Number(data.views);
+      const prev = Number.isFinite(rawPrev) && rawPrev >= 0 ? Math.floor(rawPrev) : 0;
+      const next = Math.min(prev + 1, 100000000);
+      if (next === prev) return prev;
+      tx.update(ref, {
+        views: next,
+        updatedAt: serverTimestamp(),
+      });
+      return next;
+    });
+    return nextViews;
+  } catch (err) {
+    console.warn('incrementDropViewsInFirestore warning:', err);
+    return null;
+  }
+}
 
+// ---------------- Global Community Group Chat ----------------
+export interface ChatProfileMeta {
+  uid: string;
+  username: string;
+  displayName?: string;
+  avatarUrl?: string;
+  nameColor?: string;
+  badge?: string;
+  role: 'user' | 'mod' | 'admin';
+  plan: 'free' | 'premium' | 'pro';
+}
 
+export async function loadPublicProfilesMapForChat(): Promise<Map<string, ChatProfileMeta>> {
+  const map = new Map<string, ChatProfileMeta>();
+  try {
+    const q = query(collection(db, 'publicProfiles'), limit(200));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
+      const data = d.data() as Record<string, unknown>;
+      const roleRaw = data.role;
+      const role: 'user' | 'mod' | 'admin' =
+        roleRaw === 'admin' || roleRaw === 'mod' ? roleRaw : 'user';
+      const planRaw = data.plan;
+      const plan: 'free' | 'premium' | 'pro' =
+        planRaw === 'pro' || planRaw === 'premium' ? planRaw : 'free';
+      const username = typeof data.username === 'string' && data.username.trim() ? data.username.trim() : 'Member';
+      map.set(d.id, {
+        uid: d.id,
+        username,
+        displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
+        avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.trim() ? data.avatarUrl : undefined,
+        nameColor: typeof data.nameColor === 'string' ? data.nameColor : undefined,
+        badge: typeof data.badge === 'string' ? data.badge : undefined,
+        role,
+        plan,
+      });
+    }
+  } catch (err) {
+    console.warn('loadPublicProfilesMapForChat warning:', err);
+  }
+  return map;
+}
+
+export function subscribeGroupChat(
+  onMessages: (items: GroupMessage[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const q = query(collection(db, 'groupChat'), orderBy('createdAt', 'desc'), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: GroupMessage[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          const roleRaw = d.role;
+          const role: 'user' | 'mod' | 'admin' =
+            roleRaw === 'admin' || roleRaw === 'mod' ? roleRaw : 'user';
+          const planRaw = d.plan;
+          const plan: 'free' | 'premium' | 'pro' =
+            planRaw === 'pro' || planRaw === 'premium' ? planRaw : 'free';
+          return {
+            id: docSnap.id,
+            uid: typeof d.uid === 'string' ? d.uid : '',
+            username: typeof d.username === 'string' && d.username.trim() ? d.username.trim() : 'Member',
+            displayName: typeof d.displayName === 'string' ? d.displayName : undefined,
+            nameColor: typeof d.nameColor === 'string' ? d.nameColor : undefined,
+            badge: typeof d.badge === 'string' ? d.badge : undefined,
+            role,
+            plan,
+            text: typeof d.text === 'string' ? d.text : '',
+            createdAt: toIsoString(d.createdAt),
+          };
+        })
+        .reverse();
+      onMessages(items);
+    },
+    (error) => {
+      console.warn('subscribeGroupChat listener warning:', error);
+      onError?.(error);
+    }
+  );
+}
+
+export async function sendGroupMessageToFirestore(
+  sender: {
+    id: string;
+    username: string;
+    displayName?: string;
+    nameColor?: string;
+    badge?: string;
+    role: 'user' | 'mod' | 'admin';
+    plan: 'free' | 'premium' | 'pro';
+  },
+  rawText: string
+): Promise<GroupMessage> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) {
+    throw new Error('Please sign in with a verified account to chat.');
+  }
+  const text = rawText.trim().slice(0, 800);
+  if (!text) {
+    throw new Error('Message cannot be empty.');
+  }
+
+  let authRole: 'user' | 'mod' | 'admin' = sender.role === 'admin' || sender.role === 'mod' ? sender.role : 'user';
+  let authPlan: 'free' | 'premium' | 'pro' = sender.plan === 'pro' || sender.plan === 'premium' ? sender.plan : 'free';
+  try {
+    const userSnap = await getDoc(doc(db, 'users', fbUser.uid));
+    if (userSnap.exists()) {
+      const u = userSnap.data() as Record<string, unknown>;
+      authRole = u.role === 'admin' || u.role === 'mod' ? u.role : 'user';
+      authPlan = u.plan === 'pro' || u.plan === 'premium' ? u.plan : 'free';
+    } else if (isOwnerEmail(fbUser.email)) {
+      authRole = 'admin';
+      authPlan = 'pro';
+    }
+  } catch (err) {
+    if (isOwnerEmail(fbUser.email)) {
+      authRole = 'admin';
+      authPlan = 'pro';
+    } else {
+      handleFirestoreError(err, OperationType.GET, `users/${fbUser.uid}`);
+    }
+  }
+
+  const username = (sender.username || 'Member').trim().slice(0, 32) || 'Member';
+  const displayName = (sender.displayName || '').trim().slice(0, 32);
+  const nameColor = (sender.nameColor || '').trim().slice(0, 32);
+  const badge = (sender.badge || '').trim().slice(0, 24);
+  const msgId = `gm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const payload: Record<string, unknown> = {
+    uid: fbUser.uid,
+    username,
+    role: authRole,
+    plan: authPlan,
+    text,
+    createdAt: serverTimestamp(),
+  };
+  if (displayName) payload.displayName = displayName;
+  if (nameColor) payload.nameColor = nameColor;
+  if (badge) payload.badge = badge;
+
+  try {
+    await setDoc(doc(db, 'groupChat', msgId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `groupChat/${msgId}`);
+  }
+
+  return {
+    id: msgId,
+    uid: fbUser.uid,
+    username,
+    displayName: displayName || undefined,
+    nameColor: nameColor || undefined,
+    badge: badge || undefined,
+    role: authRole,
+    plan: authPlan,
+    text,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export async function deleteGroupMessageFromFirestore(msgId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || !VALID_DOC_ID.test(msgId)) {
+    throw new Error('Unauthorized.');
+  }
+  try {
+    await deleteDoc(doc(db, 'groupChat', msgId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `groupChat/${msgId}`);
+  }
+}

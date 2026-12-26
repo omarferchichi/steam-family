@@ -31,6 +31,7 @@ import {
   checkCloudUnlockCredentials,
   deleteCommentFromFirestore,
   deleteDropFromFirestore,
+  incrementDropViewsInFirestore,
   isOwnerEmail,
   loadCommentsFromFirestore,
   loadDropByIdFromFirestore,
@@ -52,6 +53,7 @@ interface DropDetailPageProps {
   onBack: () => void;
   onUserUpdated: (user: AuthUser) => void;
   onDropLikeSynced?: (dropId: string, liked: boolean, likesCount: number) => void;
+  onDropViewSynced?: (dropId: string, views: number) => void;
   onMessagePublisher: (username: string) => void;
   onOpenProfile?: (userId: string) => void;
   onOpenPremium: () => void;
@@ -66,6 +68,7 @@ export function DropDetailPage({
   onBack,
   onUserUpdated,
   onDropLikeSynced,
+  onDropViewSynced,
   onMessagePublisher,
   onOpenProfile,
   onOpenPremium,
@@ -91,19 +94,27 @@ export function DropDetailPage({
   const [adminBusy, setAdminBusy] = useState(false);
   const likePendingRef = useRef<Promise<void> | null>(null);
   const likeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const viewCountedDropIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     setLoading(true);
     setError(null);
     setCreds(null);
     setUnlockError(null);
+    const shouldCountView = viewCountedDropIdRef.current !== dropId;
+    if (shouldCountView) {
+      viewCountedDropIdRef.current = dropId;
+    }
 
     apiRequest<{ drop: DropItem; comments: DropComment[] }>(`/api/drops/${dropId}`)
       .then(async (data) => {
-        const [cloudDrop, cloudComments, cloudLikes] = await Promise.all([
+        const [cloudDrop, cloudComments, cloudLikes, cloudViews] = await Promise.all([
           loadDropByIdFromFirestore(dropId).catch(() => null),
           loadCommentsFromFirestore(dropId).catch(() => [] as DropComment[]),
           loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false, ok: false })),
+          shouldCountView
+            ? incrementDropViewsInFirestore(dropId).catch(() => null)
+            : Promise.resolve(null),
         ]);
 
         const seenIds = new Set(data.comments.map((c) => c.id));
@@ -117,6 +128,12 @@ export function DropDetailPage({
           ? Math.max(cloudDrop.likesCount, data.drop.likesCount)
           : data.drop.likesCount;
         const resolvedLikedByMe = cloudLikes.ok ? cloudLikes.likedByMe : data.drop.likedByMe;
+        const resolvedViews = Math.max(
+          cloudViews ?? 0,
+          cloudDrop?.views ?? 0,
+          data.drop.views ?? 0,
+          shouldCountView ? 1 : 0
+        );
 
         if (isOwnerAdmin && cloudDrop && cloudLikes.ok && cloudLikes.count !== cloudDrop.likesCount) {
           void syncDropLikesCountForAdmin(dropId, cloudLikes.count);
@@ -143,6 +160,7 @@ export function DropDetailPage({
                 ),
               }
             : {}),
+          views: resolvedViews,
           likedByMe: resolvedLikedByMe,
           likesCount: resolvedLikesCount,
           commentsCount: Math.max(data.drop.commentsCount, mergedComments.length),
@@ -150,6 +168,7 @@ export function DropDetailPage({
         setDrop(mergedDrop);
         setComments(mergedComments);
         onDropLikeSynced?.(dropId, resolvedLikedByMe, resolvedLikesCount);
+        onDropViewSynced?.(dropId, resolvedViews);
 
         if (mergedDrop.unlockedByMe && mergedDrop.credentialsAvailable !== false) {
           apiRequest<{ accountUsername: string; accountPassword: string; instructions: string; user: AuthUser }>(
@@ -177,18 +196,27 @@ export function DropDetailPage({
         }
       })
       .catch(async (err) => {
-        const [cloudDrop, cloudComments, cloudLikes] = await Promise.all([
+        const [cloudDrop, cloudComments, cloudLikes, cloudViews] = await Promise.all([
           loadDropByIdFromFirestore(dropId).catch(() => null),
           loadCommentsFromFirestore(dropId).catch(() => [] as DropComment[]),
           loadLikesFromFirestore(dropId).catch(() => ({ count: 0, likedByMe: false, ok: false })),
+          shouldCountView
+            ? incrementDropViewsInFirestore(dropId).catch(() => null)
+            : Promise.resolve(null),
         ]);
         if (cloudDrop) {
           const cloudCreds = await checkCloudUnlockCredentials(dropId, cloudDrop.publisherId).catch(() => null);
           const isUnlockedForViewer = Boolean(cloudCreds) || isOwnerAdmin || cloudDrop.publisherId === user.id;
           const resolvedLikesCount = cloudLikes.ok ? cloudLikes.count : cloudDrop.likesCount;
           const resolvedLikedByMe = cloudLikes.ok ? cloudLikes.likedByMe : cloudDrop.likedByMe;
+          const resolvedViews = Math.max(
+            cloudViews ?? 0,
+            cloudDrop.views ?? 0,
+            shouldCountView ? 1 : 0
+          );
           setDrop({
             ...cloudDrop,
+            views: resolvedViews,
             likedByMe: resolvedLikedByMe,
             likesCount: resolvedLikesCount,
             commentsCount: cloudComments.length,
@@ -197,13 +225,14 @@ export function DropDetailPage({
           });
           setComments(cloudComments);
           onDropLikeSynced?.(dropId, resolvedLikedByMe, resolvedLikesCount);
+          onDropViewSynced?.(dropId, resolvedViews);
           if (cloudCreds) setCreds(cloudCreds);
         } else {
           setError(err instanceof Error ? err.message : 'Not found');
         }
       })
       .finally(() => setLoading(false));
-  }, [dropId, isOwnerAdmin, onDropLikeSynced, user.id]);
+  }, [dropId, isOwnerAdmin, onDropLikeSynced, onDropViewSynced, user.id]);
 
   const redirectToEarnForDrop = (cost: number) => {
     const missing = Math.max(1, cost - user.points);

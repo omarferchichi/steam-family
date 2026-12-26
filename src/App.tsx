@@ -90,6 +90,7 @@ export default function App() {
   const [drops, setDrops] = useState<DropItem[]>([]);
   const [dropsLoading, setDropsLoading] = useState(false);
   const [messageRecipient, setMessageRecipient] = useState('Omar');
+  const [openDirectChat, setOpenDirectChat] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [earnNotice, setEarnNotice] = useState<string | null>(null);
   const likingDropIdsRef = useRef<Set<string>>(new Set());
@@ -205,6 +206,7 @@ export default function App() {
             publisherLevel: Math.max(sd.publisherLevel || 1, cd.publisherLevel || 1),
             publisherUploadsCount: Math.max(sd.publisherUploadsCount || 0, cd.publisherUploadsCount || 0),
             publisherTotalLikes: Math.max(sd.publisherTotalLikes || 0, cd.publisherTotalLikes || 0),
+            views: Math.max(sd.views || 0, cd.views || 0),
             likesCount: cd.likesCount,
             likedByMe: cd.likedByMe,
           };
@@ -456,6 +458,16 @@ export default function App() {
         }
         return item;
       });
+    });
+  }, []);
+
+  const handleDropViewSynced = useCallback((dropId: string, views: number) => {
+    setDrops((prev) => {
+      const target = prev.find((item) => item.id === dropId);
+      if (!target || (target.views || 0) >= views) return prev;
+      return prev.map((item) =>
+        item.id === dropId ? { ...item, views } : item
+      );
     });
   }, []);
 
@@ -808,6 +820,7 @@ export default function App() {
         </div>
       )}
       <div className="relative z-10 flex min-h-dvh w-full max-w-full flex-col overflow-x-clip">
+      {page !== 'messages' && (
       <TopBar
         page={page}
         lang={lang}
@@ -822,6 +835,7 @@ export default function App() {
         onToggleTheme={() => setDark((d) => !d)}
         onLogout={handleLogout}
       />
+      )}
 
       <main key={page} className="sd-page-enter min-w-0 flex-1">
         {(page === 'home' || page === 'browse') && (
@@ -856,8 +870,10 @@ export default function App() {
             onBack={() => navigate('home')}
             onUserUpdated={handleUserUpdated}
             onDropLikeSynced={handleDropLikeSynced}
+            onDropViewSynced={handleDropViewSynced}
             onMessagePublisher={(name) => {
               setMessageRecipient(name);
+              setOpenDirectChat(true);
               navigate('messages');
             }}
             onOpenProfile={openUserProfile}
@@ -959,7 +975,16 @@ export default function App() {
           />
         )}
         {page === 'messages' && (
-          <MessagesPage user={user} lang={lang} initialRecipient={messageRecipient} />
+          <MessagesPage
+            user={user}
+            lang={lang}
+            initialRecipient={messageRecipient}
+            defaultTab={openDirectChat ? 'direct' : 'group'}
+            onTabReset={() => setOpenDirectChat(false)}
+            onBack={() => navigate('home')}
+            onOpenProfile={openUserProfile}
+            onUnreadCountChange={(count) => setUnreadMsgs(count)}
+          />
         )}
         {page === 'notifications' && (
           <NotificationsPage
@@ -975,9 +1000,9 @@ export default function App() {
         )}
       </main>
 
-      {page !== 'admin' && page !== 'owner-codes' && <BannerAd lang={lang} />}
-      <Footer onNavigate={navigate} />
-      <BottomNav page={page} lang={lang} onNavigate={navigate} />
+      {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <BannerAd lang={lang} />}
+      {page !== 'messages' && <Footer onNavigate={navigate} />}
+      {page !== 'messages' && <BottomNav page={page} lang={lang} onNavigate={navigate} />}
       </div>
     </div>
   );

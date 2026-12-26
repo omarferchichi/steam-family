@@ -172,6 +172,123 @@ export interface DirectMessage {
   read: boolean;
 }
 
+export type ChatMsgType = 'text' | 'image' | 'voice' | 'sticker';
+
+export const CHAT_REACTION_EMOJIS = ['❤️', '🔥', '😂', '👍', '🎮', '😮'] as const;
+export type ChatReactionEmoji = (typeof CHAT_REACTION_EMOJIS)[number];
+
+export interface GroupMessage {
+  id: string;
+  uid: string;
+  username: string;
+  displayName?: string;
+  nameColor?: string;
+  badge?: string;
+  role: 'user' | 'mod' | 'admin';
+  plan: UserPlan;
+  msgType?: ChatMsgType;
+  text: string;
+  mediaUrl?: string;
+  audioDuration?: number;
+  stickerId?: string;
+  replyToId?: string;
+  replyToName?: string;
+  replyToText?: string;
+  forwardedFrom?: string;
+  pinned?: boolean;
+  edited?: boolean;
+  editedAt?: string;
+  createdAt: string;
+  pending?: boolean;
+}
+
+export interface ChatReaction {
+  id: string;
+  msgId: string;
+  uid: string;
+  emoji: ChatReactionEmoji;
+  createdAt: string;
+}
+
+export interface DirectThread {
+  id: string;
+  participants: [string, string];
+  participantA: string;
+  participantB: string;
+  participantAName: string;
+  participantBName: string;
+  lastText: string;
+  lastSenderUid: string;
+  lastMsgType?: ChatMsgType;
+  unreadA: number;
+  unreadB: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DirectThreadMessage {
+  id: string;
+  uid: string;
+  username: string;
+  displayName?: string;
+  role: 'user' | 'mod' | 'admin';
+  plan: UserPlan;
+  msgType?: ChatMsgType;
+  text: string;
+  mediaUrl?: string;
+  audioDuration?: number;
+  stickerId?: string;
+  replyToId?: string;
+  replyToName?: string;
+  replyToText?: string;
+  forwardedFrom?: string;
+  read: boolean;
+  edited?: boolean;
+  editedAt?: string;
+  createdAt: string;
+  pending?: boolean;
+}
+
+export interface ChatPresence {
+  uid: string;
+  username: string;
+  displayName?: string;
+  role: 'user' | 'mod' | 'admin';
+  plan: UserPlan;
+  roomId: string;
+  typingUntilMs: number;
+  lastSeenAt: string;
+}
+
+export interface ChatModerationConfig {
+  slowModeSeconds: number;
+  blockSuspiciousLinks: boolean;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface ChatSanction {
+  uid: string;
+  username?: string;
+  type: 'mute' | 'ban';
+  reason: string;
+  untilMs: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ChatReport {
+  id: string;
+  reporterUid: string;
+  targetUid: string;
+  msgId: string;
+  roomId: string;
+  textSnippet: string;
+  reason: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
 export type NotificationType =
   | 'drop_sale'
   | 'drop_buy'

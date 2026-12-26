@@ -138,7 +138,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'title', 'description', 'games', 'gamesCount', 'pointsCost', 'unlockRequirement',
           'access', 'status', 'pinned', 'publisherId', 'publisherName', 'instructions',
-          'likesCount',
+          'views', 'likesCount',
           'steamVerified', 'steamPersonaName', 'steamProfileUrl', 'steamAvatarUrl',
           'createdAt', 'updatedAt'
         ])
@@ -154,6 +154,7 @@ service cloud.firestore {
         && isValidId(data.publisherId)
         && (!('publisherName' in data) || (data.publisherName is string && data.publisherName.size() <= 32))
         && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 600))
+        && (!('views' in data) || (data.views is number && data.views >= 0 && data.views <= 100000000))
         && (!('likesCount' in data) || (data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000))
         && (!('steamVerified' in data) || data.steamVerified is bool)
         && (!('steamPersonaName' in data) || (data.steamPersonaName is string && data.steamPersonaName.size() <= 64))
@@ -437,6 +438,212 @@ service cloud.firestore {
         && !existsAfter(/databases/$(database)/documents/likes/$(dropId)/users/$(request.auth.uid));
     }
 
+    function isDropViewIncrement() {
+      let prev = ('views' in existing() && existing().views is number) ? existing().views : 0;
+      return isVerified()
+        && existing().status == 'active'
+        && incoming().diff(existing()).affectedKeys().hasOnly(['views', 'updatedAt'])
+        && incoming().publisherId == existing().publisherId
+        && incoming().views == prev + 1;
+    }
+
+    function isNotChatSanctioned(uid) {
+      let path = /databases/$(database)/documents/chatSanctions/$(uid);
+      return !exists(path)
+        || (
+          get(path).data.type == 'mute'
+          && get(path).data.untilMs is number
+          && get(path).data.untilMs > 0
+          && get(path).data.untilMs <= request.time.toMillis()
+        );
+    }
+
+    function isValidGroupMessage(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'role', 'plan', 'text', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'nameColor', 'badge',
+          'role', 'plan', 'msgType', 'text', 'mediaUrl', 'audioDuration',
+          'stickerId', 'replyToId', 'replyToName', 'replyToText',
+          'forwardedFrom', 'pinned', 'edited', 'editedAt', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 32
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 32))
+        && (!('nameColor' in data) || (data.nameColor is string && data.nameColor.size() <= 32))
+        && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
+        && data.role in ['user', 'mod', 'admin']
+        && data.plan in ['free', 'premium', 'pro']
+        && (!('msgType' in data) || data.msgType in ['text', 'image', 'voice', 'sticker'])
+        && data.text is string && data.text.size() <= 1200
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 480000))
+        && (!('audioDuration' in data) || (data.audioDuration is number && data.audioDuration >= 0 && data.audioDuration <= 120))
+        && (!('stickerId' in data) || (data.stickerId is string && data.stickerId.size() <= 32))
+        && (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128))
+        && (!('replyToName' in data) || (data.replyToName is string && data.replyToName.size() <= 32))
+        && (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 120))
+        && (!('forwardedFrom' in data) || (data.forwardedFrom is string && data.forwardedFrom.size() <= 40))
+        && (!('pinned' in data) || data.pinned is bool)
+        && (!('edited' in data) || data.edited is bool)
+        && (!('editedAt' in data) || data.editedAt is timestamp)
+        && (
+          data.text.size() >= 1
+          || ('mediaUrl' in data && data.mediaUrl.size() >= 1)
+          || ('stickerId' in data && data.stickerId.size() >= 1)
+        )
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatReaction(data) {
+      return data.keys().hasAll(['msgId', 'uid', 'emoji', 'createdAt'])
+        && data.keys().hasOnly(['msgId', 'uid', 'emoji', 'createdAt'])
+        && isValidId(data.msgId)
+        && isValidId(data.uid)
+        && data.emoji in ['❤️', '🔥', '😂', '👍', '🎮', '😮']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDirectThread(data) {
+      return data.keys().hasAll([
+          'participants', 'participantA', 'participantB',
+          'participantAName', 'participantBName',
+          'lastText', 'lastSenderUid', 'unreadA', 'unreadB',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participants', 'participantA', 'participantB',
+          'participantAName', 'participantBName',
+          'lastText', 'lastSenderUid', 'lastMsgType',
+          'unreadA', 'unreadB', 'createdAt', 'updatedAt'
+        ])
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && isValidId(data.participantA)
+        && isValidId(data.participantB)
+        && data.participantA != data.participantB
+        && data.participants[0] == data.participantA
+        && data.participants[1] == data.participantB
+        && data.participantAName is string && data.participantAName.size() >= 1 && data.participantAName.size() <= 32
+        && data.participantBName is string && data.participantBName.size() >= 1 && data.participantBName.size() <= 32
+        && data.lastText is string && data.lastText.size() <= 160
+        && data.lastSenderUid is string && data.lastSenderUid.size() <= 128
+        && (!('lastMsgType' in data) || data.lastMsgType in ['text', 'image', 'voice', 'sticker'])
+        && data.unreadA is number && data.unreadA >= 0 && data.unreadA <= 10000
+        && data.unreadB is number && data.unreadB >= 0 && data.unreadB <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectThreadMessage(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'role', 'plan', 'text', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'role', 'plan',
+          'msgType', 'text', 'mediaUrl', 'audioDuration', 'stickerId',
+          'replyToId', 'replyToName', 'replyToText', 'forwardedFrom',
+          'read', 'edited', 'editedAt', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 32
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 32))
+        && data.role in ['user', 'mod', 'admin']
+        && data.plan in ['free', 'premium', 'pro']
+        && (!('msgType' in data) || data.msgType in ['text', 'image', 'voice', 'sticker'])
+        && data.text is string && data.text.size() <= 1200
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 480000))
+        && (!('audioDuration' in data) || (data.audioDuration is number && data.audioDuration >= 0 && data.audioDuration <= 120))
+        && (!('stickerId' in data) || (data.stickerId is string && data.stickerId.size() <= 32))
+        && (!('replyToId' in data) || (data.replyToId is string && data.replyToId.size() <= 128))
+        && (!('replyToName' in data) || (data.replyToName is string && data.replyToName.size() <= 32))
+        && (!('replyToText' in data) || (data.replyToText is string && data.replyToText.size() <= 120))
+        && (!('forwardedFrom' in data) || (data.forwardedFrom is string && data.forwardedFrom.size() <= 40))
+        && data.read is bool
+        && (!('edited' in data) || data.edited is bool)
+        && (!('editedAt' in data) || data.editedAt is timestamp)
+        && (
+          data.text.size() >= 1
+          || ('mediaUrl' in data && data.mediaUrl.size() >= 1)
+          || ('stickerId' in data && data.stickerId.size() >= 1)
+        )
+        && data.createdAt is timestamp;
+    }
+
+    function isThreadParticipant(threadId) {
+      let path = /databases/$(database)/documents/directThreads/$(threadId);
+      return isSignedIn()
+        && exists(path)
+        && request.auth.uid in get(path).data.participants;
+    }
+
+    function isValidChatPresence(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'role', 'plan', 'roomId', 'typingUntilMs', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'role', 'plan',
+          'roomId', 'typingUntilMs', 'lastSeenAt'
+        ])
+        && isValidId(data.uid)
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 32
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 32))
+        && data.role in ['user', 'mod', 'admin']
+        && data.plan in ['free', 'premium', 'pro']
+        && data.roomId is string && data.roomId.size() <= 260
+        && data.typingUntilMs is number && data.typingUntilMs >= 0
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidChatModeration(data) {
+      return data.keys().hasAll([
+          'slowModeSeconds', 'blockSuspiciousLinks', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slowModeSeconds', 'blockSuspiciousLinks', 'updatedBy', 'updatedAt'
+        ])
+        && data.slowModeSeconds is number && data.slowModeSeconds >= 0 && data.slowModeSeconds <= 60
+        && data.blockSuspiciousLinks is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatSanction(data) {
+      return data.keys().hasAll([
+          'uid', 'type', 'untilMs', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'type', 'reason', 'untilMs', 'createdBy', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && (!('username' in data) || (data.username is string && data.username.size() <= 32))
+        && data.type in ['mute', 'ban']
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 200))
+        && data.untilMs is number && data.untilMs >= 0
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatReport(data) {
+      return data.keys().hasAll([
+          'reporterUid', 'targetUid', 'msgId', 'roomId', 'reason', 'resolved', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'targetUid', 'msgId', 'roomId',
+          'textSnippet', 'reason', 'resolved', 'createdAt'
+        ])
+        && isValidId(data.reporterUid)
+        && isValidId(data.targetUid)
+        && isValidId(data.msgId)
+        && data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 260
+        && (!('textSnippet' in data) || (data.textSnippet is string && data.textSnippet.size() <= 300))
+        && data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 300
+        && data.resolved is bool
+        && data.createdAt is timestamp;
+    }
+
     // ---------------- Users (Private PII - Owner/Admin Only) ----------------
     match /users/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
@@ -696,6 +903,7 @@ service cloud.firestore {
         && isValidId(dropId)
         && isValidDrop(incoming())
         && (incoming().publisherId == request.auth.uid || isAdmin())
+        && (!('views' in incoming()) || incoming().views == 0 || isAdmin())
         && (!('likesCount' in incoming()) || incoming().likesCount == 0 || isAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -707,7 +915,8 @@ service cloud.firestore {
         && (
           isAdmin() ||
           isDropLikeIncrement(dropId) ||
-          isDropLikeDecrement(dropId)
+          isDropLikeDecrement(dropId) ||
+          isDropViewIncrement()
         );
       allow delete: if isAdmin() && isValidId(dropId);
     }
@@ -843,6 +1052,204 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(inviteeUid);
     }
 
+    // Global community group chat (signed-in members read, verified & non-sanctioned create, author edit/delete, admin pin/delete)
+    match /groupChat/{msgId} {
+      allow get: if isSignedIn() && isValidId(msgId);
+      allow list: if isSignedIn();
+      allow create: if isVerified()
+        && isValidId(msgId)
+        && isValidGroupMessage(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (!('pinned' in incoming()) || incoming().pinned == false || isAdmin())
+        && (!('edited' in incoming()) || incoming().edited == false)
+        && (
+          isAdmin() ||
+          (
+            isNotChatSanctioned(request.auth.uid)
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            && incoming().role == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+            && incoming().plan == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.plan
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(msgId)
+        && isValidGroupMessage(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'text', 'edited', 'editedAt'])
+          ) ||
+          (
+            isVerified()
+            && existing().uid == request.auth.uid
+            && isNotChatSanctioned(request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'editedAt'])
+            && incoming().edited == true
+            && incoming().editedAt == request.time
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(msgId) && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Group chat emoji reactions (signed-in read, verified user controls own reaction only)
+    match /groupChatReactions/{reactionId} {
+      allow get: if isSignedIn() && isValidId(reactionId);
+      allow list: if isSignedIn();
+      allow create: if isVerified()
+        && isValidId(reactionId)
+        && isValidChatReaction(incoming())
+        && incoming().uid == request.auth.uid
+        && reactionId == incoming().msgId + '_' + request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && isValidId(reactionId)
+        && isValidChatReaction(incoming())
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().msgId == existing().msgId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['emoji', 'createdAt'])
+        && incoming().createdAt == request.time;
+      allow delete: if isSignedIn() && isValidId(reactionId) && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Private 1-on-1 direct message threads (STRICTLY isolated to the two participants only)
+    match /directThreads/{threadId} {
+      allow get: if isSignedIn() && isValidId(threadId) && request.auth.uid in existing().participants;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isVerified()
+        && isValidId(threadId)
+        && isValidDirectThread(incoming())
+        && request.auth.uid in incoming().participants
+        && threadId == incoming().participantA + '__' + incoming().participantB
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(threadId)
+        && isValidDirectThread(incoming())
+        && request.auth.uid in existing().participants
+        && incoming().participantA == existing().participantA
+        && incoming().participantB == existing().participantB
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastText', 'lastSenderUid', 'lastMsgType', 'unreadA', 'unreadB',
+          'participantAName', 'participantBName', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow get: if isValidId(msgId) && isThreadParticipant(threadId);
+        allow list: if isThreadParticipant(threadId);
+        allow create: if isVerified()
+          && isValidId(msgId)
+          && isThreadParticipant(threadId)
+          && isValidDirectThreadMessage(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().read == false
+          && incoming().createdAt == request.time;
+        allow update: if isVerified()
+          && isValidId(msgId)
+          && isThreadParticipant(threadId)
+          && isValidDirectThreadMessage(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && (
+            (
+              existing().uid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'edited', 'editedAt'])
+              && incoming().edited == true
+              && incoming().editedAt == request.time
+            ) ||
+            (
+              existing().uid != request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+              && incoming().read == true
+            )
+          );
+        allow delete: if isSignedIn() && isValidId(msgId) && isThreadParticipant(threadId) && existing().uid == request.auth.uid;
+      }
+
+      match /reactions/{reactionId} {
+        allow get: if isValidId(reactionId) && isThreadParticipant(threadId);
+        allow list: if isThreadParticipant(threadId);
+        allow create: if isVerified()
+          && isValidId(reactionId)
+          && isThreadParticipant(threadId)
+          && isValidChatReaction(incoming())
+          && incoming().uid == request.auth.uid
+          && reactionId == incoming().msgId + '_' + request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if isVerified()
+          && isValidId(reactionId)
+          && isThreadParticipant(threadId)
+          && isValidChatReaction(incoming())
+          && existing().uid == request.auth.uid
+          && incoming().uid == existing().uid
+          && incoming().msgId == existing().msgId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['emoji', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow delete: if isSignedIn() && isValidId(reactionId) && isThreadParticipant(threadId) && existing().uid == request.auth.uid;
+      }
+    }
+
+    // Real-time chat presence & typing indicator (owner writes self only)
+    match /chatPresence/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if isSignedIn();
+      allow create: if isVerified()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidChatPresence(incoming())
+        && incoming().uid == uid
+        && incoming().lastSeenAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidChatPresence(incoming())
+        && incoming().uid == existing().uid
+        && incoming().lastSeenAt == request.time;
+      allow delete: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+    }
+
+    // Server-enforced chat mutes & bans (user reads own sanction; ONLY admin lists/writes)
+    match /chatSanctions/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidChatSanction(incoming())
+        && incoming().uid == uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(uid)
+        && isValidChatSanction(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Chat message reports queue (verified create, admin read/update/delete only)
+    match /chatReports/{reportId} {
+      allow get, list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(reportId)
+        && isValidChatReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().resolved == false
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidChatReport(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['resolved']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
     // Admin allowlist: owner read own doc only; never client-writable
     match /admins/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
@@ -859,6 +1266,21 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isAdmin()
         && isValidAppConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Community chat moderation settings (signed-in read, admin-only write)
+    match /config/chatModeration {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidChatModeration(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidChatModeration(incoming())
+        && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if false;
     }
