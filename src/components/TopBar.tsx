@@ -101,24 +101,54 @@ export function TopBar({
       : []),
   ];
 
-  const desktopNavLinks: { id: AppPage; label: string; isAdmin?: boolean }[] = [
-    { id: 'home', label: t.home },
-    { id: 'browse', label: t.browse },
-    { id: 'wheel', label: t.luckyWheel },
-    { id: 'store', label: t.store },
-    { id: 'leaderboard', label: t.leaderboard },
-    { id: 'giveaways', label: t.giveaways },
-    ...(isOwnerEmail(user.email)
-      ? [{ id: 'admin' as AppPage, label: lang === 'ar' ? 'الأدمن' : 'Admin', isAdmin: true }]
+  const isRtl = lang === 'ar';
+  const isAdminUser = isOwnerEmail(user.email);
+
+  const desktopDockItems: Array<{
+    id: AppPage;
+    label: string;
+    icon: typeof Home;
+    match: AppPage[];
+    isCenter?: boolean;
+    isAdmin?: boolean;
+  }> = [
+    { id: 'home', label: t.home, icon: Home, match: ['home'] },
+    { id: 'browse', label: t.browse, icon: LayoutGrid, match: ['browse', 'detail'] },
+    { id: 'wheel', label: t.luckyWheel, icon: Disc3, match: ['wheel'] },
+    {
+      id: 'messages',
+      label: isRtl ? 'الشات' : 'Chat',
+      icon: MessageSquare,
+      match: ['messages'],
+      isCenter: true,
+    },
+    { id: 'store', label: t.store, icon: ShoppingBag, match: ['store'] },
+    { id: 'leaderboard', label: t.leaderboard, icon: Trophy, match: ['leaderboard'] },
+    { id: 'giveaways', label: t.giveaways, icon: Gift, match: ['giveaways'] },
+    ...(isAdminUser
+      ? [
+          {
+            id: 'admin' as AppPage,
+            label: isRtl ? 'الأدمن' : 'Admin',
+            icon: ShieldCheck,
+            match: ['admin' as AppPage, 'owner-codes' as AppPage],
+            isAdmin: true,
+          },
+        ]
       : []),
   ];
 
+  const activeDockIdx = desktopDockItems.findIndex((item) => item.match.includes(page));
+  const showFlatDockIndicator = activeDockIdx >= 0 && !desktopDockItems[activeDockIdx].isCenter;
+  const dockIndicatorOffset = activeDockIdx * 100 * (isRtl ? -1 : 1);
+  const dockColsCount = desktopDockItems.length;
+
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-6">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90 lg:pointer-events-none lg:overflow-x-visible lg:border-b-0 lg:bg-transparent lg:pt-3 lg:pb-1 lg:backdrop-blur-none lg:dark:bg-transparent">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-6 lg:h-auto lg:px-4 xl:px-6">
           {/* Left: Brand Lockup + Mobile Menu trigger */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:pointer-events-auto lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/80 lg:px-3 lg:py-2 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/82 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -131,7 +161,7 @@ export function TopBar({
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="group flex shrink-0 items-center gap-1.5 whitespace-nowrap font-display text-[14px] font-bold tracking-tight text-slate-900 dark:text-white min-[375px]:text-[15.5px] sm:gap-2.5 sm:text-[17px]"
+              className="group flex shrink-0 items-center gap-1.5 whitespace-nowrap font-display text-[14px] font-bold tracking-tight text-slate-900 dark:text-white min-[375px]:text-[15.5px] sm:gap-2 sm:text-[16.5px]"
             >
               <img
                 src="/logo.png"
@@ -147,46 +177,118 @@ export function TopBar({
             </button>
           </div>
 
-          {/* Center: Clean typographic navigation links with glowing active underline */}
+          {/* Center: Floating Glass Dock with Icon-above-Label, Sliding Glow Box & Center Circular Chat */}
           <nav
             aria-label="Primary Navigation"
-            className="hidden h-full min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto lg:flex xl:gap-1"
+            className={`hidden shrink-0 rounded-2xl border border-slate-200/90 bg-white/82 px-1.5 py-1 shadow-[0_14px_38px_-12px_rgba(15,23,42,0.22)] backdrop-blur-xl dark:border-[#A78BFA]/22 dark:bg-[#0B1220]/84 dark:shadow-[0_18px_46px_-12px_rgba(0,0,0,0.75)] lg:pointer-events-auto lg:block ${
+              isAdminUser
+                ? 'w-[496px] xl:w-[632px]'
+                : 'w-[448px] xl:w-[568px]'
+            }`}
           >
-            {desktopNavLinks.map((item) => {
-              const active =
-                page === item.id || (item.id === 'browse' && page === 'detail');
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap px-1.5 text-[12px] font-semibold transition-colors xl:px-2.5 xl:text-[13.5px] ${
-                    item.isAdmin
-                      ? active
-                        ? 'text-amber-500 dark:text-[#F5B731]'
-                        : 'text-amber-600/80 hover:text-amber-500 dark:text-[#F5B731]/80 dark:hover:text-[#F5B731]'
-                      : active
-                      ? 'text-slate-950 dark:text-white'
-                      : 'text-slate-600 hover:text-slate-950 dark:text-slate-300/80 dark:hover:text-white'
-                  }`}
+            <div
+              className={`relative grid h-[54px] w-full items-center ${
+                isAdminUser ? 'grid-cols-8' : 'grid-cols-7'
+              }`}
+            >
+              {showFlatDockIndicator && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0.5 start-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{
+                    width: `calc(100% / ${dockColsCount})`,
+                    transform: `translateX(${dockIndicatorOffset}%)`,
+                  }}
                 >
-                  <span>{item.label}</span>
-                  {active && (
-                    <span
-                      className={`sd-underline-in absolute inset-x-1.5 bottom-0 h-[2.5px] rounded-t-full xl:inset-x-2.5 ${
-                        item.isAdmin
-                          ? 'bg-[#F5B731] shadow-[0_0_10px_rgba(245,183,49,0.7)]'
-                          : 'bg-gradient-to-r from-[#14C8A5] to-[#8B5CF6] shadow-[0_0_10px_rgba(20,200,165,0.65)]'
+                  <div
+                    className={`h-full w-full rounded-xl ring-1 ${
+                      desktopDockItems[activeDockIdx]?.isAdmin
+                        ? 'bg-gradient-to-b from-[#F5B731]/22 to-amber-500/10 ring-[#F5B731]/45'
+                        : 'bg-gradient-to-b from-[#14C8A5]/18 to-[#8B5CF6]/12 ring-[#14C8A5]/35 dark:from-[#14C8A5]/22 dark:to-[#8B5CF6]/16'
+                    }`}
+                  />
+                  <span
+                    className={`absolute inset-x-3 top-0 h-[2.5px] rounded-b-full ${
+                      desktopDockItems[activeDockIdx]?.isAdmin
+                        ? 'bg-[#F5B731] shadow-[0_0_10px_rgba(245,183,49,0.8)]'
+                        : 'bg-gradient-to-r from-[#14C8A5] to-[#8B5CF6] shadow-[0_0_10px_rgba(20,200,165,0.7)]'
+                    }`}
+                  />
+                </div>
+              )}
+
+              {desktopDockItems.map((item) => {
+                const Icon = item.icon;
+                const active = item.match.includes(page);
+
+                if (item.isCenter) {
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onNavigate(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={item.label}
+                      className="sd-press relative z-10 flex h-full flex-col items-center justify-center pb-0.5"
+                    >
+                      <span
+                        className={`relative -mt-3 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#14C8A5] via-[#0EA5E9] to-[#8B5CF6] text-white shadow-[0_6px_18px_-3px_rgba(20,200,165,0.68)] ring-2 ring-white transition-transform duration-200 dark:ring-[#0B1220] ${
+                          active ? 'scale-110 ring-[#14C8A5]' : 'hover:scale-105'
+                        }`}
+                      >
+                        <Icon className="h-[18px] w-[18px]" strokeWidth={2.25} />
+                        {unreadMsgs > 0 && (
+                          <span className="absolute -end-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-extrabold text-white ring-2 ring-white tabular-nums dark:ring-[#0B1220]">
+                            {unreadMsgs > 99 ? '99+' : unreadMsgs}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`mt-0.5 whitespace-nowrap text-[9.5px] font-extrabold tracking-tight xl:text-[10.5px] ${
+                          active
+                            ? 'text-[#0D9488] dark:text-[#45E6C6]'
+                            : 'text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onNavigate(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`sd-press relative z-10 flex h-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition-colors ${
+                      item.isAdmin
+                        ? active
+                          ? 'text-amber-500 dark:text-[#F5B731]'
+                          : 'text-amber-600/85 hover:text-amber-500 dark:text-[#F5B731]/85 dark:hover:text-[#F5B731]'
+                        : active
+                        ? 'text-[#0D9488] dark:text-[#45E6C6]'
+                        : 'text-slate-600 hover:text-slate-950 dark:text-slate-300/85 dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon
+                      className={`h-[17px] w-[17px] shrink-0 transition-transform duration-200 xl:h-[18px] xl:w-[18px] ${
+                        active ? 'scale-110' : ''
                       }`}
+                      strokeWidth={active ? 2.25 : 1.85}
                     />
-                  )}
-                </button>
-              );
-            })}
+                    <span className="max-w-full truncate whitespace-nowrap text-[9.5px] font-bold tracking-tight xl:text-[10.5px]">
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </nav>
 
           {/* Right: Streamlined action toolbar */}
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5 lg:pointer-events-auto lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/80 lg:px-2 lg:py-1.5 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/82 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
             {canInstall && onInstallApp && (
               <button
                 type="button"
@@ -203,7 +305,7 @@ export function TopBar({
               type="button"
               onClick={onToggleTheme}
               title="Theme"
-              className="sd-press hidden h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:inline-flex"
+              className="sd-press hidden h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:inline-flex lg:h-8 lg:w-8"
             >
               {dark ? <Sun className="h-[17px] w-[17px]" strokeWidth={1.75} /> : <Moon className="h-[17px] w-[17px]" strokeWidth={1.75} />}
             </button>
@@ -212,7 +314,7 @@ export function TopBar({
               type="button"
               onClick={onToggleLang}
               title="Language EN / AR"
-              className="sd-press inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:px-2 sm:text-xs sm:font-semibold"
+              className="sd-press inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:px-2 sm:text-xs sm:font-semibold lg:h-8"
             >
               <Globe className="hidden h-3.5 w-3.5 sm:inline-block" strokeWidth={1.75} />
               <span>{lang === 'en' ? 'AR' : 'EN'}</span>
@@ -222,31 +324,12 @@ export function TopBar({
               type="button"
               onClick={() => onNavigate('notifications')}
               title="Notifications"
-              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
+              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9 lg:h-8 lg:w-8"
             >
               <Bell className="h-[17px] w-[17px]" strokeWidth={1.75} />
               {unreadNotifs > 0 && (
                 <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14B8A6] px-1 text-[9px] font-bold text-[#051114] tabular-nums">
                   {unreadNotifs}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('messages')}
-              title={lang === 'ar' ? 'الشات' : 'Chat'}
-              className={`sd-press relative hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-extrabold transition-all lg:inline-flex ${
-                page === 'messages'
-                  ? 'bg-gradient-to-r from-[#14C8A5] via-[#0EA5E9] to-[#8B5CF6] text-white shadow-[0_6px_18px_-4px_rgba(20,200,165,0.55)]'
-                  : 'border border-[#14C8A5]/35 bg-gradient-to-r from-[#14C8A5]/15 to-[#8B5CF6]/15 text-[#0D9488] hover:from-[#14C8A5]/25 hover:to-[#8B5CF6]/25 dark:text-[#45E6C6]'
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-              <span>{lang === 'ar' ? 'الشات' : 'Chat'}</span>
-              {unreadMsgs > 0 && (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-extrabold text-white tabular-nums">
-                  {unreadMsgs > 99 ? '99+' : unreadMsgs}
                 </span>
               )}
             </button>
