@@ -1,7 +1,7 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import crypto3 from "node:crypto";
+import crypto4 from "node:crypto";
 import path3 from "node:path";
 import fs3 from "node:fs";
 
@@ -673,6 +673,242 @@ async function verifyFirebaseIdToken(idToken) {
   }
 }
 
+// server/emailOtp.ts
+import crypto3 from "node:crypto";
+var OTP_TTL_MS = 10 * 60 * 1e3;
+var OTP_COOLDOWN_MS = 60 * 1e3;
+var OTP_WINDOW_MS = 30 * 60 * 1e3;
+var OTP_MAX_SENDS_PER_WINDOW = 5;
+var OTP_MAX_ATTEMPTS = 5;
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var USERNAME_RE = /^[A-Za-z0-9._-]{3,24}$/;
+var SIX_DIGIT_RE = /^\d{6}$/;
+var otpStore = /* @__PURE__ */ new Map();
+function escapeHtml(raw) {
+  return raw.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function hashOtpCode(code, email, salt) {
+  return crypto3.scryptSync(`${email}:${code}`, salt, 32).toString("hex");
+}
+function pruneExpired(now) {
+  for (const [key, rec] of otpStore.entries()) {
+    if (now > rec.expiresAt && now - rec.windowStart > OTP_WINDOW_MS) {
+      otpStore.delete(key);
+    }
+  }
+}
+function getEmailProvider() {
+  const from = (process.env.EMAIL_FROM || "").trim();
+  if (!from) return null;
+  if ((process.env.RESEND_API_KEY || "").trim()) return "resend";
+  if ((process.env.BREVO_API_KEY || "").trim()) return "brevo";
+  return null;
+}
+function isEmailOtpConfigured() {
+  return getEmailProvider() !== null;
+}
+function buildEmailHtml(code, username, lang) {
+  const safeUser = escapeHtml(username || (lang === "ar" ? "\u0644\u0627\u0639\u0628\u0646\u0627 \u0627\u0644\u0639\u0632\u064A\u0632" : "Player"));
+  const dir = lang === "ar" ? "rtl" : "ltr";
+  const title = lang === "ar" ? "\u0643\u0648\u062F \u062A\u0641\u0639\u064A\u0644 \u062D\u0633\u0627\u0628\u0643 \u0641\u064A Steam Family" : "Your Steam Family Verification Code";
+  const greeting = lang === "ar" ? `\u0645\u0631\u062D\u0628\u0627\u064B ${safeUser}\u060C` : `Hi ${safeUser},`;
+  const body = lang === "ar" ? "\u0627\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0643\u0648\u062F \u0627\u0644\u062A\u0627\u0644\u064A \u0644\u062A\u0641\u0639\u064A\u0644 \u062D\u0633\u0627\u0628\u0643 \u0627\u0644\u062C\u062F\u064A\u062F. \u062A\u0646\u062A\u0647\u064A \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0643\u0648\u062F \u062E\u0644\u0627\u0644 10 \u062F\u0642\u0627\u0626\u0642." : "Enter the code below to verify your new account. This code expires in 10 minutes.";
+  const footer = lang === "ar" ? "\u0625\u0630\u0627 \u0644\u0645 \u062A\u0637\u0644\u0628 \u0625\u0646\u0634\u0627\u0621 \u0647\u0630\u0627 \u0627\u0644\u062D\u0633\u0627\u0628\u060C \u064A\u0645\u0643\u0646\u0643 \u062A\u062C\u0627\u0647\u0644 \u0647\u0630\u0647 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0628\u0623\u0645\u0627\u0646." : "If you didn't request this account, you can safely ignore this email.";
+  const logoUrl = "https://www.steamfamily.store/logo.png";
+  return `<!doctype html>
+<html lang="${lang}" dir="${dir}">
+  <body style="margin:0;padding:24px;background:#080D16;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#E2E8F0;">
+    <div style="max-width:460px;margin:0 auto;background:#0F1A2E;border:1px solid rgba(20,200,165,0.35);border-radius:18px;padding:28px;text-align:center;">
+      <img src="${logoUrl}" alt="Steam Family" width="60" height="60" style="display:block;margin:0 auto 12px;width:60px;height:60px;border-radius:14px;background:#000;object-fit:cover;" />
+      <p style="margin:0 0 8px;font-size:12px;font-weight:800;letter-spacing:1px;color:#14C8A5;text-transform:uppercase;">Steam Family</p>
+      <h1 style="margin:0 0 14px;font-size:20px;font-weight:800;color:#FFFFFF;">${title}</h1>
+      <p style="margin:0 0 8px;font-size:14px;color:#CBD5E1;">${greeting}</p>
+      <p style="margin:0 0 22px;font-size:14px;line-height:1.6;color:#94A3B8;">${body}</p>
+      <div style="display:inline-block;padding:14px 28px;border-radius:14px;background:#08101E;border:1px solid rgba(20,200,165,0.45);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:900;letter-spacing:8px;color:#14C8A5;">${code}</div>
+      <p style="margin:22px 0 0;font-size:12px;color:#64748B;">${footer}</p>
+    </div>
+  </body>
+</html>`;
+}
+async function dispatchEmail(params) {
+  const provider = getEmailProvider();
+  const from = (process.env.EMAIL_FROM || "").trim();
+  if (!provider || !from) return false;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 1e4);
+  try {
+    if (provider === "resend") {
+      const apiKey2 = (process.env.RESEND_API_KEY || "").trim();
+      const formattedFrom = from.includes("<") ? from : `Steam Family <${from}>`;
+      const res2 = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey2}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          from: formattedFrom,
+          to: [params.to],
+          subject: params.subject,
+          html: params.html,
+          text: params.text
+        }),
+        signal: ctrl.signal
+      });
+      return res2.ok;
+    }
+    const apiKey = (process.env.BREVO_API_KEY || "").trim();
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        sender: { email: from, name: "Steam Family" },
+        to: [{ email: params.to }],
+        subject: params.subject,
+        htmlContent: params.html,
+        textContent: params.text
+      }),
+      signal: ctrl.signal
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function sendEmailOtp(rawEmail, rawUsername, rawLang) {
+  if (!isEmailOtpConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      code: "otp_not_configured",
+      error: "Email code delivery is not configured yet."
+    };
+  }
+  const email = rawEmail.trim().toLowerCase();
+  if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
+    return { ok: false, status: 400, code: "invalid_email", error: "Please enter a valid email address." };
+  }
+  const username = rawUsername.trim();
+  const safeUsername = USERNAME_RE.test(username) ? username : "";
+  const lang = rawLang === "ar" ? "ar" : "en";
+  const now = Date.now();
+  pruneExpired(now);
+  const existing = otpStore.get(email);
+  if (existing) {
+    const sinceLast = now - existing.lastSentAt;
+    if (sinceLast < OTP_COOLDOWN_MS) {
+      const waitSec = Math.max(1, Math.ceil((OTP_COOLDOWN_MS - sinceLast) / 1e3));
+      return {
+        ok: false,
+        status: 429,
+        code: "cooldown",
+        error: `Please wait ${waitSec}s before requesting another code.`,
+        retryAfterSec: waitSec
+      };
+    }
+    const withinWindow2 = now - existing.windowStart < OTP_WINDOW_MS;
+    if (withinWindow2 && existing.sendCount >= OTP_MAX_SENDS_PER_WINDOW) {
+      return {
+        ok: false,
+        status: 429,
+        code: "rate_limited",
+        error: "Too many verification code requests. Please try again later."
+      };
+    }
+  }
+  const code = crypto3.randomInt(1e5, 1e6).toString();
+  const salt = crypto3.randomBytes(16).toString("hex");
+  const hash = hashOtpCode(code, email, salt);
+  const subject = lang === "ar" ? `${code} - \u0643\u0648\u062F \u062A\u0641\u0639\u064A\u0644 Steam Family` : `${code} - Your Steam Family Verification Code`;
+  const text = lang === "ar" ? `\u0643\u0648\u062F \u062A\u0641\u0639\u064A\u0644 \u062D\u0633\u0627\u0628\u0643 \u0641\u064A Steam Family \u0647\u0648: ${code}
+\u0635\u0627\u0644\u062D \u0644\u0645\u062F\u0629 10 \u062F\u0642\u0627\u0626\u0642.` : `Your Steam Family verification code is: ${code}
+Valid for 10 minutes.`;
+  const sent = await dispatchEmail({
+    to: email,
+    subject,
+    html: buildEmailHtml(code, safeUsername, lang),
+    text
+  });
+  if (!sent) {
+    return {
+      ok: false,
+      status: 502,
+      code: "delivery_failed",
+      error: "Could not deliver the verification email right now. Please try again."
+    };
+  }
+  const withinWindow = existing ? now - existing.windowStart < OTP_WINDOW_MS : false;
+  otpStore.set(email, {
+    email,
+    hash,
+    salt,
+    expiresAt: now + OTP_TTL_MS,
+    attempts: 0,
+    lastSentAt: now,
+    sendCount: withinWindow && existing ? existing.sendCount + 1 : 1,
+    windowStart: withinWindow && existing ? existing.windowStart : now
+  });
+  return {
+    ok: true,
+    expiresInSec: Math.floor(OTP_TTL_MS / 1e3),
+    cooldownSec: Math.floor(OTP_COOLDOWN_MS / 1e3)
+  };
+}
+function verifyEmailOtp(rawEmail, rawCode) {
+  const email = rawEmail.trim().toLowerCase();
+  const code = rawCode.trim();
+  if (!email || !EMAIL_RE.test(email)) {
+    return { ok: false, status: 400, code: "invalid_email", error: "Invalid email address." };
+  }
+  if (!SIX_DIGIT_RE.test(code)) {
+    return { ok: false, status: 400, code: "invalid_code_format", error: "Please enter the 6-digit code." };
+  }
+  const rec = otpStore.get(email);
+  const now = Date.now();
+  if (!rec || now > rec.expiresAt) {
+    if (rec && now > rec.expiresAt) otpStore.delete(email);
+    return { ok: false, status: 400, code: "expired", error: "This code has expired. Please request a new code." };
+  }
+  if (rec.attempts >= OTP_MAX_ATTEMPTS) {
+    otpStore.delete(email);
+    return {
+      ok: false,
+      status: 429,
+      code: "too_many_attempts",
+      error: "Too many wrong attempts. Please request a new verification code."
+    };
+  }
+  const candidateHex = hashOtpCode(code, email, rec.salt);
+  const expectedBuf = Buffer.from(rec.hash, "hex");
+  const candidateBuf = Buffer.from(candidateHex, "hex");
+  const matches = expectedBuf.length === candidateBuf.length && crypto3.timingSafeEqual(expectedBuf, candidateBuf);
+  if (!matches) {
+    rec.attempts += 1;
+    if (rec.attempts >= OTP_MAX_ATTEMPTS) {
+      otpStore.delete(email);
+      return {
+        ok: false,
+        status: 429,
+        code: "too_many_attempts",
+        error: "Too many wrong attempts. Please request a new verification code."
+      };
+    }
+    return {
+      ok: false,
+      status: 400,
+      code: "wrong_code",
+      error: "Incorrect verification code. Please check your email and try again."
+    };
+  }
+  otpStore.delete(email);
+  return { ok: true };
+}
+
 // server.ts
 var COOKIE_NAME = "sd_session";
 var PORT = Number(process.env.PORT || 3e3);
@@ -1146,11 +1382,11 @@ ${urls.map(
       let username = /^[A-Za-z0-9._-]{3,24}$/.test(requestedUsername) ? requestedUsername : emailPrefix;
       if (username.length < 3) username = `${username}_sd`;
       if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
-        username = `${username.slice(0, 19)}_${crypto3.randomBytes(2).toString("hex")}`;
+        username = `${username.slice(0, 19)}_${crypto4.randomBytes(2).toString("hex")}`;
       }
       const initialPlan = cloudProfile?.plan ?? "free";
       const allowAnimated = initialPlan !== "free";
-      const { hash, salt } = hashPassword(crypto3.randomBytes(24).toString("hex"));
+      const { hash, salt } = hashPassword(crypto4.randomBytes(24).toString("hex"));
       user = {
         id: verified.uid,
         email: verified.email,
@@ -1293,6 +1529,34 @@ ${urls.map(
       saveDb(db);
     }
     res.json({ user: sanitizeUser(user) });
+  });
+  app2.get("/api/auth/email-otp/status", (_req, res) => {
+    res.json({ available: isEmailOtpConfigured() });
+  });
+  app2.post("/api/auth/email-otp/send", async (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email : "";
+    const username = typeof req.body?.username === "string" ? req.body.username : "";
+    const lang = req.body?.lang === "ar" ? "ar" : "en";
+    const result = await sendEmailOtp(email, username, lang);
+    if (!result.ok) {
+      res.status(result.status).json({
+        error: result.error,
+        code: result.code,
+        ...result.retryAfterSec ? { retryAfterSec: result.retryAfterSec } : {}
+      });
+      return;
+    }
+    res.json(result);
+  });
+  app2.post("/api/auth/email-otp/verify", (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email : "";
+    const code = typeof req.body?.code === "string" ? req.body.code : "";
+    const result = verifyEmailOtp(email, code);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error, code: result.code });
+      return;
+    }
+    res.json({ ok: true });
   });
   app2.post("/api/auth/register", (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
@@ -2335,7 +2599,7 @@ ${urls.map(
     const entry = db.redeemCodes.find((c) => {
       if (c.codeHash) {
         const storedBuf = Buffer.from(c.codeHash, "hex");
-        if (storedBuf.length === candidateHashBuf.length && crypto3.timingSafeEqual(storedBuf, candidateHashBuf)) {
+        if (storedBuf.length === candidateHashBuf.length && crypto4.timingSafeEqual(storedBuf, candidateHashBuf)) {
           return true;
         }
       }
@@ -2965,7 +3229,7 @@ ${urls.map(
         const pPlan = p.plan === "pro" ? "pro" : p.plan === "premium" ? "premium" : "free";
         const existingUser = db.users.find((u) => u.id === p.uid);
         if (!existingUser) {
-          const { hash, salt } = hashPassword(crypto3.randomBytes(24).toString("hex"));
+          const { hash, salt } = hashPassword(crypto4.randomBytes(24).toString("hex"));
           db.users.push({
             id: p.uid.slice(0, 128),
             email: `${p.uid.slice(0, 64)}@public.steamdrop.local`,
@@ -3193,7 +3457,7 @@ ${urls.map(
         const email = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : `${id}@public.steamdrop.local`;
         const existing = db.users.find((u) => u.id === id || !email.endsWith("@public.steamdrop.local") && u.email.toLowerCase() === email);
         if (!existing) {
-          const { hash, salt } = hashPassword(crypto3.randomBytes(24).toString("hex"));
+          const { hash, salt } = hashPassword(crypto4.randomBytes(24).toString("hex"));
           db.users.push({
             id,
             email,
@@ -3558,7 +3822,7 @@ ${urls.map(
     }
     session.consumed = true;
     user.spinsToday = (user.spinsToday ?? 0) + 1;
-    const roll = crypto3.randomInt(100);
+    const roll = crypto4.randomInt(100);
     let prize = 1;
     if (roll < 80) prize = 1;
     else if (roll < 92) prize = 2;

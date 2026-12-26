@@ -32,6 +32,11 @@ import {
 } from './server/store.ts';
 import { verifySteamProfileOnSteam } from './server/steamVerifier.ts';
 import { verifyFirebaseIdToken } from './server/firebaseToken.ts';
+import {
+  isEmailOtpConfigured,
+  sendEmailOtp,
+  verifyEmailOtp,
+} from './server/emailOtp.ts';
 
 const COOKIE_NAME = 'sd_session';
 const PORT = Number(process.env.PORT || 3000);
@@ -764,6 +769,37 @@ export function buildApp(): express.Express {
       saveDb(db);
     }
     res.json({ user: sanitizeUser(user) });
+  });
+
+  app.get('/api/auth/email-otp/status', (_req, res) => {
+    res.json({ available: isEmailOtpConfigured() });
+  });
+
+  app.post('/api/auth/email-otp/send', async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const lang = req.body?.lang === 'ar' ? 'ar' : 'en';
+    const result = await sendEmailOtp(email, username, lang);
+    if (!result.ok) {
+      res.status(result.status).json({
+        error: result.error,
+        code: result.code,
+        ...(result.retryAfterSec ? { retryAfterSec: result.retryAfterSec } : {}),
+      });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/auth/email-otp/verify', (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
+    const result = verifyEmailOtp(email, code);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error, code: result.code });
+      return;
+    }
+    res.json({ ok: true });
   });
 
   app.post('/api/auth/register', (req, res) => {

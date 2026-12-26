@@ -40,6 +40,7 @@ const AUTH_EXEMPT_PATHS = [
   '/api/auth/logout',
   '/api/auth/me',
   '/api/auth/firebase-sync',
+  '/api/auth/email-otp/',
 ];
 
 export async function apiRequest<T>(

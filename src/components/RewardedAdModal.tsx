@@ -174,7 +174,7 @@ async function preloadVideoBlob(
       method: 'GET',
       mode: 'cors',
       credentials: 'omit',
-      referrerPolicy: 'no-referrer',
+      referrerPolicy: 'strict-origin-when-cross-origin',
       signal: localCtrl.signal,
     });
     if (!res.ok) {
@@ -226,18 +226,43 @@ async function preloadVideoBlob(
   }
 }
 
+const activePixelBeacons = new Set<HTMLImageElement>();
+
+function fireImageBeacon(url: string) {
+  try {
+    const img = new Image();
+    img.referrerPolicy = 'strict-origin-when-cross-origin';
+    const cleanup = () => activePixelBeacons.delete(img);
+    img.onload = cleanup;
+    img.onerror = cleanup;
+    activePixelBeacons.add(img);
+    img.src = url;
+  } catch {
+    // ignore beacon errors
+  }
+}
+
 function firePixel(url: string) {
   const safe = isSafeHttpUrl(url);
   if (!safe) return;
   try {
+    // Send credentials and Referer so ad networks (e.g. HilltopAds) record valid cookies & domain attribution.
     void fetch(safe, {
       method: 'GET',
-      mode: 'no-cors',
-      credentials: 'omit',
+      mode: 'cors',
+      credentials: 'include',
+      cache: 'no-store',
       keepalive: true,
-    }).catch(() => {});
+      referrerPolicy: 'strict-origin-when-cross-origin',
+    })
+      .then((res) => {
+        if (!res.ok) fireImageBeacon(safe);
+      })
+      .catch(() => {
+        fireImageBeacon(safe);
+      });
   } catch {
-    // ignore beacon errors
+    fireImageBeacon(safe);
   }
 }
 
@@ -358,12 +383,26 @@ async function fetchAndParseVast(
   const timeout = window.setTimeout(() => controller.abort(), 9000);
   let xmlText = '';
   try {
-    const res = await fetch(safeTag, {
-      method: 'GET',
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: controller.signal,
-    });
+    let res: Response;
+    try {
+      res = await fetch(safeTag, {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store',
+        referrerPolicy: 'strict-origin-when-cross-origin',
+        signal: controller.signal,
+      });
+    } catch {
+      if (controller.signal.aborted) return [];
+      // Fallback without credentials if a strict browser extension blocks third-party cookies on XHR/fetch.
+      res = await fetch(safeTag, {
+        method: 'GET',
+        credentials: 'omit',
+        cache: 'no-store',
+        referrerPolicy: 'strict-origin-when-cross-origin',
+        signal: controller.signal,
+      });
+    }
     if (!res.ok) return [];
     xmlText = await res.text();
   } catch {
@@ -883,6 +922,10 @@ export function RewardedAdModal({
     lastMediaTimeRef.current = cur;
 
     if (!vastAd) return;
+    if (cur > 0.05 && !v.paused) {
+      fireOnce(`${adIdx}:impression`, vastAd.impressions);
+      fireOnce(`${adIdx}:start`, vastAd.tracking.start || []);
+    }
     const total = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : vastAd.durationSec;
     if (total > 0) {
       const ratio = cur / total;
@@ -898,6 +941,8 @@ export function RewardedAdModal({
     setBuffering(false);
     setWatchedSec((prev) => Math.max(prev, requiredSec));
     if (vastAd) {
+      fireOnce(`${adIdx}:impression`, vastAd.impressions);
+      fireOnce(`${adIdx}:start`, vastAd.tracking.start || []);
       fireOnce(`${adIdx}:complete`, vastAd.tracking.complete || []);
     }
     setStage('complete');
@@ -954,8 +999,12 @@ export function RewardedAdModal({
     clearStallTimer();
     const v = videoRef.current;
     if (v) v.pause();
-    if (vastAd && !firedEventsRef.current.has(`${adIdx}:complete`)) {
-      fireOnce(`${adIdx}:skip`, vastAd.tracking.skip || []);
+    if (vastAd) {
+      fireOnce(`${adIdx}:impression`, vastAd.impressions);
+      fireOnce(`${adIdx}:start`, vastAd.tracking.start || []);
+      if (!firedEventsRef.current.has(`${adIdx}:complete`)) {
+        fireOnce(`${adIdx}:skip`, vastAd.tracking.skip || []);
+      }
     }
     setStage('complete');
   };
