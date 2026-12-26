@@ -11,7 +11,7 @@ function prefersReducedMotion(): boolean {
  */
 export function AnimatedNumber({
   value,
-  duration = 650,
+  duration = 480,
   className = '',
 }: {
   value: number;
@@ -19,15 +19,18 @@ export function AnimatedNumber({
   className?: string;
 }) {
   const safeTarget = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
-  const [display, setDisplay] = useState<number>(() =>
-    prefersReducedMotion() ? safeTarget : 0
-  );
-  const currentRef = useRef<number>(prefersReducedMotion() ? safeTarget : 0);
+  const spanRef = useRef<HTMLSpanElement>(null);
+  const currentRef = useRef<number>(safeTarget);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
-    if (prefersReducedMotion()) {
+    const el = spanRef.current;
+    if (!el) return;
+
+    if (prefersReducedMotion() || !mountedRef.current) {
+      mountedRef.current = true;
       currentRef.current = safeTarget;
-      setDisplay(safeTarget);
+      el.textContent = safeTarget.toLocaleString();
       return;
     }
 
@@ -41,11 +44,12 @@ export function AnimatedNumber({
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / duration);
-      // easeOutExpo
       const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
       const next = Math.round(from + diff * eased);
       currentRef.current = next;
-      setDisplay(next);
+      if (spanRef.current) {
+        spanRef.current.textContent = next.toLocaleString();
+      }
       if (progress < 1) {
         rafId = window.requestAnimationFrame(tick);
       }
@@ -55,7 +59,11 @@ export function AnimatedNumber({
     return () => window.cancelAnimationFrame(rafId);
   }, [safeTarget, duration]);
 
-  return <span className={`tabular-nums ${className}`}>{display.toLocaleString()}</span>;
+  return (
+    <span ref={spanRef} className={`tabular-nums ${className}`}>
+      {safeTarget.toLocaleString()}
+    </span>
+  );
 }
 
 /**

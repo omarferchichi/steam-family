@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Eye, Heart, MessageSquare, CheckCircle2, Crown, Coins, Gamepad2, Sparkles } from 'lucide-react';
 import { DropItem } from '../types/steamdrop';
 import { timeAgo } from '../lib/api';
@@ -10,7 +11,7 @@ interface DropCardProps {
   onToggleLike?: (drop: DropItem) => void;
 }
 
-export function DropCard({ drop, onOpen, onOpenProfile, onToggleLike }: DropCardProps) {
+export const DropCard = memo(function DropCard({ drop, onOpen, onOpenProfile, onToggleLike }: DropCardProps) {
   const shown = drop.games.slice(0, 2).join(' · ');
   const extra = Math.max(0, drop.gamesCount - 2);
   const publisherShownName = drop.publisherDisplayName || drop.publisherName;
@@ -204,4 +205,4 @@ export function DropCard({ drop, onOpen, onOpenProfile, onToggleLike }: DropCard
       </div>
     </div>
   );
-}
+});

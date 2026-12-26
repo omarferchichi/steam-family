@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, Crown, Flame, Gem, Shield, Sparkles, Star, Zap } from 'lucide-react';
 
 export interface NameColorSwatch {
@@ -219,7 +219,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[13%] z-20 h-[126%] w-[126%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 5px rgba(20, 200, 165, 0.72))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -243,7 +242,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[12%] z-20 h-[124%] w-[124%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 6px rgba(56, 189, 248, 0.65))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -299,7 +297,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[13%] z-20 h-[126%] w-[126%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 6px rgba(34, 211, 238, 0.8))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -322,7 +319,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[13%] z-20 h-[126%] w-[126%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 6px rgba(192, 132, 252, 0.72))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -348,7 +344,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[15%] z-20 h-[130%] w-[130%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 5px rgba(16, 185, 129, 0.72))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -371,7 +366,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[13%] z-20 h-[126%] w-[126%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 5px rgba(244, 63, 94, 0.7))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -394,7 +388,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[14%] z-20 h-[128%] w-[128%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 6px rgba(125, 211, 252, 0.78))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -418,7 +411,6 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
           viewBox="0 0 100 100"
           aria-hidden="true"
           className="pointer-events-none absolute -inset-[14%] z-20 h-[128%] w-[128%] overflow-visible select-none"
-          style={{ filter: 'drop-shadow(0 0 7px rgba(139, 92, 246, 0.8))' }}
         >
           <defs>
             <linearGradient id={`g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
@@ -440,7 +432,7 @@ function BuiltinAvatarFrameOverlay({ frameId }: { frameId: string }) {
   }
 }
 
-export function UserAvatar({
+export const UserAvatar = memo(function UserAvatar({
   name,
   avatarUrl,
   avatarFrame,
@@ -469,18 +461,23 @@ export function UserAvatar({
       : null;
 
   const core = safeUrl ? (
-    <span className={`flex h-full w-full items-center justify-center overflow-hidden rounded-full ${className}`}>
+    <span
+      className={`relative flex aspect-square h-full w-full items-center justify-center overflow-hidden rounded-full ${className}`}
+    >
       <img
         src={safeUrl}
         alt={name}
+        draggable={false}
+        decoding="async"
+        loading="lazy"
         referrerPolicy="no-referrer"
-        className="h-full w-full rounded-full object-cover object-center"
+        className="block h-full w-full rounded-full object-cover object-center"
         onError={() => setFailedSrc(safeUrl)}
       />
     </span>
   ) : (
     <span
-      className={`flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#253042] font-extrabold text-slate-200 ${className}`}
+      className={`relative flex aspect-square h-full w-full items-center justify-center overflow-hidden rounded-full bg-[#253042] font-extrabold text-slate-200 ${className}`}
     >
       {initials}
     </span>
@@ -488,14 +485,18 @@ export function UserAvatar({
 
   if (!builtinFrame && !externalFrameUrl) {
     return (
-      <span className={`relative inline-flex shrink-0 items-center justify-center rounded-full ${sizeClass}`}>
+      <span
+        className={`relative inline-flex aspect-square shrink-0 items-center justify-center rounded-full align-middle leading-none ${sizeClass}`}
+      >
         {core}
       </span>
     );
   }
 
   return (
-    <span className={`relative inline-flex shrink-0 items-center justify-center rounded-full ${sizeClass}`}>
+    <span
+      className={`relative inline-flex aspect-square shrink-0 items-center justify-center rounded-full align-middle leading-none ${sizeClass}`}
+    >
       {core}
       {builtinFrame && <BuiltinAvatarFrameOverlay frameId={builtinFrame.id} />}
       {externalFrameUrl && (
@@ -504,23 +505,26 @@ export function UserAvatar({
           className="pointer-events-none absolute -inset-[15%] z-20 block h-[130%] w-[130%] overflow-hidden rounded-full select-none"
           style={{
             WebkitMaskImage:
-              'radial-gradient(circle closest-side, transparent 0%, transparent 72%, rgba(0,0,0,0.92) 75%, #000 77%, #000 98.5%, transparent 100%)',
+              'radial-gradient(circle closest-side, transparent 0%, transparent 73%, rgba(0,0,0,0.92) 76%, #000 78%, #000 98.5%, transparent 100%)',
             maskImage:
-              'radial-gradient(circle closest-side, transparent 0%, transparent 72%, rgba(0,0,0,0.92) 75%, #000 77%, #000 98.5%, transparent 100%)',
+              'radial-gradient(circle closest-side, transparent 0%, transparent 73%, rgba(0,0,0,0.92) 76%, #000 78%, #000 98.5%, transparent 100%)',
           }}
         >
           <img
             src={externalFrameUrl}
             alt=""
+            draggable={false}
+            decoding="async"
+            loading="lazy"
             referrerPolicy="no-referrer"
-            className="h-full w-full rounded-full object-cover object-center"
+            className="block h-full w-full rounded-full object-cover object-center"
             onError={() => setFailedFrameSrc(externalFrameUrl)}
           />
         </span>
       )}
     </span>
   );
-}
+});
 
 export interface BannerPreset {
   id: string;

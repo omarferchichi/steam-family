@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -38,7 +38,7 @@ interface HomePageProps {
   announcementImageUrl?: string;
   maintenanceMode?: boolean;
   promoConfig?: Partial<CloudAppConfig>;
-  onSearch: (q: string, filter: 'all' | 'free' | 'points' | 'vip') => void;
+  onSearch?: (q: string, filter: 'all' | 'free' | 'points' | 'vip') => void;
   onOpenDrop: (id: string) => void;
   onOpenProfile?: (userId: string) => void;
   onToggleLike?: (drop: DropItem) => void;
@@ -57,7 +57,6 @@ export function HomePage({
   announcementImageUrl,
   maintenanceMode,
   promoConfig,
-  onSearch,
   onOpenDrop,
   onOpenProfile,
   onToggleLike,
@@ -72,7 +71,6 @@ export function HomePage({
   const [promoOpen, setPromoOpen] = useState(false);
   const resultsRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const firstMountRef = useRef(true);
   const isBrowse = mode === 'browse';
 
   const promoEnabled = promoConfig?.promoEnabled !== false;
@@ -118,9 +116,7 @@ export function HomePage({
     if (initialQuery.trim()) {
       setQuery(initialQuery);
       setActiveQuery(initialQuery.trim());
-      onSearch(initialQuery, filter);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 
   useEffect(() => {
@@ -142,23 +138,17 @@ export function HomePage({
   }, []);
 
   useEffect(() => {
-    if (firstMountRef.current) {
-      firstMountRef.current = false;
-      return;
-    }
     const timer = window.setTimeout(() => {
       setActiveQuery(query.trim());
-      onSearch(query, filter);
-    }, 250);
+    }, 120);
     return () => window.clearTimeout(timer);
-  }, [query, filter, onSearch]);
+  }, [query]);
 
   const handleSubmitSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setActiveQuery(query.trim());
-    onSearch(query, filter);
     if (!isBrowse) {
-      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      resultsRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
   };
 
@@ -166,7 +156,6 @@ export function HomePage({
     setQuery('');
     setActiveQuery('');
     setCurrentPage(1);
-    onSearch('', filter);
   };
 
   const handleFilter = (next: 'all' | 'free' | 'points' | 'vip') => {
@@ -178,13 +167,33 @@ export function HomePage({
     setCurrentPage(1);
   }, [activeQuery, mode]);
 
-  const totalPages = Math.max(1, Math.ceil(drops.length / DROPS_PER_PAGE));
+  const filteredDrops = useMemo(() => {
+    const qLower = activeQuery.toLowerCase();
+    return drops.filter((d) => {
+      if (filter === 'free' && (d.access === 'vip' || (d.pointsCost ?? 0) > 0)) return false;
+      if (filter === 'points' && (d.access === 'vip' || (d.pointsCost ?? 0) === 0)) return false;
+      if (filter === 'vip' && d.access !== 'vip') return false;
+      if (qLower) {
+        const hit =
+          (d.title || '').toLowerCase().includes(qLower) ||
+          (d.description || '').toLowerCase().includes(qLower) ||
+          (Array.isArray(d.games) && d.games.some((g) => (g || '').toLowerCase().includes(qLower))) ||
+          (d.steamPersonaName || '').toLowerCase().includes(qLower) ||
+          (d.publisherName || '').toLowerCase().includes(qLower) ||
+          (d.publisherDisplayName || '').toLowerCase().includes(qLower);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [drops, filter, activeQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDrops.length / DROPS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
-  const pagedDrops = drops.slice((safePage - 1) * DROPS_PER_PAGE, safePage * DROPS_PER_PAGE);
+  const pagedDrops = filteredDrops.slice((safePage - 1) * DROPS_PER_PAGE, safePage * DROPS_PER_PAGE);
 
   const handlePageChange = (nextPage: number) => {
     setCurrentPage(nextPage);
-    resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    resultsRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
   };
 
 
@@ -197,15 +206,16 @@ export function HomePage({
           <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-5">
             {/* Typographic Gaming Hero — ONE dominant primary CTA, zero images */}
             <section className="sd-fade-up relative flex min-w-0 flex-col justify-center overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-[#F0FDFA] to-[#F5F3FF] p-4 shadow-sm dark:border-[#A78BFA]/20 dark:from-[#111B2E] dark:via-[#0D1525] dark:to-[#131229] dark:shadow-[0_22px_54px_-24px_rgba(0,0,0,0.88)] sm:p-8 lg:col-span-8 lg:p-10">
-              {/* Subtle ambient accents */}
+              {/* Subtle ambient accents (pre-softened gradients, zero GPU blur filters) */}
               <div
                 aria-hidden="true"
-                className="sd-ambient-orb pointer-events-none absolute -right-16 -top-16 h-60 w-60 rounded-full bg-[#14C8A5]/15 blur-[85px] dark:bg-[#14C8A5]/20"
+                className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full"
+                style={{ background: 'radial-gradient(circle, rgba(20, 200, 165, 0.16) 0%, transparent 70%)' }}
               />
               <div
                 aria-hidden="true"
-                className="sd-ambient-orb pointer-events-none absolute -bottom-20 left-1/4 h-56 w-56 rounded-full bg-[#8B5CF6]/14 blur-[85px] dark:bg-[#8B5CF6]/20"
-                style={{ animationDelay: '-4.5s' }}
+                className="pointer-events-none absolute -bottom-24 left-1/4 h-64 w-64 rounded-full"
+                style={{ background: 'radial-gradient(circle, rgba(139, 92, 246, 0.15) 0%, transparent 70%)' }}
               />
               <div
                 aria-hidden="true"
@@ -296,14 +306,24 @@ export function HomePage({
                   className="group w-full text-start lg:text-center"
                 >
                   {/* Mobile / Tablet compact horizontal header */}
-                  <div className="flex items-center gap-3.5 lg:hidden">
-                    <div className="shrink-0 rounded-full bg-gradient-to-br from-[#14C8A5] via-[#8B5CF6] to-[#F5B731] p-[2px] transition-transform duration-200 group-hover:scale-105">
+                  <div className="flex items-center gap-4 lg:hidden">
+                    <div
+                      className={`inline-flex shrink-0 items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-105 ${
+                        user.plan !== 'free' && user.avatarFrame
+                          ? 'p-1'
+                          : 'bg-gradient-to-br from-[#14C8A5] via-[#8B5CF6] to-[#F5B731] p-[2px]'
+                      }`}
+                    >
                       <UserAvatar
                         name={shownName}
                         avatarUrl={user.avatarUrl}
                         avatarFrame={user.plan !== 'free' ? user.avatarFrame : undefined}
                         sizeClass="h-12 w-12 text-base"
-                        className="ring-2 ring-white dark:ring-[#0F1624]"
+                        className={
+                          user.plan !== 'free' && user.avatarFrame
+                            ? ''
+                            : 'ring-2 ring-white dark:ring-[#0F1624]'
+                        }
                       />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -341,10 +361,12 @@ export function HomePage({
                   <div className="hidden lg:block">
                     <div className="relative z-10 mx-auto -mt-9 flex h-[72px] w-[72px] items-center justify-center">
                       <div
-                        className={`flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br p-[2.5px] shadow-lg transition-transform duration-200 group-hover:scale-105 ${
-                          user.plan !== 'free'
-                            ? 'from-[#F5B731] via-[#8B5CF6] to-[#14C8A5]'
-                            : 'from-[#14C8A5] to-[#8B5CF6]'
+                        className={`flex h-full w-full items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-105 ${
+                          user.plan !== 'free' && user.avatarFrame
+                            ? ''
+                            : user.plan !== 'free'
+                            ? 'bg-gradient-to-br from-[#F5B731] via-[#8B5CF6] to-[#14C8A5] p-[2.5px] shadow-lg'
+                            : 'bg-gradient-to-br from-[#14C8A5] to-[#8B5CF6] p-[2.5px] shadow-lg'
                         }`}
                       >
                         <UserAvatar
@@ -352,10 +374,14 @@ export function HomePage({
                           avatarUrl={user.avatarUrl}
                           avatarFrame={user.plan !== 'free' ? user.avatarFrame : undefined}
                           sizeClass="h-full w-full text-xl"
-                          className="ring-2 ring-white dark:ring-[#0F1624]"
+                          className={
+                            user.plan !== 'free' && user.avatarFrame
+                              ? 'ring-2 ring-white dark:ring-[#0F1624]'
+                              : 'ring-2 ring-white dark:ring-[#0F1624]'
+                          }
                         />
                       </div>
-                      <span className="absolute bottom-0 end-0 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#14C8A5] to-[#8B5CF6] px-1 font-mono text-[10px] font-extrabold text-white shadow dark:border-[#0F1624]">
+                      <span className="absolute bottom-0 end-0 z-30 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-gradient-to-br from-[#14C8A5] to-[#8B5CF6] px-1 font-mono text-[10px] font-extrabold text-white shadow dark:border-[#0F1624]">
                         {user.level}
                       </span>
                     </div>
@@ -587,8 +613,8 @@ export function HomePage({
             <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
               {activeQuery
                 ? ar
-                  ? `نتائج البحث عن "${activeQuery}" (${drops.length})`
-                  : `Results for "${activeQuery}" (${drops.length})`
+                  ? `نتائج البحث عن "${activeQuery}" (${filteredDrops.length})`
+                  : `Results for "${activeQuery}" (${filteredDrops.length})`
                 : ar
                 ? 'أحدث حسابات ستيم'
                 : 'Latest Steam Accounts'}
@@ -651,7 +677,7 @@ export function HomePage({
                 <DropCardSkeleton key={n} />
               ))}
             </div>
-          ) : drops.length === 0 ? (
+          ) : filteredDrops.length === 0 ? (
             <div className="sd-surface rounded-2xl p-8 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#14C8A5]/18 to-[#8B5CF6]/18 text-[#14C8A5] ring-1 ring-[#14C8A5]/35">
                 {activeQuery ? (
@@ -728,7 +754,7 @@ export function HomePage({
                 {pagedDrops.map((drop) => (
                   <div
                     key={drop.id}
-                    className="sd-fade-up h-full min-w-0"
+                    className="sd-fade-up sd-content-auto h-full min-w-0"
                   >
                     <DropCard
                       drop={drop}

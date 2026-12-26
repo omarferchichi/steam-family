@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { Suspense, lazy, useEffect, useState, useCallback, useRef } from 'react';
 import { onAuthStateChanged, signOut, type User as FirebaseUser } from 'firebase/auth';
 import { AppPage, AuthUser, DropItem, Lang } from './types/steamdrop';
 import { apiRequest, setAuthToken, UNAUTHORIZED_EVENT } from './lib/api';
@@ -7,6 +7,7 @@ import {
   backfillSteamAccountKeysForAdmin,
   claimPendingSalePayoutsForSeller,
   ensureUserDocsExistInFirestore,
+  invalidateDropsCache,
   isOwnerEmail,
   loadAllCloudCatalog,
   loadConfigFromFirestore,
@@ -33,19 +34,20 @@ import { Footer } from './components/Footer';
 import { BannerAd } from './components/BannerAd';
 import { LoginPage } from './pages/LoginPage';
 import { HomePage } from './pages/HomePage';
-import { DropDetailPage } from './pages/DropDetailPage';
-import { SubmitAccountPage } from './pages/SubmitAccountPage';
-import { LeaderboardPage } from './pages/LeaderboardPage';
-import { GiveawaysPage } from './pages/GiveawaysPage';
-import { StorePage } from './pages/StorePage';
-import { LuckyWheelPage } from './pages/LuckyWheelPage';
-import { PremiumPage } from './pages/PremiumPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { EditProfilePage } from './pages/EditProfilePage';
-import { MessagesPage } from './pages/MessagesPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { OwnerCodesPage } from './pages/OwnerCodesPage';
-import { AdminPanelPage } from './pages/AdminPanelPage';
+
+const DropDetailPage = lazy(() => import('./pages/DropDetailPage').then((m) => ({ default: m.DropDetailPage })));
+const SubmitAccountPage = lazy(() => import('./pages/SubmitAccountPage').then((m) => ({ default: m.SubmitAccountPage })));
+const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })));
+const GiveawaysPage = lazy(() => import('./pages/GiveawaysPage').then((m) => ({ default: m.GiveawaysPage })));
+const StorePage = lazy(() => import('./pages/StorePage').then((m) => ({ default: m.StorePage })));
+const LuckyWheelPage = lazy(() => import('./pages/LuckyWheelPage').then((m) => ({ default: m.LuckyWheelPage })));
+const PremiumPage = lazy(() => import('./pages/PremiumPage').then((m) => ({ default: m.PremiumPage })));
+const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const EditProfilePage = lazy(() => import('./pages/EditProfilePage').then((m) => ({ default: m.EditProfilePage })));
+const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const OwnerCodesPage = lazy(() => import('./pages/OwnerCodesPage').then((m) => ({ default: m.OwnerCodesPage })));
+const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage').then((m) => ({ default: m.AdminPanelPage })));
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -98,6 +100,9 @@ export default function App() {
   const [earnNotice, setEarnNotice] = useState<string | null>(null);
   const likingDropIdsRef = useRef<Set<string>>(new Set());
   const claimingPayoutIdsRef = useRef<Set<string>>(new Set());
+  const lastDropsFetchAtRef = useRef(0);
+  const hasLoadedDropsRef = useRef(false);
+  const dropsInFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -169,85 +174,82 @@ export default function App() {
     }
   }, []);
 
-  const loadDrops = useCallback(async (q = '', filter: 'all' | 'free' | 'points' | 'vip' = 'all') => {
-    setDropsLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (q.trim()) params.set('q', q.trim());
-      if (filter !== 'all') params.set('filter', filter);
-      const [serverData, cloudDrops] = await Promise.all([
-        apiRequest<{ drops: DropItem[] }>(`/api/drops?${params.toString()}`).catch(() => ({ drops: [] as DropItem[] })),
-        loadDropsFromFirestore().catch(() => [] as DropItem[]),
-      ]);
-
-      const serverDrops = Array.isArray(serverData.drops) ? serverData.drops : [];
-      const cloudById = new Map(cloudDrops.map((d) => [d.id, d]));
-      const seenIds = new Set<string>();
-      const qLower = q.trim().toLowerCase();
-
-      const mergedServer = serverDrops
-        .map((sd) => {
-          seenIds.add(sd.id);
-          const cd = cloudById.get(sd.id);
-          if (!cd) return sd;
-          return {
-            ...sd,
-            title: cd.title || sd.title,
-            description: cd.description || sd.description,
-            games: cd.games.length > 0 ? cd.games : sd.games,
-            gamesCount: cd.games.length > 0 ? cd.gamesCount : sd.gamesCount,
-            pointsCost: cd.pointsCost,
-            unlockRequirement: cd.unlockRequirement,
-            access: cd.access,
-            status: cd.status,
-            pinned: cd.pinned,
-            instructions: cd.instructions || sd.instructions,
-            publisherDisplayName: sd.publisherDisplayName || cd.publisherDisplayName,
-            publisherAvatarUrl: sd.publisherAvatarUrl || cd.publisherAvatarUrl,
-            publisherAvatarFrame: sd.publisherAvatarFrame || cd.publisherAvatarFrame,
-            publisherColor: sd.publisherColor && sd.publisherColor !== '#E2E8F0' ? sd.publisherColor : cd.publisherColor,
-            publisherBadge: sd.publisherBadge || cd.publisherBadge,
-            publisherLevel: Math.max(sd.publisherLevel || 1, cd.publisherLevel || 1),
-            publisherUploadsCount: Math.max(sd.publisherUploadsCount || 0, cd.publisherUploadsCount || 0),
-            publisherTotalLikes: Math.max(sd.publisherTotalLikes || 0, cd.publisherTotalLikes || 0),
-            views: Math.max(sd.views || 0, cd.views || 0),
-            likesCount: cd.likesCount,
-            likedByMe: cd.likedByMe,
-          };
-        })
-        .filter((d) => d.status === 'active');
-
-      const filteredCloud = cloudDrops.filter((d) => {
-        if (seenIds.has(d.id) || d.status !== 'active') return false;
-        if (filter === 'free' && (d.access === 'vip' || (d.pointsCost ?? 0) > 0)) return false;
-        if (filter === 'points' && (d.access === 'vip' || (d.pointsCost ?? 0) === 0)) return false;
-        if (filter === 'vip' && d.access !== 'vip') return false;
-        if (qLower) {
-          const hit =
-            (d.title || '').toLowerCase().includes(qLower) ||
-            (d.description || '').toLowerCase().includes(qLower) ||
-            (Array.isArray(d.games) && d.games.some((g) => (g || '').toLowerCase().includes(qLower))) ||
-            (d.steamPersonaName || '').toLowerCase().includes(qLower) ||
-            (d.publisherName || '').toLowerCase().includes(qLower) ||
-            (d.publisherDisplayName || '').toLowerCase().includes(qLower);
-          if (!hit) return false;
-        }
-        return true;
-      });
-
-      const merged = [...mergedServer, ...filteredCloud].sort(
-        (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt)
-      );
-      setDrops(merged);
-    } catch {
-      setDrops([]);
-    } finally {
-      setDropsLoading(false);
+  const loadDrops = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && hasLoadedDropsRef.current && now - lastDropsFetchAtRef.current < 45_000) {
+      return;
     }
+    if (!force && dropsInFlightRef.current) {
+      return dropsInFlightRef.current;
+    }
+    if (!hasLoadedDropsRef.current) {
+      setDropsLoading(true);
+    }
+    const task = (async () => {
+      try {
+        if (force) invalidateDropsCache();
+        const [serverData, cloudDrops] = await Promise.all([
+          apiRequest<{ drops: DropItem[] }>('/api/drops').catch(() => ({ drops: [] as DropItem[] })),
+          loadDropsFromFirestore(false, force).catch(() => [] as DropItem[]),
+        ]);
+
+        const serverDrops = Array.isArray(serverData.drops) ? serverData.drops : [];
+        const cloudById = new Map(cloudDrops.map((d) => [d.id, d]));
+        const seenIds = new Set<string>();
+
+        const mergedServer = serverDrops
+          .map((sd) => {
+            seenIds.add(sd.id);
+            const cd = cloudById.get(sd.id);
+            if (!cd) return sd;
+            return {
+              ...sd,
+              title: cd.title || sd.title,
+              description: cd.description || sd.description,
+              games: cd.games.length > 0 ? cd.games : sd.games,
+              gamesCount: cd.games.length > 0 ? cd.gamesCount : sd.gamesCount,
+              pointsCost: cd.pointsCost,
+              unlockRequirement: cd.unlockRequirement,
+              access: cd.access,
+              status: cd.status,
+              pinned: cd.pinned,
+              instructions: cd.instructions || sd.instructions,
+              publisherDisplayName: sd.publisherDisplayName || cd.publisherDisplayName,
+              publisherAvatarUrl: sd.publisherAvatarUrl || cd.publisherAvatarUrl,
+              publisherAvatarFrame: sd.publisherAvatarFrame || cd.publisherAvatarFrame,
+              publisherColor: sd.publisherColor && sd.publisherColor !== '#E2E8F0' ? sd.publisherColor : cd.publisherColor,
+              publisherBadge: sd.publisherBadge || cd.publisherBadge,
+              publisherLevel: Math.max(sd.publisherLevel || 1, cd.publisherLevel || 1),
+              publisherUploadsCount: Math.max(sd.publisherUploadsCount || 0, cd.publisherUploadsCount || 0),
+              publisherTotalLikes: Math.max(sd.publisherTotalLikes || 0, cd.publisherTotalLikes || 0),
+              views: Math.max(sd.views || 0, cd.views || 0),
+              likesCount: cd.likesCount,
+              likedByMe: cd.likedByMe,
+            };
+          })
+          .filter((d) => d.status === 'active');
+
+        const extraCloud = cloudDrops.filter((d) => !seenIds.has(d.id) && d.status === 'active');
+
+        const merged = [...mergedServer, ...extraCloud].sort(
+          (a, b) => Number(b.pinned) - Number(a.pinned) || b.createdAt.localeCompare(a.createdAt)
+        );
+        setDrops(merged);
+        hasLoadedDropsRef.current = true;
+        lastDropsFetchAtRef.current = Date.now();
+      } catch {
+        if (!hasLoadedDropsRef.current) setDrops([]);
+      } finally {
+        setDropsLoading(false);
+        dropsInFlightRef.current = null;
+      }
+    })();
+    dropsInFlightRef.current = task;
+    return task;
   }, []);
 
-  const syncFirebaseUser = useCallback(async (fbUser: FirebaseUser) => {
-    const idToken = await fbUser.getIdToken(true);
+  const syncFirebaseUser = useCallback(async (fbUser: FirebaseUser, forceTokenRefresh = false) => {
+    const idToken = await fbUser.getIdToken(forceTokenRefresh);
     let [fsProfile, pubProfile] = await Promise.all([
       loadFirestoreUserProfile(fbUser.uid).catch(() => null),
       loadPublicProfileById(fbUser.uid).catch(() => null),
@@ -397,38 +399,55 @@ export default function App() {
       setUnreadNotifs((prev) => Math.max(prev, cloudUnread));
     });
 
-    // Keep server cache aligned with Firestore automatically for owner/admin sessions
+    // Keep server cache aligned with Firestore at most once per session and deferred after paint
     if (isOwnerEmail(fbUser.email)) {
-      void (async () => {
-        try {
-          const cloud = await loadAllCloudCatalog();
-          const secrets =
-            cloud.drops.length > 0
-              ? await loadDropSecretsForAdmin(cloud.drops.map((item) => item.id)).catch(() => [])
-              : [];
-          if (secrets.length > 0) {
-            void backfillSteamAccountKeysForAdmin(secrets, cloud.drops);
-          }
-          if (
-            cloud.config ||
-            cloud.products.length > 0 ||
-            cloud.giveaways.length > 0 ||
-            cloud.drops.length > 0 ||
-            cloud.publicProfiles.length > 0
-          ) {
-            await apiRequest('/api/admin/sync-from-cloud', {
-              method: 'POST',
-              body: JSON.stringify({ ...cloud, secrets }),
-            });
-            if (cloud.config) {
-              setSiteConfig((prev) => ({ ...prev, ...cloud.config }));
+      let alreadySynced = false;
+      try {
+        alreadySynced = window.sessionStorage.getItem('sd_admin_cloud_synced_v1') === '1';
+      } catch {
+        alreadySynced = false;
+      }
+      if (!alreadySynced) {
+        window.setTimeout(() => {
+          void (async () => {
+            try {
+              const cloud = await loadAllCloudCatalog();
+              const secrets =
+                cloud.drops.length > 0
+                  ? await loadDropSecretsForAdmin(cloud.drops.map((item) => item.id)).catch(() => [])
+                  : [];
+              if (secrets.length > 0) {
+                void backfillSteamAccountKeysForAdmin(secrets, cloud.drops);
+              }
+              if (
+                cloud.config ||
+                cloud.products.length > 0 ||
+                cloud.giveaways.length > 0 ||
+                cloud.drops.length > 0 ||
+                cloud.publicProfiles.length > 0
+              ) {
+                await apiRequest('/api/admin/sync-from-cloud', {
+                  method: 'POST',
+                  body: JSON.stringify({ ...cloud, secrets }),
+                });
+                try {
+                  window.sessionStorage.setItem('sd_admin_cloud_synced_v1', '1');
+                } catch {
+                  // ignore storage errors
+                }
+                if (cloud.config) {
+                  setSiteConfig((prev) => ({ ...prev, ...cloud.config }));
+                }
+                if (cloud.drops.length > 0) {
+                  void loadDrops(true);
+                }
+              }
+            } catch {
+              // Non-fatal background sync
             }
-            void loadDrops();
-          }
-        } catch {
-          // Non-fatal background sync
-        }
-      })();
+          })();
+        }, 2500);
+      }
     }
   }, [lang, loadDrops]);
 
@@ -577,7 +596,7 @@ export default function App() {
       const fbUser = auth.currentUser;
       if (fbUser && fbUser.emailVerified) {
         try {
-          await syncFirebaseUser(fbUser);
+          await syncFirebaseUser(fbUser, true);
           return;
         } catch {
           // fall through to sign-in prompt
@@ -725,10 +744,10 @@ export default function App() {
   }, [user?.id, page]);
 
   useEffect(() => {
-    if (user) {
-      loadDrops();
+    if (user?.id) {
+      void loadDrops();
     }
-  }, [user, loadDrops]);
+  }, [user?.id, loadDrops]);
 
   const openUserProfile = (uid: string) => {
     setProfileReturnPage(page === 'profile' ? profileReturnPage : page);
@@ -833,10 +852,13 @@ export default function App() {
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
-          <div className="sd-ambient-orb absolute -top-28 left-[18%] h-[220px] w-[260px] -translate-x-1/2 rounded-full bg-[#14C8A5]/[0.09] blur-[72px] sm:-top-44 sm:h-[420px] sm:w-[580px] sm:blur-[115px]" />
           <div
-            className="sd-ambient-orb absolute -top-20 right-[4%] h-[200px] w-[240px] rounded-full bg-[#8B5CF6]/[0.1] blur-[72px] sm:-top-28 sm:right-[8%] sm:h-[380px] sm:w-[520px] sm:blur-[115px]"
-            style={{ animationDelay: '-5.5s' }}
+            className="absolute -top-44 left-[18%] h-[420px] w-[580px] -translate-x-1/2 rounded-full"
+            style={{ background: 'radial-gradient(circle, rgba(20, 200, 165, 0.085) 0%, transparent 68%)' }}
+          />
+          <div
+            className="absolute -top-28 right-[6%] h-[380px] w-[520px] rounded-full"
+            style={{ background: 'radial-gradient(circle, rgba(139, 92, 246, 0.095) 0%, transparent 68%)' }}
           />
         </div>
       )}
@@ -859,6 +881,13 @@ export default function App() {
       )}
 
       <main key={page} className="sd-page-enter min-w-0 flex-1">
+        <Suspense
+          fallback={
+            <div className="flex min-h-[55vh] items-center justify-center">
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#14C8A5]/25 border-t-[#14C8A5]" />
+            </div>
+          }
+        >
         {(page === 'home' || page === 'browse') && (
           <HomePage
             mode={page === 'browse' ? 'browse' : 'home'}
@@ -872,7 +901,6 @@ export default function App() {
             announcementImageUrl={siteConfig.announcementImageUrl}
             maintenanceMode={siteConfig.maintenanceMode}
             promoConfig={siteConfig}
-            onSearch={loadDrops}
             onOpenDrop={(id) => {
               setSelectedDropId(id);
               navigate('detail');
@@ -902,7 +930,7 @@ export default function App() {
             onOpenPremium={() => navigate('premium')}
             onOpenEarnPoints={openEarnPoints}
             onDeleted={() => {
-              void loadDrops();
+              void loadDrops(true);
               navigate('home');
             }}
           />
@@ -975,7 +1003,7 @@ export default function App() {
             onBack={() => navigate('home')}
             onOpenOwnerCodes={() => navigate('owner-codes')}
             onConfigUpdated={(cfg) => setSiteConfig(cfg)}
-            onDropsChanged={() => void loadDrops()}
+            onDropsChanged={() => void loadDrops(true)}
             onUserUpdated={setUser}
           />
         )}
@@ -1038,6 +1066,7 @@ export default function App() {
             onUnreadCleared={() => setUnreadNotifs(0)}
           />
         )}
+        </Suspense>
       </main>
 
       {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <BannerAd lang={lang} />}

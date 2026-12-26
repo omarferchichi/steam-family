@@ -203,11 +203,16 @@ export function MessagesPage({
     }, 3000);
   }, []);
 
-  // Tick timer for slow-mode countdown & presence freshness
+  // Tick timer: 1s ONLY while slow-mode countdown or active typers exist, else every 30s for online status
+  const hasActiveTyper = useMemo(
+    () => presenceList.some((p) => p.uid !== user.id && p.roomId === activeRoom && p.typingUntilMs > nowMs),
+    [presenceList, user.id, activeRoom, nowMs]
+  );
+  const needsFastTick = (activeRoom === 'group' && !isAdmin && slowUntilMs > nowMs) || hasActiveTyper;
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now()), needsFastTick ? 1000 : 30_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [needsFastTick]);
 
   // Close overflow menu on outside click
   useEffect(() => {
@@ -808,7 +813,7 @@ export function MessagesPage({
     }
   };
 
-  const handleDeleteMsg = async (target: UnifiedChatMsg) => {
+  const handleDeleteMsg = useCallback(async (target: UnifiedChatMsg) => {
     const allowed =
       activeRoom === 'group'
         ? isAdmin || (target.uid === user.id && modConfig.allowMemberDelete)
@@ -827,15 +832,15 @@ export function MessagesPage({
         setLiveDmMsgs((prev) => prev.filter((m) => m.id !== target.id));
         setOlderDmMsgs((prev) => prev.filter((m) => m.id !== target.id));
       }
-      if (editTarget?.id === target.id) setEditTarget(null);
-      if (replyTo?.id === target.id) setReplyTo(null);
+      setEditTarget((prev) => (prev?.id === target.id ? null : prev));
+      setReplyTo((prev) => (prev?.id === target.id ? null : prev));
       showToast(ar ? 'تم حذف الرسالة.' : 'Message deleted.');
     } catch (err) {
       showToast(extractFriendlyErr(err, ar ? 'تعذّر حذف الرسالة.' : 'Delete failed.'), 'err');
     }
-  };
+  }, [activeRoom, isAdmin, user.id, modConfig.allowMemberDelete, ar, showToast]);
 
-  const handleToggleReaction = async (msgId: string, emoji: ChatReactionEmoji) => {
+  const handleToggleReaction = useCallback(async (msgId: string, emoji: ChatReactionEmoji) => {
     try {
       const current = myReactionForMsg(msgId);
       if (activeRoom === 'group') {
@@ -846,7 +851,40 @@ export function MessagesPage({
     } catch {
       showToast(ar ? 'تعذّر التفاعل.' : 'Reaction failed.', 'err');
     }
-  };
+  }, [activeRoom, myReactionForMsg, ar, showToast]);
+
+  const handleOpenMemberCard = useCallback((uid: string) => setMemberCardUid(uid), []);
+  const handleReplyMsg = useCallback((m: UnifiedChatMsg) => {
+    setEditTarget(null);
+    setReplyTo(m);
+  }, []);
+  const handleOpenMsgActions = useCallback((m: UnifiedChatMsg) => setActionMsg(m), []);
+  const handleQuickDeleteMsg = useCallback((m: UnifiedChatMsg) => {
+    void handleDeleteMsg(m);
+  }, [handleDeleteMsg]);
+  const handleToggleReactionCb = useCallback((id: string, emoji: ChatReactionEmoji) => {
+    void handleToggleReaction(id, emoji);
+  }, [handleToggleReaction]);
+  const handlePreviewImage = useCallback((url: string) => setLightboxUrl(url), []);
+  const handleMentionClick = useCallback((uname: string) => {
+    const unameLower = uname.toLowerCase();
+    for (const m of membersMap.values()) {
+      if (m.username.toLowerCase() === unameLower) {
+        setMemberCardUid(m.uid);
+        return;
+      }
+    }
+    void findRichChatMemberByName(uname).then((remote) => {
+      if (remote) {
+        setMembersMap((prev) => {
+          const next = new Map(prev);
+          next.set(remote.uid, remote);
+          return next;
+        });
+        setMemberCardUid(remote.uid);
+      }
+    });
+  }, [membersMap]);
 
   const handleStartDm = async (member: RichChatMember) => {
     if (member.uid === user.id) return;
@@ -1313,7 +1351,7 @@ export function MessagesPage({
         ) : (
         <>
         {/* Slim Chat Header */}
-        <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-2 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#0B121F]/95 sm:px-3">
+        <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-2 backdrop-blur-sm dark:border-white/[0.08] dark:bg-[#0B121F]/95 sm:px-3">
           <div className="flex min-w-0 items-center gap-2">
             {/* Back button: returns to Conversations List on mobile or closes active room on PC */}
             <button
@@ -1630,10 +1668,10 @@ export function MessagesPage({
                   GROUP_WINDOW_MS;
 
               return (
-                <div key={msg.id}>
+                <div key={msg.id} className="sd-content-auto">
                   {showDate && (
                     <div className="sticky top-1 z-10 my-3 flex justify-center">
-                      <span className="rounded-full bg-white/85 px-3 py-1 text-[10px] font-bold text-slate-600 shadow-sm backdrop-blur dark:bg-[#141D2B]/90 dark:text-slate-300">
+                      <span className="rounded-full bg-white/90 px-3 py-1 text-[10px] font-bold text-slate-600 shadow-sm dark:bg-[#141D2B]/95 dark:text-slate-300">
                         {formatDateSeparator(msg.createdAt, lang)}
                       </span>
                     </div>
@@ -1655,35 +1693,14 @@ export function MessagesPage({
                     myUid={user.id}
                     myUsername={user.username}
                     reactions={reactionsByMsg.get(msg.id) || []}
-                    onOpenMember={(uid) => setMemberCardUid(uid)}
-                    onReply={(m) => {
-                      setEditTarget(null);
-                      setReplyTo(m);
-                    }}
-                    onOpenActions={(m) => setActionMsg(m)}
-                    onQuickDelete={(m) => void handleDeleteMsg(m)}
-                    onToggleReaction={(id, emoji) => void handleToggleReaction(id, emoji)}
+                    onOpenMember={handleOpenMemberCard}
+                    onReply={handleReplyMsg}
+                    onOpenActions={handleOpenMsgActions}
+                    onQuickDelete={handleQuickDeleteMsg}
+                    onToggleReaction={handleToggleReactionCb}
                     onJumpToMsg={jumpToMsg}
-                    onPreviewImage={(url) => setLightboxUrl(url)}
-                    onMentionClick={(uname) => {
-                      const found = allKnownMembers.find(
-                        (m) => m.username.toLowerCase() === uname.toLowerCase()
-                      );
-                      if (found) {
-                        setMemberCardUid(found.uid);
-                      } else {
-                        void findRichChatMemberByName(uname).then((remote) => {
-                          if (remote) {
-                            setMembersMap((prev) => {
-                              const next = new Map(prev);
-                              next.set(remote.uid, remote);
-                              return next;
-                            });
-                            setMemberCardUid(remote.uid);
-                          }
-                        });
-                      }
-                    }}
+                    onPreviewImage={handlePreviewImage}
+                    onMentionClick={handleMentionClick}
                   />
                 </div>
               );

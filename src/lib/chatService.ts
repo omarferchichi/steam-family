@@ -162,17 +162,34 @@ function mapPublicProfileToMember(uid: string, data: Record<string, unknown>): R
   };
 }
 
-export async function loadRichChatMembersMap(): Promise<Map<string, RichChatMember>> {
-  const map = new Map<string, RichChatMember>();
-  try {
-    const snap = await getDocs(query(collection(db, 'publicProfiles'), limit(500)));
-    for (const d of snap.docs) {
-      map.set(d.id, mapPublicProfileToMember(d.id, d.data() as Record<string, unknown>));
-    }
-  } catch (err) {
-    console.warn('loadRichChatMembersMap warning:', err);
+const CHAT_MEMBERS_CACHE_TTL_MS = 60_000;
+let chatMembersCache: { map: Map<string, RichChatMember>; expiresAt: number } | null = null;
+let chatMembersInFlight: Promise<Map<string, RichChatMember>> | null = null;
+
+export async function loadRichChatMembersMap(forceRefresh = false): Promise<Map<string, RichChatMember>> {
+  const now = Date.now();
+  if (!forceRefresh && chatMembersCache && chatMembersCache.expiresAt > now) {
+    return chatMembersCache.map;
   }
-  return map;
+  if (!forceRefresh && chatMembersInFlight) {
+    return chatMembersInFlight;
+  }
+  chatMembersInFlight = (async () => {
+    const map = new Map<string, RichChatMember>();
+    try {
+      const snap = await getDocs(query(collection(db, 'publicProfiles'), limit(500)));
+      for (const d of snap.docs) {
+        map.set(d.id, mapPublicProfileToMember(d.id, d.data() as Record<string, unknown>));
+      }
+      chatMembersCache = { map, expiresAt: Date.now() + CHAT_MEMBERS_CACHE_TTL_MS };
+    } catch (err) {
+      console.warn('loadRichChatMembersMap warning:', err);
+    } finally {
+      chatMembersInFlight = null;
+    }
+    return map;
+  })();
+  return chatMembersInFlight;
 }
 
 export async function loadRichChatMemberById(uid: string): Promise<RichChatMember | null> {
@@ -272,19 +289,31 @@ export interface SendRichPayload {
   forwardedFrom?: string;
 }
 
+let cachedRolePlan: { uid: string; value: { role: 'user' | 'mod' | 'admin'; plan: UserPlan }; expiresAt: number } | null = null;
+
 async function resolveAuthoritativeRolePlan(sender: AuthUser): Promise<{ role: 'user' | 'mod' | 'admin'; plan: UserPlan }> {
   const fbUser = auth.currentUser;
   if (!fbUser) return { role: safeRole(sender.role), plan: safePlan(sender.plan) };
+  const now = Date.now();
+  if (cachedRolePlan && cachedRolePlan.uid === fbUser.uid && cachedRolePlan.expiresAt > now) {
+    return cachedRolePlan.value;
+  }
   try {
     const snap = await getDoc(doc(db, 'users', fbUser.uid));
     if (snap.exists()) {
       const u = snap.data() as Record<string, unknown>;
-      return { role: safeRole(u.role), plan: safePlan(u.plan) };
+      const value = { role: safeRole(u.role), plan: safePlan(u.plan) };
+      cachedRolePlan = { uid: fbUser.uid, value, expiresAt: now + 60_000 };
+      return value;
     }
   } catch {
     // fallback below
   }
-  if (isOwnerEmail(fbUser.email)) return { role: 'admin', plan: 'pro' };
+  if (isOwnerEmail(fbUser.email)) {
+    const value = { role: 'admin' as const, plan: 'pro' as const };
+    cachedRolePlan = { uid: fbUser.uid, value, expiresAt: now + 60_000 };
+    return value;
+  }
   return { role: safeRole(sender.role), plan: safePlan(sender.plan) };
 }
 

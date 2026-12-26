@@ -40,7 +40,7 @@ export function BottomNav({ page, lang, unreadMsgs = 0, onNavigate }: BottomNavP
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 transform-gpu border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-[#A78BFA]/[0.15] dark:bg-[#080D16]/94 lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 transform-gpu border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm dark:border-[#A78BFA]/[0.15] dark:bg-[#080D16]/95 lg:hidden"
     >
       <div className="relative mx-auto grid h-16 w-full max-w-lg grid-cols-5 items-center px-1">
         {/* Smoothly sliding active indicator for standard tabs */}

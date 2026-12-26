@@ -433,7 +433,7 @@ export function ChatComposer({
   };
 
   return (
-    <div className="relative shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#0B121F]/95">
+    <div className="relative shrink-0 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm dark:border-white/[0.08] dark:bg-[#0B121F]/95">
       {/* Mention Autocomplete */}
       {mentionQuery !== null && (
         <div className="absolute inset-x-2 bottom-full z-30 mb-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111A29]">

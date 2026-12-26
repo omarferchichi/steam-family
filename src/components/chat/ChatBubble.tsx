@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -143,7 +143,7 @@ function VoicePlayer({
       <audio
         ref={audioRef}
         src={resolved.url}
-        preload="auto"
+        preload="metadata"
         onPlay={() => {
           setPlaying(true);
           setPlayErr(false);
@@ -296,7 +296,7 @@ function renderRichText(
   });
 }
 
-export function ChatBubble({
+export const ChatBubble = memo(function ChatBubble({
   msg,
   lang,
   isMine,
@@ -621,6 +621,7 @@ export function ChatBubble({
                   src={msg.mediaUrl}
                   alt="attachment"
                   loading="lazy"
+                  decoding="async"
                   className="max-h-64 max-w-[235px] rounded-xl object-cover sm:max-w-[300px]"
                 />
               </button>
@@ -713,4 +714,4 @@ export function ChatBubble({
       </div>
     </div>
   );
-}
+});
