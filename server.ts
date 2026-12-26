@@ -871,7 +871,214 @@ export function buildApp(): express.Express {
     res.json({ ok: true });
   });
 
-  app.patch('/api/profile', requireAuth, (req, res) => {
+  const MEDIA_PAGE_HOSTS = new Set([
+    'tenor.com',
+    'www.tenor.com',
+    'giphy.com',
+    'www.giphy.com',
+    'imgur.com',
+    'www.imgur.com',
+  ]);
+  const MEDIA_CDN_HOSTS = new Set([
+    'media.tenor.com',
+    'media1.tenor.com',
+    'c.tenor.com',
+    'media.tenor.co',
+    'media1.tenor.co',
+    'i.giphy.com',
+    'media.giphy.com',
+    'media0.giphy.com',
+    'media1.giphy.com',
+    'media2.giphy.com',
+    'media3.giphy.com',
+    'media4.giphy.com',
+    'i.imgur.com',
+  ]);
+  const isDirectImagePathname = (pathname: string) =>
+    /\.(gif|webp|png|jpe?g)$/i.test(pathname);
+  const decodeHtmlAttr = (s: string) =>
+    s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+
+  const validateCdnImageUrl = (raw: string): string | null => {
+    try {
+      const parsed = new URL(decodeHtmlAttr(raw));
+      if (parsed.protocol !== 'https:') return null;
+      const host = parsed.hostname.toLowerCase();
+      if (!MEDIA_CDN_HOSTS.has(host)) return null;
+      if (!isDirectImagePathname(parsed.pathname)) return null;
+      return parsed.toString().slice(0, 400);
+    } catch {
+      return null;
+    }
+  };
+
+  const resolveExternalMediaUrl = async (
+    rawUrl: string
+  ): Promise<{ ok: true; url: string; resolved: boolean } | { ok: false; error: string }> => {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl.trim());
+    } catch {
+      return { ok: false, error: 'Please enter a valid https:// URL.' };
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { ok: false, error: 'URL must start with https:// or http://.' };
+    }
+    const initialHost = parsed.hostname.toLowerCase();
+    if (MEDIA_CDN_HOSTS.has(initialHost)) {
+      return { ok: true, url: parsed.toString().slice(0, 400), resolved: false };
+    }
+    if (!MEDIA_PAGE_HOSTS.has(initialHost)) {
+      return { ok: true, url: parsed.toString().slice(0, 400), resolved: false };
+    }
+
+    // Fast deterministic extraction for Giphy share links
+    if (initialHost.endsWith('giphy.com')) {
+      const giphyMatch =
+        parsed.pathname.match(/\/(?:gifs|clips|stickers)\/(?:[^/]+-)?([A-Za-z0-9]{6,})\/?$/i) ||
+        parsed.pathname.match(/\/media\/([A-Za-z0-9]{6,})(?:\/|$)/i);
+      if (giphyMatch?.[1]) {
+        return {
+          ok: true,
+          url: `https://i.giphy.com/media/${giphyMatch[1]}/giphy.gif`,
+          resolved: true,
+        };
+      }
+    }
+
+    // Upgrade to https for allowlisted share pages
+    parsed.protocol = 'https:';
+    let currentUrl = parsed.toString();
+
+    for (let hop = 0; hop < 3; hop += 1) {
+      let curParsed: URL;
+      try {
+        curParsed = new URL(currentUrl);
+      } catch {
+        return { ok: false, error: 'Could not resolve this media link.' };
+      }
+      const curHost = curParsed.hostname.toLowerCase();
+      if (curParsed.protocol !== 'https:') {
+        return { ok: false, error: 'Could not resolve this media link.' };
+      }
+      if (MEDIA_CDN_HOSTS.has(curHost)) {
+        const direct = validateCdnImageUrl(currentUrl);
+        return direct
+          ? { ok: true, url: direct, resolved: true }
+          : { ok: false, error: 'Redirected URL is not a supported image.' };
+      }
+      if (!MEDIA_PAGE_HOSTS.has(curHost)) {
+        return { ok: false, error: 'Redirected host is not supported.' };
+      }
+
+      let resp: globalThis.Response;
+      try {
+        resp = await fetch(currentUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(6000),
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; SteamFamilyBot/1.0)',
+            Accept: 'text/html,application/xhtml+xml,image/*;q=0.9',
+          },
+        });
+      } catch {
+        return {
+          ok: false,
+          error: 'Could not fetch this GIF link. Try copying the direct image link instead.',
+        };
+      }
+
+      if (resp.status >= 300 && resp.status < 400) {
+        const loc = resp.headers.get('location');
+        if (!loc) return { ok: false, error: 'Could not resolve this media link.' };
+        try {
+          currentUrl = new URL(loc, currentUrl).toString();
+        } catch {
+          return { ok: false, error: 'Could not resolve this media link.' };
+        }
+        continue;
+      }
+
+      const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+      if (contentType.startsWith('image/')) {
+        return { ok: true, url: currentUrl.slice(0, 400), resolved: true };
+      }
+      if (!resp.ok || !resp.body) {
+        return {
+          ok: false,
+          error: 'Could not read this GIF page. Try copying the direct image URL.',
+        };
+      }
+
+      // Read bounded HTML (max 320 KB) to avoid excessive memory usage
+      const reader = resp.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      const MAX_HTML = 320 * 1024;
+      try {
+        while (total < MAX_HTML) {
+          const { done, value } = await reader.read();
+          if (done || !value) break;
+          chunks.push(value);
+          total += value.byteLength;
+        }
+      } finally {
+        reader.cancel().catch(() => {});
+      }
+      const html = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+
+      // Prefer twitter:image (full-res GIF on Tenor), then og:image, then direct regex fallback
+      const candidates: string[] = [];
+      const metaTagRegex = /<meta\b[^>]*>/gi;
+      let tagMatch: RegExpExecArray | null;
+      const twitterCandidates: string[] = [];
+      const ogCandidates: string[] = [];
+      while ((tagMatch = metaTagRegex.exec(html)) !== null) {
+        const tag = tagMatch[0];
+        const keyMatch = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+        const contentMatch = tag.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+        if (!keyMatch || !contentMatch) continue;
+        const key = keyMatch[1].toLowerCase();
+        if (key === 'twitter:image') twitterCandidates.push(contentMatch[1]);
+        else if (key === 'og:image' || key === 'og:image:secure_url') ogCandidates.push(contentMatch[1]);
+      }
+      candidates.push(...twitterCandidates, ...ogCandidates);
+
+      const tenorFullMatches = html.match(
+        /https:\/\/media1?\.tenor\.com\/m\/[A-Za-z0-9_-]+\/[A-Za-z0-9%._-]+\.gif/gi
+      );
+      if (tenorFullMatches) candidates.push(...tenorFullMatches);
+
+      for (const rawCandidate of candidates) {
+        const valid = validateCdnImageUrl(rawCandidate);
+        if (valid) {
+          return { ok: true, url: valid, resolved: true };
+        }
+      }
+      return {
+        ok: false,
+        error: 'No direct GIF/image found at that link. Try copying the direct image URL.',
+      };
+    }
+    return { ok: false, error: 'Too many redirects while resolving this GIF link.' };
+  };
+
+  app.post('/api/resolve-media-url', requireAuth, async (req, res) => {
+    const rawUrl = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 500) {
+      res.status(400).json({ error: 'Please provide a valid media URL.' });
+      return;
+    }
+    const result = await resolveExternalMediaUrl(rawUrl);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json({ url: result.url, resolved: result.resolved });
+  });
+
+  app.patch('/api/profile', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const db = getDb();
     const user = db.users.find((u) => u.id === authUser.id);
@@ -965,8 +1172,28 @@ export function buildApp(): express.Express {
       }
     };
 
+    const maybeResolveUrl = async (raw: string): Promise<{ ok: true; value: string } | { ok: false; error: string }> => {
+      if (!raw || raw.startsWith('data:')) return { ok: true, value: raw };
+      try {
+        const host = new URL(raw).hostname.toLowerCase();
+        if (MEDIA_PAGE_HOSTS.has(host)) {
+          const resolved = await resolveExternalMediaUrl(raw);
+          if (!resolved.ok) return { ok: false, error: resolved.error };
+          return { ok: true, value: resolved.url };
+        }
+      } catch {
+        // leave to validator
+      }
+      return { ok: true, value: raw };
+    };
+
     if (typeof req.body?.avatarUrl === 'string') {
-      const checked = validateProfileImage(req.body.avatarUrl.trim(), true, 'Profile picture');
+      const pre = await maybeResolveUrl(req.body.avatarUrl.trim());
+      if (!pre.ok) {
+        res.status(400).json({ error: pre.error });
+        return;
+      }
+      const checked = validateProfileImage(pre.value, true, 'Profile picture');
       if (!checked.ok) {
         res.status(checked.status).json({ error: checked.error });
         return;
@@ -974,8 +1201,13 @@ export function buildApp(): express.Express {
       user.avatarUrl = checked.value;
     }
     if (typeof req.body?.bannerUrl === 'string') {
+      const pre = await maybeResolveUrl(req.body.bannerUrl.trim());
+      if (!pre.ok) {
+        res.status(400).json({ error: pre.error });
+        return;
+      }
       const checked = validateProfileImage(
-        req.body.bannerUrl.trim(),
+        pre.value,
         user.plan !== 'free',
         'Profile banner'
       );

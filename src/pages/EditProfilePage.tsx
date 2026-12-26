@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -30,6 +30,7 @@ import {
   getNameTextClass,
   getNameTextStyle,
   isAnimatedBannerUrl,
+  isSharePageMediaUrl,
 } from '../lib/nameStyles';
 
 interface EditProfilePageProps {
@@ -58,6 +59,7 @@ export function EditProfilePage({
   const [savingName, setSavingName] = useState(false);
   const [savingPic, setSavingPic] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
+  const [resolvingBannerUrl, setResolvingBannerUrl] = useState(false);
   const [savingPremium, setSavingPremium] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
   const [showBannerUrlInput, setShowBannerUrlInput] = useState(false);
@@ -429,8 +431,49 @@ export function EditProfilePage({
     }
   };
 
-  const handleSaveBanner = () => {
-    const trimmedUrl = bannerUrl.trim();
+  // Auto-resolve Tenor / Giphy / Imgur share links into direct CDN image/GIF URLs for live preview
+  useEffect(() => {
+    const trimmed = bannerUrl.trim();
+    if (!trimmed || trimmed.startsWith('data:') || !isSharePageMediaUrl(trimmed)) {
+      return;
+    }
+    if (!isPremium && isAnimatedBannerUrl(trimmed)) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setResolvingBannerUrl(true);
+      try {
+        const res = await apiRequest<{ url: string; resolved: boolean }>('/api/resolve-media-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: trimmed }),
+        });
+        if (active && res.url && res.url !== trimmed) {
+          if (!isPremium && isAnimatedBannerUrl(res.url)) {
+            setError(
+              lang === 'ar'
+                ? 'روابط البانر المتحرك (GIF) حصرية لأعضاء VIP و Pro.'
+                : 'Animated GIF banner URLs are exclusive to VIP & Pro members.'
+            );
+            return;
+          }
+          setError(null);
+          setBannerUrl(res.url);
+        }
+      } catch {
+        // Defer error message until the user clicks Save
+      } finally {
+        if (active) setResolvingBannerUrl(false);
+      }
+    }, 450);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [bannerUrl, isPremium, lang]);
+
+  const handleSaveBanner = async () => {
+    let trimmedUrl = bannerUrl.trim();
     if (trimmedUrl && !isPremium && isAnimatedBannerUrl(trimmedUrl)) {
       setError(
         lang === 'ar'
@@ -439,12 +482,46 @@ export function EditProfilePage({
       );
       return;
     }
+
+    if (trimmedUrl && isSharePageMediaUrl(trimmedUrl)) {
+      setNotice(null);
+      setError(null);
+      setSavingBanner(true);
+      try {
+        const res = await apiRequest<{ url: string; resolved: boolean }>('/api/resolve-media-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: trimmedUrl }),
+        });
+        trimmedUrl = res.url;
+        setBannerUrl(trimmedUrl);
+      } catch (err) {
+        setSavingBanner(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : lang === 'ar'
+            ? 'تعذّر استخراج الرابط المباشر للـ GIF. جرّب نسخ رابط الصورة المباشر.'
+            : 'Could not extract a direct GIF URL. Try copying the direct image link.'
+        );
+        return;
+      }
+      if (!isPremium && isAnimatedBannerUrl(trimmedUrl)) {
+        setSavingBanner(false);
+        setError(
+          lang === 'ar'
+            ? 'روابط البانر المتحرك (GIF) حصرية لأعضاء VIP و Pro.'
+            : 'Animated GIF banner URLs are exclusive to VIP & Pro members.'
+        );
+        return;
+      }
+    }
+
     const isVipPreset = VIP_ANIMATED_BANNER_PRESETS.some((p) => p.id === bannerStyle);
     const payload: Record<string, unknown> = {
       bannerUrl: trimmedUrl,
       bannerStyle: isVipPreset && !isPremium ? '' : bannerStyle,
     };
-    saveProfilePatch(
+    await saveProfilePatch(
       payload,
       lang === 'ar' ? 'تم حفظ البانر بنجاح.' : 'Profile banner saved.',
       setSavingBanner
@@ -900,14 +977,22 @@ export function EditProfilePage({
                     onChange={(e) => setBannerUrl(e.target.value)}
                     placeholder={
                       isPremium
-                        ? 'https://example.com/banner.gif'
+                        ? 'https://tenor.com/... أو https://media.tenor.com/...gif'
                         : 'https://example.com/banner.jpg'
                     }
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
                   />
+                  {resolvingBannerUrl && (
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#14C8A5]">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      {lang === 'ar'
+                        ? 'جاري استخراج الرابط المباشر للصورة المتحركة...'
+                        : 'Extracting direct GIF link...'}
+                    </p>
+                  )}
                   <button
                     type="button"
-                    disabled={savingBanner}
+                    disabled={savingBanner || resolvingBannerUrl}
                     onClick={handleSaveBanner}
                     className="sd-press w-full rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/10 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-60"
                   >

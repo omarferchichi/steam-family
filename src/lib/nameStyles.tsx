@@ -271,12 +271,40 @@ export const VIP_ANIMATED_BANNER_PRESETS: BannerPreset[] = [
   },
 ];
 
+export function isSharePageMediaUrl(url?: string): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'tenor.com' ||
+      host === 'www.tenor.com' ||
+      host === 'giphy.com' ||
+      host === 'www.giphy.com' ||
+      host === 'imgur.com' ||
+      host === 'www.imgur.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function isAnimatedBannerUrl(url?: string): boolean {
   if (!url) return false;
   const trimmed = url.trim().toLowerCase();
   if (trimmed.startsWith('data:image/gif;base64,')) return true;
   try {
     const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'tenor.com' ||
+      host === 'www.tenor.com' ||
+      host === 'giphy.com' ||
+      host === 'www.giphy.com'
+    ) {
+      return true;
+    }
     return parsed.pathname.endsWith('.gif');
   } catch {
     return false;
@@ -286,6 +314,7 @@ export function isAnimatedBannerUrl(url?: string): boolean {
 export function isSafeBannerSrc(url?: string, allowAnimated = true): boolean {
   if (!url) return false;
   const trimmed = url.trim();
+  if (isSharePageMediaUrl(trimmed)) return false;
   if (!allowAnimated && isAnimatedBannerUrl(trimmed)) return false;
   return isSafeAvatarSrc(trimmed);
 }
