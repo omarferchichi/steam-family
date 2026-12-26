@@ -4,7 +4,7 @@ import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
 
 export function Footer({ onNavigate }: { onNavigate: (page: AppPage) => void }) {
   return (
-    <footer className="mt-6 border-t border-slate-200 bg-white pb-[76px] dark:border-[#A78BFA]/[0.12] dark:bg-[#060A11] md:mt-8 md:pb-0">
+    <footer className="mt-6 border-t border-slate-200 bg-white pb-[calc(76px+env(safe-area-inset-bottom))] dark:border-[#A78BFA]/[0.12] dark:bg-[#060A11] lg:mt-8 lg:pb-0">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <div className="grid grid-cols-2 gap-6 md:grid-cols-4 md:gap-8">
           <div className="col-span-2 space-y-2.5 md:col-span-1">

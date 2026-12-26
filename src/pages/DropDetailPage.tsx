@@ -610,7 +610,7 @@ export function DropDetailPage({
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
+    <div className="mx-auto w-full max-w-3xl space-y-4 overflow-x-clip px-3 py-4 sm:space-y-5 sm:px-6 sm:py-6">
       {/* Main listing card matching screenshot */}
       <article className="space-y-4 rounded-[22px] border border-slate-200 bg-white p-4 dark:border-slate-700/70 dark:bg-[#1E293B] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -373,7 +373,7 @@ export function ProfilePage({
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-3.5 pb-6 pt-4 sm:px-6 sm:pt-6">
+    <div className="mx-auto w-full max-w-3xl space-y-5 overflow-x-clip px-3 pb-6 pt-4 sm:px-6 sm:pt-6">
       {!isMe && onBack && (
         <button
           type="button"

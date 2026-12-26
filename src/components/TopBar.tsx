@@ -115,32 +115,32 @@ export function TopBar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-4 px-3 sm:px-6">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-2 px-2.5 sm:gap-4 sm:px-6">
           {/* Left: Brand Lockup + Mobile Menu trigger */}
-          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2 sm:shrink-0 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={t.menu}
-              className="sd-press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-[#A78BFA]/20 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-[#8B5CF6]/50 dark:hover:bg-[#8B5CF6]/15 lg:hidden"
+              className="sd-press inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-[#A78BFA]/20 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-[#8B5CF6]/50 dark:hover:bg-[#8B5CF6]/15 sm:h-9 sm:w-9 lg:hidden"
             >
-              <Menu className="h-[18px] w-[18px]" strokeWidth={2} />
+              <Menu className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" strokeWidth={2} />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('home')}
-              className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-[17px] font-bold tracking-tight text-slate-900 dark:text-white"
+              className="group flex min-w-0 items-center gap-2 whitespace-nowrap font-display text-[15px] font-bold tracking-tight text-slate-900 dark:text-white sm:shrink-0 sm:gap-2.5 sm:text-[17px]"
             >
               <img
                 src="/logo.png"
                 alt="Steam Family"
-                className="h-7 w-7 rounded-lg bg-black object-cover ring-1 ring-[#14C8A5]/45 shadow-[0_0_14px_-4px_rgba(20,200,165,0.6)] transition-transform duration-200 group-hover:scale-110"
+                className="h-6 w-6 shrink-0 rounded-lg bg-black object-cover ring-1 ring-[#14C8A5]/45 shadow-[0_0_14px_-4px_rgba(20,200,165,0.6)] transition-transform duration-200 group-hover:scale-110 sm:h-7 sm:w-7"
               />
-              <span>
+              <span className="truncate">
                 Steam{' '}
-                <span className="bg-gradient-to-r from-[#14C8A5] to-[#A78BFA] bg-clip-text text-transparent">
+                <span className="bg-gradient-to-r from-[#14C8A5] to-[#A78BFA] bg-clip-text text-transparent max-[340px]:hidden">
                   Family
                 </span>
               </span>
@@ -200,7 +200,7 @@ export function TopBar({
               type="button"
               onClick={onToggleTheme}
               title="Theme"
-              className="sd-press inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
+              className="sd-press hidden h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:inline-flex"
             >
               {dark ? <Sun className="h-[17px] w-[17px]" strokeWidth={1.75} /> : <Moon className="h-[17px] w-[17px]" strokeWidth={1.75} />}
             </button>
@@ -209,9 +209,9 @@ export function TopBar({
               type="button"
               onClick={onToggleLang}
               title="Language EN / AR"
-              className="sd-press inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9"
+              className="sd-press inline-flex h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:px-2 sm:text-xs sm:font-semibold"
             >
-              <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <Globe className="hidden h-3.5 w-3.5 sm:inline-block" strokeWidth={1.75} />
               <span>{lang === 'en' ? 'AR' : 'EN'}</span>
             </button>
 
@@ -219,7 +219,7 @@ export function TopBar({
               type="button"
               onClick={() => onNavigate('messages')}
               title={t.messages}
-              className="sd-press relative inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:h-9 sm:w-9"
+              className="sd-press relative hidden h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white sm:inline-flex"
             >
               <MessageSquare className="h-[17px] w-[17px]" strokeWidth={1.75} />
               {unreadMsgs > 0 && (
@@ -261,7 +261,7 @@ export function TopBar({
             </button>
 
             {/* Avatar dropdown */}
-            <div className="relative ms-1 shrink-0" ref={dropdownRef}>
+            <div className="relative shrink-0 sm:ms-1" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
@@ -474,6 +474,25 @@ export function TopBar({
             </nav>
 
             <div className="space-y-2 border-t border-slate-200 p-3 dark:border-white/[0.08]">
+              {/* Mobile quick controls for Theme & Language */}
+              <div className="grid grid-cols-2 gap-2 sm:hidden">
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="sd-btn-secondary flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                >
+                  {dark ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-violet-500" />}
+                  <span>{dark ? (lang === 'ar' ? 'فاتح' : 'Light') : lang === 'ar' ? 'داكن' : 'Dark'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleLang}
+                  className="sd-btn-secondary flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                >
+                  <Globe className="h-3.5 w-3.5 text-[#14C8A5]" />
+                  <span>{lang === 'en' ? 'العربية' : 'English'}</span>
+                </button>
+              </div>
               {canInstall && onInstallApp && (
                 <button
                   type="button"

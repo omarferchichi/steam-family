@@ -1289,7 +1289,7 @@ export function AdminPanelPage({
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:space-y-5 sm:px-4 sm:py-6">
+    <div className="mx-auto w-full max-w-7xl space-y-4 overflow-x-clip px-3 py-4 sm:space-y-5 sm:px-6 sm:py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"

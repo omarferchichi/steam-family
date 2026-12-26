@@ -773,7 +773,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative flex min-h-dvh flex-col text-slate-900 dark:text-slate-100 ${
+      className={`relative flex min-h-dvh w-full max-w-full flex-col overflow-x-clip text-slate-900 dark:text-slate-100 ${
         dark ? 'bg-[#080D16]' : 'bg-[#F4F7FB]'
       }`}
     >
@@ -782,14 +782,14 @@ export default function App() {
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
-          <div className="sd-ambient-orb absolute -top-44 left-[18%] h-[420px] w-[580px] -translate-x-1/2 rounded-full bg-[#14C8A5]/[0.09] blur-[115px]" />
+          <div className="sd-ambient-orb absolute -top-28 left-[18%] h-[220px] w-[260px] -translate-x-1/2 rounded-full bg-[#14C8A5]/[0.09] blur-[72px] sm:-top-44 sm:h-[420px] sm:w-[580px] sm:blur-[115px]" />
           <div
-            className="sd-ambient-orb absolute -top-28 right-[8%] h-[380px] w-[520px] rounded-full bg-[#8B5CF6]/[0.1] blur-[115px]"
+            className="sd-ambient-orb absolute -top-20 right-[4%] h-[200px] w-[240px] rounded-full bg-[#8B5CF6]/[0.1] blur-[72px] sm:-top-28 sm:right-[8%] sm:h-[380px] sm:w-[520px] sm:blur-[115px]"
             style={{ animationDelay: '-5.5s' }}
           />
         </div>
       )}
-      <div className="relative z-10 flex min-h-dvh flex-col">
+      <div className="relative z-10 flex min-h-dvh w-full max-w-full flex-col overflow-x-clip">
       <TopBar
         page={page}
         lang={lang}

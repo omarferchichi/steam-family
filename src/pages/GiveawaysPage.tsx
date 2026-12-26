@@ -78,7 +78,7 @@ export function GiveawaysPage({
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-3.5 pb-6 pt-4 sm:px-6 sm:pt-6 lg:max-w-5xl">
+    <div className="mx-auto w-full max-w-6xl space-y-5 overflow-x-clip px-3 pb-6 pt-4 sm:px-6 sm:pt-6">
       <div className="sd-fade-up flex items-center gap-3">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#8B5CF6]/24 to-[#14C8A5]/18 text-[#A78BFA] ring-1 ring-[#A78BFA]/35">
           <Gift className="h-6 w-6" />

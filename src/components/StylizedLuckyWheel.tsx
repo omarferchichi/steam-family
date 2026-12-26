@@ -156,7 +156,7 @@ export function StylizedLuckyWheel({ rotation, spinning, lastPrize }: StylizedLu
   const showWinBurst = !spinning && lastPrize !== null;
 
   return (
-    <div className="relative isolate mx-auto mt-4 flex h-[288px] w-[288px] max-w-full select-none items-center justify-center overflow-hidden rounded-full [contain:layout_paint] sm:h-[344px] sm:w-[344px]">
+    <div className="relative isolate mx-auto mt-4 flex h-[min(288px,76vw)] w-[min(288px,76vw)] max-w-full select-none items-center justify-center overflow-hidden rounded-full [contain:layout_paint] sm:h-[344px] sm:w-[344px]">
       {/* Soft ambient aura glow (radial-gradient instead of GPU-heavy blur-2xl) */}
       <div
         aria-hidden="true"

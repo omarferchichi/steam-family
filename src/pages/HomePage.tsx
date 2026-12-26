@@ -201,13 +201,13 @@ export function HomePage({
   ];
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-3.5 pb-6 pt-4 sm:space-y-6 sm:px-6 sm:pt-6">
+    <div className="mx-auto w-full max-w-7xl min-w-0 space-y-5 overflow-x-clip px-3 pb-6 pt-3.5 sm:space-y-6 sm:px-6 sm:pt-6">
       {!isBrowse && (
         <>
           {/* 1. Hero + Player Card */}
           <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-5">
             {/* Typographic Gaming Hero — ONE dominant primary CTA, zero images */}
-            <section className="sd-fade-up relative flex flex-col justify-center overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-[#F0FDFA] to-[#F5F3FF] p-5 shadow-sm dark:border-[#A78BFA]/20 dark:from-[#111B2E] dark:via-[#0D1525] dark:to-[#131229] dark:shadow-[0_22px_54px_-24px_rgba(0,0,0,0.88)] sm:p-8 lg:col-span-8 lg:p-10">
+            <section className="sd-fade-up relative flex min-w-0 flex-col justify-center overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-[#F0FDFA] to-[#F5F3FF] p-4 shadow-sm dark:border-[#A78BFA]/20 dark:from-[#111B2E] dark:via-[#0D1525] dark:to-[#131229] dark:shadow-[0_22px_54px_-24px_rgba(0,0,0,0.88)] sm:p-8 lg:col-span-8 lg:p-10">
               {/* Subtle ambient accents */}
               <div
                 aria-hidden="true"
@@ -552,8 +552,8 @@ export function HomePage({
                 : 'Latest Steam Accounts'}
             </h2>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-[#A78BFA]/18 dark:bg-[#0F1624]">
+            <div className="flex w-full max-w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
+              <div className="inline-flex max-w-full items-center overflow-x-auto rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-[#A78BFA]/18 dark:bg-[#0F1624]">
                 {(
                   [
                     { id: 'all', label: ar ? 'الكل' : 'All' },
@@ -566,7 +566,7 @@ export function HomePage({
                     key={tab.id}
                     type="button"
                     onClick={() => handleFilter(tab.id)}
-                    className={`sd-press rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                    className={`sd-press shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-bold transition-all sm:px-3 ${
                       filter === tab.id
                         ? tab.id === 'vip'
                           ? 'bg-[#F5B731] text-[#0B1120] shadow-[0_4px_12px_-4px_rgba(245,183,49,0.7)]'
@@ -604,7 +604,7 @@ export function HomePage({
           </div>
 
           {loading ? (
-            <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <DropCardSkeleton key={n} />
               ))}
@@ -682,7 +682,7 @@ export function HomePage({
             </div>
           ) : (
             <>
-              <div className="grid items-stretch gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 items-stretch gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {pagedDrops.map((drop, i) => (
                   <div
                     key={drop.id}

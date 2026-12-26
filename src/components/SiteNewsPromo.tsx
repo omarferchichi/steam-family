@@ -79,7 +79,7 @@ function PromoBody({ promo, compact = false }: { promo: ResolvedPromo; compact?:
     return (
       <div
         dir="auto"
-        className={`space-y-2.5 text-start text-slate-600 dark:text-slate-300 ${
+        className={`min-w-0 space-y-2.5 break-words text-start text-slate-600 dark:text-slate-300 ${
           compact ? 'text-[13px] leading-relaxed' : 'text-sm leading-relaxed'
         }`}
       >
@@ -264,7 +264,7 @@ export function SiteNewsModal({ open, onClose, config }: SiteNewsModalProps) {
       <div
         dir="ltr"
         onClick={(e) => e.stopPropagation()}
-        className="sd-pop-in relative my-auto w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl dark:border-[#A78BFA]/25 dark:bg-gradient-to-b dark:from-[#121D32] dark:to-[#0C1320] dark:text-white"
+        className="sd-pop-in relative my-auto w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl dark:border-[#A78BFA]/25 dark:bg-gradient-to-b dark:from-[#121D32] dark:to-[#0C1320] dark:text-white sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">

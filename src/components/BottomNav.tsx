@@ -27,9 +27,9 @@ export function BottomNav({ page, lang, onNavigate }: BottomNavProps) {
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-[#A78BFA]/[0.15] dark:bg-[#080D16]/94 md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-[#A78BFA]/[0.15] dark:bg-[#080D16]/94 lg:hidden"
     >
-      <div className="relative mx-auto grid h-15 max-w-lg grid-cols-5 items-center px-1">
+      <div className="relative mx-auto grid h-15 w-full max-w-lg grid-cols-5 items-center px-1">
         {/* Smoothly sliding active indicator */}
         {showIndicator && (
           <div

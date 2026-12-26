@@ -141,27 +141,27 @@ export function DropCard({ drop, onOpen, onOpenProfile, onToggleLike }: DropCard
             e.stopPropagation();
             onOpenProfile(drop.publisherId);
           }}
-          className="group/pub flex min-w-0 items-center gap-2 rounded-md py-0.5 text-start transition-colors hover:text-slate-900 dark:hover:text-white"
+          className="group/pub flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-md py-0.5 text-start transition-colors hover:text-slate-900 dark:hover:text-white sm:gap-2"
         >
           <UserAvatar
             name={publisherShownName}
             avatarUrl={drop.publisherAvatarUrl || drop.steamAvatarUrl}
             sizeClass="h-6 w-6 text-[10px]"
-            className="ring-1 ring-[#14C8A5]/35"
+            className="shrink-0 ring-1 ring-[#14C8A5]/35"
           />
           <span
-            className={`truncate font-bold group-hover/pub:underline ${getNameTextClass(drop.publisherColor)}`}
+            className={`min-w-0 truncate font-bold group-hover/pub:underline ${getNameTextClass(drop.publisherColor)}`}
             style={getNameTextStyle(drop.publisherColor)}
           >
             {publisherShownName}
           </span>
           <ProfileBadgeIcon badge={drop.publisherBadge} className="h-3.5 w-3.5 shrink-0" />
-          <span className="shrink-0 font-mono text-[10.5px] text-slate-400 tabular-nums">
+          <span className="shrink-0 font-mono text-[10.5px] text-slate-400 tabular-nums max-[400px]:hidden">
             Lv.{drop.publisherLevel}
           </span>
         </button>
 
-        <div className="flex shrink-0 items-center gap-2 font-mono text-[11px] tabular-nums">
+        <div className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums sm:gap-2">
           <span className="inline-flex items-center gap-1">
             <Eye className="h-3.5 w-3.5" strokeWidth={1.85} />
             {drop.views}

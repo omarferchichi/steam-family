@@ -118,7 +118,7 @@ export function StorePage({ lang = 'en', user, onUserUpdated, onOpenWheel, onNav
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-3.5 pb-6 pt-4 sm:px-6 sm:pt-6 lg:max-w-6xl xl:max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl space-y-5 overflow-x-clip px-3 pb-6 pt-4 sm:px-6 sm:pt-6">
       <div className="sd-fade-up flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#14C8A5]/22 to-[#8B5CF6]/20 text-[#14C8A5] ring-1 ring-[#14C8A5]/35">

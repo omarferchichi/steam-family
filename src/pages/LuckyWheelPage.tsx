@@ -408,7 +408,7 @@ export function LuckyWheelPage({
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl min-w-0 space-y-5 overflow-x-clip px-3 py-4 sm:space-y-6 sm:px-4 sm:py-6">
+    <div className="mx-auto w-full max-w-4xl min-w-0 space-y-5 overflow-x-clip px-3 py-4 sm:space-y-6 sm:px-6 sm:py-6">
       {/* Header + Current Points Balance */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">

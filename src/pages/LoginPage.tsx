@@ -422,7 +422,7 @@ export function LoginPage({
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[#060C16] px-3.5 py-5 text-slate-900 dark:text-slate-100 sm:px-4 sm:py-10">
+    <div className="relative flex min-h-dvh w-full max-w-full flex-col items-center justify-center overflow-x-clip bg-[#060C16] px-3 py-5 text-slate-900 dark:text-slate-100 sm:px-4 sm:py-10">
       {/* Steam games collage background */}
       <img
         src="/login-bg.jpg"
@@ -916,7 +916,7 @@ export function LoginPage({
         </div>
       </div>
 
-      <div className="relative z-10 mt-5 w-full max-w-[468px]">
+      <div className="relative z-10 mt-5 w-full max-w-[540px]">
         <BannerAd lang={lang} />
       </div>
     </div>

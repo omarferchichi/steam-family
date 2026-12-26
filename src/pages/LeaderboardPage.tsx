@@ -204,14 +204,14 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
           <UserAvatar
             name={shownName}
             avatarUrl={entry.avatarUrl}
-            sizeClass={isGold ? 'h-14 w-14 text-base sm:h-16 sm:w-16 sm:text-lg' : 'h-12 w-12 text-sm sm:h-14 sm:w-14'}
+            sizeClass={isGold ? 'h-12 w-12 text-sm sm:h-16 sm:w-16 sm:text-lg' : 'h-10 w-10 text-xs sm:h-14 sm:w-14 sm:text-sm'}
             className="ring-2 ring-white dark:ring-[#0F1624]"
           />
         </div>
 
-        <p className="mt-2 flex max-w-full items-center justify-center gap-1 px-1 text-center text-xs font-extrabold sm:text-sm">
+        <p className="mt-2 flex w-full max-w-full items-center justify-center gap-1 overflow-hidden px-0.5 text-center text-[11px] font-extrabold sm:px-1 sm:text-sm">
           <span
-            className={`truncate ${getNameTextClass(entry.nameColor)}`}
+            className={`min-w-0 truncate ${getNameTextClass(entry.nameColor)}`}
             style={getNameTextStyle(entry.nameColor)}
           >
             {shownName}
@@ -248,7 +248,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5 px-3.5 pb-6 pt-4 sm:px-6 sm:pt-6">
+    <div className="mx-auto w-full max-w-5xl space-y-5 overflow-x-clip px-3 pb-6 pt-4 sm:px-6 sm:pt-6">
       <div className="sd-fade-up text-center">
         <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F5B731]/22 to-[#8B5CF6]/18 text-[#F5B731] ring-1 ring-[#F5B731]/35">
           <Trophy className="h-6 w-6" strokeWidth={2} />
