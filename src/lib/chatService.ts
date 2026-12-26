@@ -40,6 +40,7 @@ export interface RichChatMember {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   bio?: string;
@@ -148,6 +149,7 @@ function mapPublicProfileToMember(uid: string, data: Record<string, unknown>): R
     username,
     displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
     avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.trim() ? data.avatarUrl : undefined,
+    avatarFrame: typeof data.avatarFrame === 'string' && data.avatarFrame.trim() ? data.avatarFrame : undefined,
     bannerUrl: typeof data.bannerUrl === 'string' && data.bannerUrl.trim() ? data.bannerUrl : undefined,
     bannerStyle: typeof data.bannerStyle === 'string' ? data.bannerStyle : undefined,
     bio: typeof data.bio === 'string' ? data.bio : undefined,

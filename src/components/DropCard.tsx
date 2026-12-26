@@ -146,6 +146,7 @@ export function DropCard({ drop, onOpen, onOpenProfile, onToggleLike }: DropCard
           <UserAvatar
             name={publisherShownName}
             avatarUrl={drop.publisherAvatarUrl || drop.steamAvatarUrl}
+            avatarFrame={drop.publisherAvatarFrame}
             sizeClass="h-6 w-6 text-[10px]"
             className="shrink-0 ring-1 ring-[#14C8A5]/35"
           />

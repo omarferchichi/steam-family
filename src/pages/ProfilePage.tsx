@@ -51,6 +51,7 @@ interface PublicProfile {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   xp: number;
@@ -167,6 +168,12 @@ export function ProfilePage({
           plan: finalPlan,
           displayName: fsProfile?.displayName || pubProfile?.displayName || user.displayName || '',
           avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || user.avatarUrl || '',
+          avatarFrame:
+            fsProfile?.avatarFrame !== undefined
+              ? fsProfile.avatarFrame
+              : pubProfile?.avatarFrame !== undefined
+              ? pubProfile.avatarFrame
+              : user.avatarFrame || '',
           bannerUrl:
             fsProfile?.bannerUrl !== undefined
               ? fsProfile.bannerUrl
@@ -257,6 +264,10 @@ export function ProfilePage({
             username: cloudPub?.username || sp?.username || 'Member',
             displayName: cloudPub?.displayName || sp?.displayName || '',
             avatarUrl: cloudPub?.avatarUrl || sp?.avatarUrl || '',
+            avatarFrame:
+              cloudPub?.avatarFrame !== undefined
+                ? cloudPub.avatarFrame
+                : sp?.avatarFrame || '',
             bannerUrl:
               cloudPub?.bannerUrl !== undefined
                 ? cloudPub.bannerUrl
@@ -455,6 +466,7 @@ export function ProfilePage({
               <UserAvatar
                 name={shownName}
                 avatarUrl={profile.avatarUrl}
+                avatarFrame={isVip ? profile.avatarFrame : undefined}
                 sizeClass="h-full w-full text-3xl sm:text-4xl"
                 className="ring-2 ring-white dark:ring-[#0F1624]"
               />

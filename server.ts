@@ -190,6 +190,7 @@ function formatDropForPublic(drop: StoredDrop, viewer: StoredUser | null, commen
     publisherName: pub?.username || drop.publisherName,
     publisherDisplayName: pub?.displayName || '',
     publisherAvatarUrl: pub?.avatarUrl || '',
+    publisherAvatarFrame: pub && pub.plan !== 'free' ? pub.avatarFrame || '' : '',
     publisherLevel: pub ? levelFromXp(pub.xp) : drop.publisherLevel,
     publisherRole: pub?.role || drop.publisherRole,
     publisherColor: pub?.nameColor || drop.publisherColor,
@@ -217,6 +218,19 @@ function formatDropForPublic(drop: StoredDrop, viewer: StoredUser | null, commen
   };
 }
 
+const VIP_AVATAR_FRAME_IDS = [
+  'frame:gold-royal',
+  'frame:cyber-hud',
+  'frame:rainbow-prism',
+  'frame:inferno',
+  'frame:plasma-volt',
+  'frame:nebula-crown',
+  'frame:emerald-dragon',
+  'frame:crimson-rose',
+  'frame:diamond-frost',
+  'frame:shadow-eclipse',
+];
+
 function sanitizeImageUrl(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.trim() : '';
   if (!s) return '';
@@ -227,6 +241,14 @@ function sanitizeImageUrl(raw: unknown): string {
     return s;
   }
   return '';
+}
+
+function sanitizeAvatarFrame(raw: unknown, plan?: string): string {
+  if (plan !== 'premium' && plan !== 'pro') return '';
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return '';
+  if (VIP_AVATAR_FRAME_IDS.includes(s)) return s;
+  return sanitizeImageUrl(s);
 }
 
 let cachedFirebaseConfig: { projectId?: string; firestoreDatabaseId?: string } | null = null;
@@ -336,6 +358,7 @@ interface VerifiedCloudUser {
   username?: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   bio?: string;
@@ -402,6 +425,7 @@ async function fetchVerifiedFirestoreUser(
     username: pickStr('username') || undefined,
     displayName: pickStr('displayName'),
     avatarUrl: pickStr('avatarUrl'),
+    avatarFrame: pickStr('avatarFrame'),
     bannerUrl: pickStr('bannerUrl'),
     bannerStyle: pickStr('bannerStyle'),
     bio: pickStr('bio'),
@@ -567,6 +591,7 @@ export function buildApp(): express.Express {
     const requestedUsername = String(cloudProfile?.username || req.body?.username || '').trim();
     const requestedDisplayName = String(cloudProfile?.displayName || req.body?.displayName || '').trim().slice(0, 32);
     const requestedAvatarUrl = String(cloudProfile?.avatarUrl || req.body?.avatarUrl || '').trim();
+    const requestedAvatarFrame = String(cloudProfile?.avatarFrame || req.body?.avatarFrame || '').trim();
     const requestedBannerUrl = String(cloudProfile?.bannerUrl || req.body?.bannerUrl || '').trim();
     const requestedBannerStyle = String(cloudProfile?.bannerStyle || req.body?.bannerStyle || '').trim().slice(0, 32);
     const requestedBio = String(cloudProfile?.bio || req.body?.bio || '').trim().slice(0, 240);
@@ -595,6 +620,12 @@ export function buildApp(): express.Express {
       }
     };
 
+    const isAllowedCloudFrame = (val: string, allowVip: boolean) => {
+      if (!allowVip || !val) return false;
+      if (VIP_AVATAR_FRAME_IDS.includes(val)) return true;
+      return isSafeCloudImage(val, true);
+    };
+
     let changed = false;
 
     if (!user) {
@@ -613,6 +644,7 @@ export function buildApp(): express.Express {
         username,
         displayName: requestedDisplayName,
         avatarUrl: isSafeCloudImage(requestedAvatarUrl, true) ? requestedAvatarUrl : '',
+        avatarFrame: isAllowedCloudFrame(requestedAvatarFrame, allowAnimated) ? requestedAvatarFrame : '',
         bannerUrl: allowAnimated && isSafeCloudImage(requestedBannerUrl, true) ? requestedBannerUrl : '',
         bannerStyle:
           staticBannerIds.includes(requestedBannerStyle) ||
@@ -663,6 +695,10 @@ export function buildApp(): express.Express {
       }
       if (!user.avatarUrl && isSafeCloudImage(requestedAvatarUrl, true)) {
         user.avatarUrl = requestedAvatarUrl;
+        changed = true;
+      }
+      if (user.plan !== 'free' && !user.avatarFrame && isAllowedCloudFrame(requestedAvatarFrame, true)) {
+        user.avatarFrame = requestedAvatarFrame;
         changed = true;
       }
       if (user.plan !== 'free' && !user.bannerUrl && isSafeCloudImage(requestedBannerUrl, true)) {
@@ -1224,17 +1260,48 @@ export function buildApp(): express.Express {
     };
 
     if (typeof req.body?.avatarUrl === 'string') {
-      const pre = await maybeResolveUrl(req.body.avatarUrl.trim());
-      if (!pre.ok) {
-        res.status(400).json({ error: pre.error });
-        return;
+      const rawAvatar = req.body.avatarUrl.trim();
+      if (!rawAvatar) {
+        user.avatarUrl = '';
+      } else {
+        const pre = await maybeResolveUrl(rawAvatar);
+        if (!pre.ok) {
+          res.status(400).json({ error: pre.error });
+          return;
+        }
+        const checked = validateProfileImage(pre.value, true, 'Profile picture');
+        if (!checked.ok) {
+          res.status(checked.status).json({ error: checked.error });
+          return;
+        }
+        user.avatarUrl = checked.value;
       }
-      const checked = validateProfileImage(pre.value, true, 'Profile picture');
-      if (!checked.ok) {
-        res.status(checked.status).json({ error: checked.error });
-        return;
+    }
+    if (typeof req.body?.avatarFrame === 'string') {
+      const rawFrame = req.body.avatarFrame.trim();
+      if (!rawFrame) {
+        user.avatarFrame = '';
+      } else {
+        if (user.plan === 'free') {
+          res.status(403).json({ error: 'VIP Avatar Frames require VIP or Pro membership.' });
+          return;
+        }
+        if (VIP_AVATAR_FRAME_IDS.includes(rawFrame)) {
+          user.avatarFrame = rawFrame;
+        } else {
+          const pre = await maybeResolveUrl(rawFrame);
+          if (!pre.ok) {
+            res.status(400).json({ error: pre.error });
+            return;
+          }
+          const checked = validateProfileImage(pre.value, true, 'Avatar frame');
+          if (!checked.ok) {
+            res.status(checked.status).json({ error: checked.error });
+            return;
+          }
+          user.avatarFrame = checked.value;
+        }
       }
-      user.avatarUrl = checked.value;
     }
     if (typeof req.body?.bannerUrl === 'string') {
       const rawBanner = req.body.bannerUrl.trim();
@@ -1431,6 +1498,7 @@ export function buildApp(): express.Express {
           username: author?.username || c.username,
           displayName: author?.displayName || '',
           avatarUrl: author?.avatarUrl || '',
+          avatarFrame: author && author.plan !== 'free' ? author.avatarFrame || '' : '',
           level: author ? levelFromXp(author.xp) : c.level,
           role: author?.role || c.role,
           nameColor: author?.nameColor || c.nameColor,
@@ -1771,7 +1839,14 @@ export function buildApp(): express.Express {
     user.statsUpdatedAt = Date.now();
     saveDb(db);
     res.status(201).json({
-      comment: { ...comment, likesCount: 0, likedByMe: false },
+      comment: {
+        ...comment,
+        displayName: user.displayName || '',
+        avatarUrl: user.avatarUrl || '',
+        avatarFrame: user.plan !== 'free' ? user.avatarFrame || '' : '',
+        likesCount: 0,
+        likedByMe: false,
+      },
       user: sanitizeUser(user),
     });
   });
@@ -1818,6 +1893,7 @@ export function buildApp(): express.Express {
       username: u.username,
       displayName: u.displayName || '',
       avatarUrl: u.avatarUrl || '',
+      avatarFrame: u.plan !== 'free' ? u.avatarFrame || '' : '',
       xp: u.xp,
       level: levelFromXp(u.xp),
       role: u.role,
@@ -1836,6 +1912,7 @@ export function buildApp(): express.Express {
           username: viewer.username,
           displayName: viewer.displayName || '',
           avatarUrl: viewer.avatarUrl || '',
+          avatarFrame: viewer.plan !== 'free' ? viewer.avatarFrame || '' : '',
           xp: viewer.xp,
           level: levelFromXp(viewer.xp),
         };
@@ -1878,6 +1955,7 @@ export function buildApp(): express.Express {
         username: target.username,
         displayName: target.displayName || '',
         avatarUrl: target.avatarUrl || '',
+        avatarFrame: target.plan !== 'free' ? target.avatarFrame || '' : '',
         bannerUrl: target.bannerUrl || '',
         bannerStyle: target.bannerStyle || '',
         xp: target.xp,
@@ -2711,6 +2789,7 @@ export function buildApp(): express.Express {
             username: String(p.username).slice(0, 24) || 'Member',
             displayName: typeof p.displayName === 'string' ? p.displayName.slice(0, 32) : '',
             avatarUrl: sanitizeImageUrl(p.avatarUrl),
+            avatarFrame: sanitizeAvatarFrame(p.avatarFrame, pPlan),
             passwordHash: hash,
             salt,
             xp: pXp,
@@ -2746,6 +2825,10 @@ export function buildApp(): express.Express {
           }
           if (typeof p.avatarUrl === 'string' && p.avatarUrl && !existingUser.avatarUrl) {
             existingUser.avatarUrl = sanitizeImageUrl(p.avatarUrl);
+            changed = true;
+          }
+          if (typeof p.avatarFrame === 'string' && p.avatarFrame && !existingUser.avatarFrame && pPlan !== 'free') {
+            existingUser.avatarFrame = sanitizeAvatarFrame(p.avatarFrame, pPlan);
             changed = true;
           }
           if (typeof p.bio === 'string' && p.bio && !existingUser.bio) {
@@ -2965,6 +3048,7 @@ export function buildApp(): express.Express {
             username: raw.username.trim().slice(0, 24) || 'Member',
             displayName: typeof raw.displayName === 'string' ? raw.displayName.trim().slice(0, 32) : '',
             avatarUrl: sanitizeImageUrl(raw.avatarUrl),
+            avatarFrame: sanitizeAvatarFrame(raw.avatarFrame, typeof raw.plan === 'string' ? raw.plan : 'free'),
             passwordHash: hash,
             salt,
             xp: Math.max(1, Math.floor(Number(raw.xp) || 1)),
@@ -2987,6 +3071,9 @@ export function buildApp(): express.Express {
           if (raw.plan === 'pro' || raw.plan === 'premium') existing.plan = raw.plan;
           if (!existing.displayName && typeof raw.displayName === 'string') existing.displayName = raw.displayName.slice(0, 32);
           if (!existing.avatarUrl && typeof raw.avatarUrl === 'string') existing.avatarUrl = sanitizeImageUrl(raw.avatarUrl);
+          if (!existing.avatarFrame && typeof raw.avatarFrame === 'string') {
+            existing.avatarFrame = sanitizeAvatarFrame(raw.avatarFrame, existing.plan);
+          }
         }
       }
     }

@@ -301,6 +301,7 @@ export function HomePage({
                       <UserAvatar
                         name={shownName}
                         avatarUrl={user.avatarUrl}
+                        avatarFrame={user.plan !== 'free' ? user.avatarFrame : undefined}
                         sizeClass="h-12 w-12 text-base"
                         className="ring-2 ring-white dark:ring-[#0F1624]"
                       />
@@ -349,6 +350,7 @@ export function HomePage({
                         <UserAvatar
                           name={shownName}
                           avatarUrl={user.avatarUrl}
+                          avatarFrame={user.plan !== 'free' ? user.avatarFrame : undefined}
                           sizeClass="h-full w-full text-xl"
                           className="ring-2 ring-white dark:ring-[#0F1624]"
                         />

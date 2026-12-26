@@ -327,6 +327,7 @@ export function ChatBubble({
   const plan = member?.plan || msg.plan;
   const level = member?.level;
   const isVip = plan === 'premium' || plan === 'pro';
+  const avatarFrame = isVip ? member?.avatarFrame : undefined;
   const sticker = msg.msgType === 'sticker' ? getStickerById(msg.stickerId) : null;
   const isStickerOnly = Boolean(sticker && !msg.text);
   const mentionsMe = useMemo(() => {
@@ -428,6 +429,7 @@ export function ChatBubble({
               <UserAvatar
                 name={shownName}
                 avatarUrl={avatarUrl}
+                avatarFrame={avatarFrame}
                 sizeClass="h-8 w-8 text-[11px]"
                 className={
                   role === 'admin'

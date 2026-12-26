@@ -538,6 +538,7 @@ export function DropDetailPage({
         username: user.username,
         displayName: user.displayName,
         avatarUrl: user.avatarUrl,
+        avatarFrame: user.plan !== 'free' ? user.avatarFrame : '',
         level: user.level,
         role: user.role,
         nameColor: user.nameColor,
@@ -754,6 +755,7 @@ export function DropDetailPage({
             <UserAvatar
               name={drop.publisherDisplayName || drop.publisherName}
               avatarUrl={drop.publisherAvatarUrl || drop.steamAvatarUrl}
+              avatarFrame={drop.publisherAvatarFrame}
               sizeClass="h-11 w-11 text-sm"
               className="border-2 border-[#14C8A5]/55 ring-2 ring-transparent transition-all group-hover:ring-[#14C8A5]/40"
             />
@@ -1123,6 +1125,7 @@ export function DropDetailPage({
                     <UserAvatar
                       name={cName}
                       avatarUrl={c.avatarUrl}
+                      avatarFrame={c.avatarFrame}
                       sizeClass="h-6 w-6 text-[10px]"
                       className="border border-slate-600/60"
                     />

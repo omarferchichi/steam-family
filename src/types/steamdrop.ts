@@ -23,6 +23,7 @@ export interface AuthUser {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   xp: number;
@@ -59,6 +60,7 @@ export interface DropItem {
   publisherName: string;
   publisherDisplayName?: string;
   publisherAvatarUrl?: string;
+  publisherAvatarFrame?: string;
   publisherLevel: number;
   publisherRole: 'user' | 'mod' | 'admin';
   publisherColor: string;
@@ -92,6 +94,7 @@ export interface DropComment {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   level: number;
   role: 'user' | 'mod' | 'admin';
   nameColor: string;
@@ -123,6 +126,7 @@ export interface LeaderboardEntry {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   xp: number;
   level: number;
   role: 'user' | 'mod' | 'admin';

@@ -493,6 +493,7 @@ export function ChatComposer({
                     <UserAvatar
                       name={m.displayName || m.username}
                       avatarUrl={m.avatarUrl}
+                      avatarFrame={m.plan !== 'free' ? m.avatarFrame : undefined}
                       sizeClass="h-7 w-7 text-[10px]"
                     />
                     {onlineUids.has(m.uid) && (

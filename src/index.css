@@ -652,6 +652,57 @@ html:not(.dark) .sd-shimmer {
     radial-gradient(circle at 72% 36%, rgba(244, 63, 94, 0.32), transparent 48%);
 }
 
+@keyframes sd-frame-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sd-frame-pulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 4px rgba(245, 183, 49, 0.55));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 9px rgba(245, 183, 49, 0.9));
+    transform: scale(1.025);
+  }
+}
+
+@keyframes sd-frame-flicker {
+  0%, 100% {
+    filter: drop-shadow(0 0 4px rgba(249, 115, 22, 0.65));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.92));
+  }
+}
+
+.sd-frame-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sd-frame-spin 7.5s linear infinite;
+}
+
+.sd-frame-spin-reverse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sd-frame-spin 10s linear infinite reverse;
+}
+
+.sd-frame-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sd-frame-pulse 2.8s ease-in-out infinite;
+}
+
+.sd-frame-flicker {
+  animation: sd-frame-flicker 2.2s ease-in-out infinite;
+}
+
 /* Strictly respect accessibility reduced-motion preference ONLY */
 @media (prefers-reduced-motion: reduce) {
   .sd-reveal {
@@ -680,6 +731,10 @@ html:not(.dark) .sd-shimmer {
   .sd-banner-vip-animated,
   .sd-banner-vip-animated::before,
   .sd-banner-vip-animated::after,
+  .sd-frame-spin,
+  .sd-frame-spin-reverse,
+  .sd-frame-pulse,
+  .sd-frame-flicker,
   .sd-wheel-spark,
   .sd-wheel-smoke,
   .sd-wheel-smoke-fast,

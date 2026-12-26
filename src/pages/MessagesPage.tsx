@@ -916,6 +916,7 @@ export function MessagesPage({
             username: user.username,
             displayName: user.displayName,
             avatarUrl: user.avatarUrl,
+            avatarFrame: user.avatarFrame,
             bannerUrl: user.bannerUrl,
             bannerStyle: user.bannerStyle,
             bio: user.bio,
@@ -1142,6 +1143,7 @@ export function MessagesPage({
                     <UserAvatar
                       name={m.displayName || m.username}
                       avatarUrl={m.avatarUrl}
+                      avatarFrame={m.plan !== 'free' ? m.avatarFrame : undefined}
                       sizeClass="h-10 w-10 text-xs"
                     />
                     {onlineUids.has(m.uid) && (
@@ -1233,6 +1235,7 @@ export function MessagesPage({
                       <UserAvatar
                         name={other.name}
                         avatarUrl={other.meta?.avatarUrl}
+                        avatarFrame={other.meta?.plan !== 'free' ? other.meta?.avatarFrame : undefined}
                         sizeClass="h-12 w-12 text-sm"
                       />
                       {onlineUids.has(other.uid) && (
@@ -1345,6 +1348,7 @@ export function MessagesPage({
                   <UserAvatar
                     name={activeOther?.name || 'Member'}
                     avatarUrl={activeOther?.meta?.avatarUrl}
+                    avatarFrame={activeOther?.meta?.plan !== 'free' ? activeOther?.meta?.avatarFrame : undefined}
                     sizeClass="h-9 w-9 text-xs"
                   />
                   {activeOther && onlineUids.has(activeOther.uid) && (
@@ -1993,7 +1997,12 @@ export function MessagesPage({
                     onClick={() => void handleForwardTo(t.id)}
                     className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-slate-100 dark:hover:bg-white/[0.06]"
                   >
-                    <UserAvatar name={other.name} avatarUrl={other.meta?.avatarUrl} sizeClass="h-9 w-9 text-xs" />
+                    <UserAvatar
+                      name={other.name}
+                      avatarUrl={other.meta?.avatarUrl}
+                      avatarFrame={other.meta?.plan !== 'free' ? other.meta?.avatarFrame : undefined}
+                      sizeClass="h-9 w-9 text-xs"
+                    />
                     <span className="text-xs font-bold">{other.name}</span>
                   </button>
                 );

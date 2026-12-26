@@ -29,6 +29,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
           username: string;
           displayName?: string;
           avatarUrl?: string;
+          avatarFrame?: string;
           xp: number;
         } | null;
       }>('/api/leaderboard').catch(() => ({ top10: [] as LeaderboardEntry[], myPosition: null })),
@@ -61,6 +62,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
               username: cp.username || 'Member',
               displayName: cp.displayName || '',
               avatarUrl: cp.avatarUrl || '',
+              avatarFrame: cp.plan && cp.plan !== 'free' ? cp.avatarFrame || '' : '',
               xp: cpXp,
               level: Math.max(cpLevel, Math.floor(cpXp / 100) + 1),
               plan: cp.plan || 'free',
@@ -71,13 +73,15 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
           } else {
             const bestXp = Math.max(existing.xp, cpXp);
             const bestLevel = Math.max(existing.level, cpLevel, Math.floor(bestXp / 100) + 1);
+            const nextPlan = cp.plan || existing.plan;
             mergedMap.set(uid, {
               ...existing,
               xp: bestXp,
               level: bestLevel,
-              plan: cp.plan || existing.plan,
+              plan: nextPlan,
               displayName: cp.displayName || existing.displayName || '',
               avatarUrl: cp.avatarUrl || existing.avatarUrl || '',
+              avatarFrame: nextPlan && nextPlan !== 'free' ? cp.avatarFrame || existing.avatarFrame || '' : '',
               nameColor:
                 cp.nameColor && cp.nameColor !== '#E2E8F0'
                   ? cp.nameColor
@@ -100,6 +104,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
               username: currentUser.username,
               displayName: currentUser.displayName || '',
               avatarUrl: currentUser.avatarUrl || '',
+              avatarFrame: currentUser.plan !== 'free' ? currentUser.avatarFrame || '' : '',
               xp: uXp,
               level: Math.max(uLevel, Math.floor(uXp / 100) + 1),
               plan: currentUser.plan || 'free',
@@ -115,6 +120,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
               level: Math.max(existingMe.level, uLevel, Math.floor(bestXp / 100) + 1),
               displayName: currentUser.displayName || existingMe.displayName,
               avatarUrl: currentUser.avatarUrl || existingMe.avatarUrl,
+              avatarFrame: currentUser.plan !== 'free' ? currentUser.avatarFrame || existingMe.avatarFrame || '' : '',
               nameColor:
                 currentUser.nameColor && currentUser.nameColor !== '#E2E8F0'
                   ? currentUser.nameColor
@@ -204,6 +210,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
           <UserAvatar
             name={shownName}
             avatarUrl={entry.avatarUrl}
+            avatarFrame={entry.plan !== 'free' ? entry.avatarFrame : undefined}
             sizeClass={isGold ? 'h-12 w-12 text-sm sm:h-16 sm:w-16 sm:text-lg' : 'h-10 w-10 text-xs sm:h-14 sm:w-14 sm:text-sm'}
             className="ring-2 ring-white dark:ring-[#0F1624]"
           />
@@ -332,6 +339,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
                             <UserAvatar
                               name={shownName}
                               avatarUrl={entry.avatarUrl}
+                              avatarFrame={entry.plan !== 'free' ? entry.avatarFrame : undefined}
                               sizeClass="h-9 w-9 text-xs"
                               className="ring-1 ring-[#A78BFA]/35"
                             />
@@ -391,6 +399,7 @@ export function LeaderboardPage({ lang = 'en', currentUser, onOpenProfile }: Lea
                       <UserAvatar
                         name={me.displayName || me.username}
                         avatarUrl={me.avatarUrl}
+                        avatarFrame={me.plan !== 'free' ? me.avatarFrame : undefined}
                         sizeClass="h-9 w-9 text-xs"
                         className="ring-2 ring-[#14C8A5]/45"
                       />

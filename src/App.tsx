@@ -204,6 +204,7 @@ export default function App() {
             instructions: cd.instructions || sd.instructions,
             publisherDisplayName: sd.publisherDisplayName || cd.publisherDisplayName,
             publisherAvatarUrl: sd.publisherAvatarUrl || cd.publisherAvatarUrl,
+            publisherAvatarFrame: sd.publisherAvatarFrame || cd.publisherAvatarFrame,
             publisherColor: sd.publisherColor && sd.publisherColor !== '#E2E8F0' ? sd.publisherColor : cd.publisherColor,
             publisherBadge: sd.publisherBadge || cd.publisherBadge,
             publisherLevel: Math.max(sd.publisherLevel || 1, cd.publisherLevel || 1),
@@ -284,6 +285,7 @@ export default function App() {
         username: fsProfile?.username || pubProfile?.username || '',
         displayName: fsProfile?.displayName || pubProfile?.displayName || fbUser.displayName || '',
         avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || fbUser.photoURL || '',
+        avatarFrame: fsProfile?.avatarFrame ?? pubProfile?.avatarFrame ?? '',
         bannerUrl: fsProfile?.bannerUrl ?? pubProfile?.bannerUrl ?? '',
         bannerStyle: fsProfile?.bannerStyle ?? pubProfile?.bannerStyle ?? '',
         bio: fsProfile?.bio || pubProfile?.bio || '',
@@ -359,6 +361,12 @@ export default function App() {
           : d.user.planUntil || null,
       displayName: fsProfile?.displayName || pubProfile?.displayName || d.user.displayName || '',
       avatarUrl: fsProfile?.avatarUrl || pubProfile?.avatarUrl || d.user.avatarUrl || '',
+      avatarFrame:
+        fsProfile?.avatarFrame !== undefined
+          ? fsProfile.avatarFrame
+          : pubProfile?.avatarFrame !== undefined
+          ? pubProfile.avatarFrame
+          : d.user.avatarFrame || '',
       bannerUrl:
         fsProfile?.bannerUrl !== undefined
           ? fsProfile.bannerUrl
@@ -616,6 +624,7 @@ export default function App() {
           (prev.planUntil ?? null) === (fsProfile.planUntil ?? null) &&
           (prev.displayName || '') === (fsProfile.displayName || prev.displayName || '') &&
           (prev.avatarUrl || '') === (fsProfile.avatarUrl || prev.avatarUrl || '') &&
+          (prev.avatarFrame || '') === (fsProfile.avatarFrame !== undefined ? fsProfile.avatarFrame : (prev.avatarFrame || '')) &&
           (prev.bannerUrl || '') === (fsProfile.bannerUrl !== undefined ? fsProfile.bannerUrl : (prev.bannerUrl || '')) &&
           (prev.bannerStyle || '') === (fsProfile.bannerStyle !== undefined ? fsProfile.bannerStyle : (prev.bannerStyle || '')) &&
           (prev.bio || '') === (fsProfile.bio || prev.bio || '') &&
@@ -641,6 +650,7 @@ export default function App() {
           planUntil: fsProfile.planUntil !== undefined ? fsProfile.planUntil : prev.planUntil,
           displayName: fsProfile.displayName ?? prev.displayName,
           avatarUrl: fsProfile.avatarUrl || prev.avatarUrl,
+          avatarFrame: fsProfile.avatarFrame !== undefined ? fsProfile.avatarFrame : prev.avatarFrame,
           bannerUrl: fsProfile.bannerUrl !== undefined ? fsProfile.bannerUrl : prev.bannerUrl,
           bannerStyle: fsProfile.bannerStyle !== undefined ? fsProfile.bannerStyle : prev.bannerStyle,
           bio: fsProfile.bio ?? prev.bio,

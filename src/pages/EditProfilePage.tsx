@@ -27,6 +27,8 @@ import {
   STATIC_BANNER_PRESETS,
   UserAvatar,
   VIP_ANIMATED_BANNER_PRESETS,
+  VIP_AVATAR_FRAMES,
+  findAvatarFramePreset,
   getNameTextClass,
   getNameTextStyle,
   isAnimatedBannerUrl,
@@ -51,6 +53,7 @@ export function EditProfilePage({
   const [tab, setTab] = useState<'customization' | 'security'>('customization');
   const [displayName, setDisplayName] = useState(user.displayName || '');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || '');
+  const [avatarFrame, setAvatarFrame] = useState(user.avatarFrame || '');
   const [bannerUrl, setBannerUrl] = useState(user.bannerUrl || '');
   const [bannerStyle, setBannerStyle] = useState(user.bannerStyle || '');
   const [nameColor, setNameColor] = useState(user.nameColor || '#E2E8F0');
@@ -58,14 +61,18 @@ export function EditProfilePage({
 
   const [savingName, setSavingName] = useState(false);
   const [savingPic, setSavingPic] = useState(false);
+  const [savingFrame, setSavingFrame] = useState(false);
+  const [resolvingFrameUrl, setResolvingFrameUrl] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
   const [resolvingBannerUrl, setResolvingBannerUrl] = useState(false);
   const [savingPremium, setSavingPremium] = useState(false);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [showFrameUrlInput, setShowFrameUrlInput] = useState(false);
   const [showBannerUrlInput, setShowBannerUrlInput] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const frameFileInputRef = useRef<HTMLInputElement | null>(null);
   const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -76,7 +83,9 @@ export function EditProfilePage({
   const isPremium = user.plan !== 'free';
   const shownName = displayName.trim() || user.displayName || user.username;
   const isDataUrl = avatarUrl.startsWith('data:image/');
+  const isFrameDataUrl = avatarFrame.startsWith('data:image/');
   const isBannerDataUrl = bannerUrl.startsWith('data:image/');
+  const hasActiveVipFrame = isPremium && Boolean(avatarFrame.trim());
   const hasActiveVipBanner = isPremium && VIP_ANIMATED_BANNER_PRESETS.some((p) => p.id === bannerStyle);
 
   const saveProfilePatch = async (
@@ -93,6 +102,7 @@ export function EditProfilePage({
         ...(typeof payload.username === 'string' ? { username: payload.username } : {}),
         ...(typeof payload.displayName === 'string' ? { displayName: payload.displayName } : {}),
         ...(typeof payload.avatarUrl === 'string' ? { avatarUrl: payload.avatarUrl } : {}),
+        ...(typeof payload.avatarFrame === 'string' ? { avatarFrame: payload.avatarFrame } : {}),
         ...(typeof payload.bannerUrl === 'string' ? { bannerUrl: payload.bannerUrl } : {}),
         ...(typeof payload.bannerStyle === 'string' ? { bannerStyle: payload.bannerStyle } : {}),
         ...(typeof payload.bio === 'string' ? { bio: payload.bio } : {}),
@@ -117,6 +127,7 @@ export function EditProfilePage({
           previousUsername: typeof payload.username === 'string' ? user.username : undefined,
           displayName: typeof payload.displayName === 'string' ? nextUser.displayName : undefined,
           avatarUrl: typeof payload.avatarUrl === 'string' ? nextUser.avatarUrl : undefined,
+          avatarFrame: typeof payload.avatarFrame === 'string' ? nextUser.avatarFrame : undefined,
           bannerUrl: typeof payload.bannerUrl === 'string' ? nextUser.bannerUrl : undefined,
           bannerStyle: typeof payload.bannerStyle === 'string' ? nextUser.bannerStyle : undefined,
           bio: typeof payload.bio === 'string' ? nextUser.bio : undefined,
@@ -152,9 +163,9 @@ export function EditProfilePage({
     );
   };
 
-  const handleRemovePicture = async () => {
+  const handleRemovePicture = () => {
     setAvatarUrl('');
-    await saveProfilePatch(
+    saveProfilePatch(
       { avatarUrl: '' },
       lang === 'ar' ? 'تم حذف صورة الملف الشخصي.' : 'Profile picture removed.',
       setSavingPic
@@ -166,12 +177,6 @@ export function EditProfilePage({
       const reader = new FileReader();
       reader.onerror = () => reject(new Error(lang === 'ar' ? 'تعذّرت قراءة الصورة.' : 'Could not read image file.'));
       reader.onload = () => {
-        const result = typeof reader.result === 'string' ? reader.result : '';
-        // Preserve small animated GIFs directly
-        if (file.type === 'image/gif' && file.size <= 350 * 1024 && result.startsWith('data:image/gif;base64,')) {
-          resolve(result);
-          return;
-        }
         const img = new Image();
         img.onerror = () =>
           reject(new Error(lang === 'ar' ? 'الملف المحدد ليس صورة صالحة.' : 'Selected file is not a valid image.'));
@@ -196,7 +201,7 @@ export function EditProfilePage({
           }
           resolve(encoded);
         };
-        img.src = result;
+        img.src = typeof reader.result === 'string' ? reader.result : '';
       };
       reader.readAsDataURL(file);
     });
@@ -208,11 +213,11 @@ export function EditProfilePage({
     setNotice(null);
     setError(null);
 
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setError(
         lang === 'ar'
-          ? 'يرجى اختيار صورة بصيغة JPG أو PNG أو WebP أو GIF.'
-          : 'Please choose a JPG, PNG, WebP, or GIF image.'
+          ? 'يرجى اختيار صورة بصيغة JPG أو PNG أو WebP.'
+          : 'Please choose a JPG, PNG, or WebP image.'
       );
       return;
     }
@@ -267,6 +272,201 @@ export function EditProfilePage({
     } finally {
       setSavingPic(false);
     }
+  };
+
+  // Auto-resolve Tenor / Giphy / Imgur share links into direct CDN image/GIF URLs for VIP Avatar Frames
+  useEffect(() => {
+    const trimmed = avatarFrame.trim();
+    if (
+      !isPremium ||
+      !trimmed ||
+      trimmed.startsWith('data:') ||
+      findAvatarFramePreset(trimmed) ||
+      !isSharePageMediaUrl(trimmed)
+    ) {
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setResolvingFrameUrl(true);
+      try {
+        const res = await apiRequest<{ url: string; resolved: boolean }>('/api/resolve-media-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: trimmed }),
+        });
+        if (active && res.url && res.url !== trimmed) {
+          setError(null);
+          setAvatarFrame(res.url);
+        }
+      } catch {
+        // Defer error message until user clicks Save
+      } finally {
+        if (active) setResolvingFrameUrl(false);
+      }
+    }, 450);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [avatarFrame, isPremium]);
+
+  // Preserve transparent PNG/WebP or animated GIF for VIP Avatar Frame uploads
+  const encodeFrameImageToDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () =>
+        reject(new Error(lang === 'ar' ? 'تعذّرت قراءة ملف الإطار.' : 'Could not read frame image.'));
+      reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        if (file.type === 'image/gif') {
+          if (file.size <= 460 * 1024 && result.startsWith('data:image/gif;base64,')) {
+            resolve(result);
+            return;
+          }
+          reject(
+            new Error(
+              lang === 'ar'
+                ? 'ملف GIF أكبر من 460 كيلوبايت. استخدم ملفاً أصغر أو الصق رابط إطار GIF من خارج التطبيق.'
+                : 'GIF is over 460 KB. Use a smaller file or paste an external GIF frame URL.'
+            )
+          );
+          return;
+        }
+        const img = new Image();
+        img.onerror = () =>
+          reject(new Error(lang === 'ar' ? 'الملف المحدد ليس صورة صالحة.' : 'Selected file is not a valid image.'));
+        img.onload = () => {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error(lang === 'ar' ? 'تعذّرت معالجة الصورة.' : 'Could not process image.'));
+            return;
+          }
+          ctx.clearRect(0, 0, size, size);
+          // Preserve full frame proportions centered inside square transparent canvas
+          const scale = Math.min(size / img.width, size / img.height);
+          const dw = img.width * scale;
+          const dh = img.height * scale;
+          const dx = (size - dw) / 2;
+          const dy = (size - dh) / 2;
+          ctx.drawImage(img, dx, dy, dw, dh);
+          // Prefer PNG to guarantee alpha transparency
+          let encoded = canvas.toDataURL('image/png');
+          if (encoded.length > 620000) {
+            encoded = canvas.toDataURL('image/webp', 0.88);
+          }
+          resolve(encoded);
+        };
+        img.src = result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+  const handleFrameFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setNotice(null);
+    setError(null);
+
+    if (!isPremium) {
+      onOpenPremium();
+      return;
+    }
+    if (!['image/png', 'image/webp', 'image/gif', 'image/jpeg'].includes(file.type)) {
+      setError(
+        lang === 'ar'
+          ? 'يرجى اختيار إطار بصيغة PNG شفافة أو WebP أو GIF.'
+          : 'Please choose a transparent PNG, WebP, or GIF frame image.'
+      );
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      setError(
+        lang === 'ar'
+          ? 'حجم ملف الإطار كبير جداً (الحد الأقصى 12 ميجابايت قبل التصغير).'
+          : 'Frame image is too large (max 12 MB before resize).'
+      );
+      return;
+    }
+
+    setSavingFrame(true);
+    try {
+      const dataUrl = await encodeFrameImageToDataUrl(file);
+      let nextUser: AuthUser = { ...user, avatarFrame: dataUrl };
+      let serverOk = false;
+      try {
+        const res = await apiRequest<{ user: AuthUser }>('/api/profile', {
+          method: 'PATCH',
+          body: JSON.stringify({ avatarFrame: dataUrl }),
+        });
+        nextUser = res.user;
+        serverOk = true;
+      } catch {
+        // Fall through to Firestore
+      }
+      const nextFrame = nextUser.avatarFrame || dataUrl;
+      let cloudOk = false;
+      if (auth.currentUser) {
+        cloudOk = await syncProfileFieldsToFirestore(auth.currentUser.uid, { avatarFrame: nextFrame });
+      }
+      if (!serverOk && !cloudOk) {
+        throw new Error(lang === 'ar' ? 'تعذّر حفظ الإطار. حاول مرة أخرى.' : 'Could not save frame. Please retry.');
+      }
+      setAvatarFrame(nextFrame);
+      onUserUpdated({ ...nextUser, avatarFrame: nextFrame });
+      setShowFrameUrlInput(false);
+      setNotice(lang === 'ar' ? 'تم رفع وحفظ إطار الأفاتار بنجاح!' : 'Avatar frame uploaded and saved!');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+          ? 'فشل رفع إطار الأفاتار.'
+          : 'Failed to upload avatar frame.'
+      );
+    } finally {
+      setSavingFrame(false);
+    }
+  };
+
+  const handleSaveExternalFrame = async () => {
+    if (!isPremium) {
+      onOpenPremium();
+      return;
+    }
+    let trimmed = avatarFrame.trim();
+    if (trimmed && isSharePageMediaUrl(trimmed)) {
+      setNotice(null);
+      setError(null);
+      setSavingFrame(true);
+      try {
+        const res = await apiRequest<{ url: string; resolved: boolean }>('/api/resolve-media-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: trimmed }),
+        });
+        trimmed = res.url;
+        setAvatarFrame(trimmed);
+      } catch (err) {
+        setSavingFrame(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : lang === 'ar'
+            ? 'تعذّر استخراج الرابط المباشر للإطار. جرّب نسخ رابط PNG/GIF المباشر.'
+            : 'Could not resolve external frame URL. Try pasting the direct PNG/GIF link.'
+        );
+        return;
+      }
+    }
+    await saveProfilePatch(
+      { avatarFrame: trimmed },
+      lang === 'ar' ? 'تم حفظ إطار الأفاتار بنجاح!' : 'Avatar frame saved!',
+      setSavingFrame
+    );
   };
 
   const resizeBannerToDataUrl = (file: File): Promise<string> =>
@@ -525,18 +725,43 @@ export function EditProfilePage({
     );
   };
 
-  const handleSavePremium = () => {
+  const handleSavePremium = async () => {
     if (!isPremium) {
       onOpenPremium();
       return;
     }
     const isVipPreset = VIP_ANIMATED_BANNER_PRESETS.some((p) => p.id === bannerStyle);
+    let nextFrame = avatarFrame.trim();
+    if (nextFrame && !findAvatarFramePreset(nextFrame) && isSharePageMediaUrl(nextFrame)) {
+      setNotice(null);
+      setError(null);
+      setSavingPremium(true);
+      try {
+        const res = await apiRequest<{ url: string; resolved: boolean }>('/api/resolve-media-url', {
+          method: 'POST',
+          body: JSON.stringify({ url: nextFrame }),
+        });
+        nextFrame = res.url;
+        setAvatarFrame(nextFrame);
+      } catch (err) {
+        setSavingPremium(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : lang === 'ar'
+            ? 'تعذّر استخراج الرابط المباشر لإطار الأفاتار.'
+            : 'Could not resolve external avatar frame URL.'
+        );
+        return;
+      }
+    }
     const payload: Record<string, unknown> = {
       nameColor,
       badge,
+      avatarFrame: nextFrame,
       ...(isVipPreset ? { bannerStyle, bannerUrl: bannerUrl.trim() } : { bannerStyle }),
     };
-    saveProfilePatch(
+    await saveProfilePatch(
       payload,
       lang === 'ar' ? 'تم حفظ تخصيصات البريميوم.' : 'Premium customizations saved.',
       setSavingPremium
@@ -686,17 +911,17 @@ export function EditProfilePage({
               </button>
             </div>
 
-            {/* PROFILE PICTURE card */}
+            {/* PROFILE PICTURE card (available to all users) */}
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/70 dark:bg-[#141D2B]">
-              <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                <Camera className="h-3.5 w-3.5 text-slate-400" />
+              <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                <Camera className="h-3.5 w-3.5 text-[#14C8A5]" />
                 {lang === 'ar' ? 'صورة الملف الشخصي' : 'PROFILE PICTURE'}
               </p>
 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleFileSelected}
                 className="hidden"
               />
@@ -712,23 +937,20 @@ export function EditProfilePage({
                   <UserAvatar
                     name={shownName}
                     avatarUrl={avatarUrl.trim() || undefined}
+                    avatarFrame={isPremium ? avatarFrame.trim() || undefined : undefined}
                     sizeClass="h-24 w-24 text-2xl"
                     className="border-2 border-slate-500/60 transition-opacity group-hover:opacity-85"
                   />
-                  <span className="absolute bottom-0 end-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#141D2B] bg-[#14C8A5] text-[#0B1120] shadow-md">
-                    {savingPic ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Camera className="h-4 w-4" />
-                    )}
+                  <span className="absolute bottom-0 end-0 z-30 flex h-8 w-8 items-center justify-center rounded-full border-2 border-[#141D2B] bg-[#14C8A5] text-[#0B1120] shadow-md">
+                    {savingPic ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
                   </span>
                 </button>
               </div>
 
               <p className="text-center text-xs text-slate-500 dark:text-slate-400">
                 {lang === 'ar'
-                  ? 'اختر صورة من هاتفك أو الكمبيوتر (JPG / PNG / WebP / GIF).'
-                  : 'Upload a photo directly from your phone or PC (JPG, PNG, WebP, or GIF).'}
+                  ? 'اضغط على الصورة أو الزر لاختيار صورة من جهازك (JPG أو PNG أو WebP).'
+                  : 'Click the circle or button below to upload a photo from your device (JPG, PNG, or WebP).'}
               </p>
 
               <div className="flex flex-wrap gap-2">
@@ -736,26 +958,30 @@ export function EditProfilePage({
                   type="button"
                   disabled={savingPic}
                   onClick={() => fileInputRef.current?.click()}
-                  className="sd-press inline-flex min-w-[160px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#0EA587] px-3 py-2.5 text-sm font-extrabold text-white hover:bg-[#14C8A5] hover:text-[#0B1120] disabled:opacity-60"
+                  className="sd-press inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0EA587] px-3 py-2.5 text-sm font-extrabold text-white hover:bg-[#14C8A5] hover:text-[#0B1120] disabled:opacity-60"
                 >
                   {savingPic ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <Upload className="h-4 w-4" />
                   )}
-                  {lang === 'ar' ? 'اختيار صورة من الجهاز' : 'Choose from Device'}
+                  {savingPic
+                    ? lang === 'ar'
+                      ? 'جاري الرفع...'
+                      : 'Uploading...'
+                    : lang === 'ar'
+                    ? 'رفع صورة'
+                    : 'Upload Photo'}
                 </button>
-
                 {avatarUrl.trim() && (
                   <button
                     type="button"
                     disabled={savingPic}
                     onClick={handleRemovePicture}
                     aria-label={lang === 'ar' ? 'حذف الصورة' : 'Remove picture'}
-                    className="sd-press inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-60"
+                    className="sd-press inline-flex items-center justify-center gap-1 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-xs font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-60"
                   >
-                    <Trash2 className="h-4 w-4" />
-                    {lang === 'ar' ? 'حذف' : 'Remove'}
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
@@ -763,9 +989,9 @@ export function EditProfilePage({
               <button
                 type="button"
                 onClick={() => setShowUrlInput((v) => !v)}
-                className="inline-flex w-full items-center justify-center gap-1.5 pt-1 text-[11px] font-semibold text-slate-400 hover:text-[#14C8A5]"
+                className="inline-flex w-full items-center justify-center gap-1.5 pt-0.5 text-[11px] font-semibold text-slate-400 transition-colors hover:text-[#14C8A5]"
               >
-                <Link2 className="h-3.5 w-3.5" />
+                <Link2 className="h-3 w-3" />
                 {showUrlInput
                   ? lang === 'ar'
                     ? 'إخفاء رابط الصورة'
@@ -780,7 +1006,7 @@ export function EditProfilePage({
                   <input
                     value={isDataUrl ? '' : avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="https://example.com/avatar.jpg"
+                    placeholder="https://example.com/avatar.png"
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#14C8A5] dark:border-slate-700 dark:bg-[#0F172A]"
                   />
                   <button
@@ -789,13 +1015,13 @@ export function EditProfilePage({
                     onClick={handleSavePicture}
                     className="sd-press w-full rounded-xl border border-[#14C8A5]/45 bg-[#14C8A5]/10 py-2 text-xs font-extrabold text-[#14C8A5] hover:bg-[#14C8A5]/20 disabled:opacity-60"
                   >
-                    {lang === 'ar' ? 'حفظ الرابط' : 'Save Image URL'}
+                    {lang === 'ar' ? 'حفظ الرابط' : 'Save Picture URL'}
                   </button>
                 </div>
               )}
             </div>
 
-            {/* PROFILE BANNER card (normal static presets + image upload for all users; GIF upload unlocked for VIP) */}
+            {/* PROFILE BANNER card (normal static presets for all users; VIP presets + upload + external URL for VIP) */}
             <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/70 dark:bg-[#141D2B]">
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -837,7 +1063,12 @@ export function EditProfilePage({
                 </ProfileBanner>
                 <div className="flex items-center gap-2.5 px-3 pb-2.5">
                   <div className="-mt-7 shrink-0 rounded-full bg-white p-0.5 shadow dark:bg-[#0F172A]">
-                    <UserAvatar name={shownName} avatarUrl={avatarUrl.trim() || undefined} sizeClass="h-12 w-12 text-base" />
+                    <UserAvatar
+                      name={shownName}
+                      avatarUrl={avatarUrl.trim() || undefined}
+                      avatarFrame={isPremium ? avatarFrame.trim() || undefined : undefined}
+                      sizeClass="h-12 w-12 text-base"
+                    />
                   </div>
                   <div className="min-w-0 pt-1">
                     <p className="flex items-center gap-1 truncate text-sm font-extrabold text-slate-900 dark:text-white">
@@ -1169,6 +1400,224 @@ export function EditProfilePage({
                   );
                 })}
               </div>
+            </div>
+
+            {/* VIP Avatar Frame (Colors, Shapes, Designs + External PNG/GIF overlay around profile photo edges) */}
+            <div className="space-y-3 border-t border-white/10 pt-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-[#F5B942]">
+                  <Crown className="h-3.5 w-3.5" />
+                  {lang === 'ar' ? 'إطار الأفاتار فوق صورة البروفيل (حصري VIP)' : 'Avatar Frame Overlay (VIP Only)'}
+                </p>
+                {hasActiveVipFrame ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B731]/45 bg-[#F5B731]/15 px-2 py-0.5 text-[10px] font-extrabold text-[#FFD166]">
+                    <Sparkles className="h-2.5 w-2.5" />
+                    {lang === 'ar' ? 'مفعّل' : 'Active'}
+                  </span>
+                ) : !isPremium ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                    <Lock className="h-3 w-3" />
+                    VIP / Pro
+                  </span>
+                ) : null}
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                {lang === 'ar'
+                  ? 'اختر إطار ألوان أو شكل أو تصميم يظهر حول حواف صورتك، أو ارفع إطاراً شفافاً (PNG / GIF) أو الصق رابطه من خارج التطبيق.'
+                  : 'Choose a color, shape, or design frame over your profile photo edges, or upload / paste an external transparent PNG or GIF frame.'}
+              </p>
+
+              {isPremium && (
+                <input
+                  ref={frameFileInputRef}
+                  type="file"
+                  accept="image/png,image/webp,image/gif,image/jpeg"
+                  onChange={handleFrameFileSelected}
+                  className="hidden"
+                />
+              )}
+
+              {/* Live Frame-on-Avatar Preview */}
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#141D2B] px-3.5 py-3">
+                <div className="flex items-center gap-3.5">
+                  <div className="p-1.5">
+                    <UserAvatar
+                      name={shownName}
+                      avatarUrl={avatarUrl.trim() || undefined}
+                      avatarFrame={isPremium ? avatarFrame.trim() || undefined : undefined}
+                      sizeClass="h-14 w-14 text-base"
+                      className="ring-1 ring-white/15"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-white">
+                      {lang === 'ar' ? 'معاينة الإطار على صورتك' : 'Frame Preview'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {!isPremium
+                        ? lang === 'ar'
+                          ? 'مقفل — متاح لأعضاء VIP و Pro'
+                          : 'Locked — Available with VIP / Pro'
+                        : findAvatarFramePreset(avatarFrame)
+                        ? lang === 'ar'
+                          ? findAvatarFramePreset(avatarFrame)!.labelAr
+                          : findAvatarFramePreset(avatarFrame)!.labelEn
+                        : avatarFrame.trim()
+                        ? lang === 'ar'
+                          ? 'إطار مخصص / خارجي'
+                          : 'Custom / External Frame'
+                        : lang === 'ar'
+                        ? 'بدون إطار حالياً'
+                        : 'No frame selected'}
+                    </p>
+                  </div>
+                </div>
+
+                {isPremium && avatarFrame.trim() && (
+                  <button
+                    type="button"
+                    disabled={savingFrame || savingPremium}
+                    onClick={() => {
+                      setAvatarFrame('');
+                      void saveProfilePatch(
+                        { avatarFrame: '' },
+                        lang === 'ar' ? 'تمت إزالة إطار الأفاتار.' : 'Avatar frame removed.',
+                        setSavingFrame
+                      );
+                    }}
+                    className="sd-press inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-60"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    {lang === 'ar' ? 'إزالة' : 'Remove'}
+                  </button>
+                )}
+              </div>
+
+              {/* Preset Color / Shape / Design Frames */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                {VIP_AVATAR_FRAMES.map((preset) => {
+                  const active = isPremium && avatarFrame.trim() === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        if (!isPremium) {
+                          onOpenPremium();
+                          return;
+                        }
+                        setAvatarFrame(active ? '' : preset.id);
+                      }}
+                      title={lang === 'ar' ? preset.labelAr : preset.labelEn}
+                      className={`sd-press group relative flex flex-col items-center gap-2 rounded-xl border p-2.5 transition-colors ${
+                        active
+                          ? 'border-[#F5B942] bg-[#F5B942]/12 ring-1 ring-[#F5B942]/50'
+                          : 'border-white/10 bg-[#141D2B] hover:border-[#F5B942]/55'
+                      }`}
+                    >
+                      <div className="relative flex items-center justify-center p-1">
+                        <UserAvatar
+                          name={shownName}
+                          avatarUrl={avatarUrl.trim() || undefined}
+                          avatarFrame={preset.id}
+                          sizeClass="h-11 w-11 text-xs"
+                          className="ring-1 ring-white/15"
+                        />
+                        {!isPremium && (
+                          <span className="absolute inset-0 z-30 flex items-center justify-center rounded-full bg-black/45">
+                            <Lock className="h-3.5 w-3.5 text-white/90" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="max-w-full truncate text-[10px] font-bold text-slate-200">
+                        {lang === 'ar' ? preset.labelAr : preset.labelEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* External Frame Upload / URL from outside the app */}
+              {isPremium ? (
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={savingFrame}
+                      onClick={() => frameFileInputRef.current?.click()}
+                      className="sd-press inline-flex min-w-[140px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#F5B731]/50 bg-[#F5B731]/12 px-3 py-2 text-xs font-extrabold text-[#FFD166] hover:bg-[#F5B731]/20 disabled:opacity-60"
+                    >
+                      {savingFrame ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" />
+                      )}
+                      <span>{lang === 'ar' ? 'رفع إطار PNG / GIF' : 'Upload Frame PNG / GIF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowFrameUrlInput((v) => !v)}
+                      className="sd-press inline-flex min-w-[140px] flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-[#141D2B] px-3 py-2 text-xs font-bold text-slate-200 hover:border-[#F5B731]/50 hover:text-[#FFD166]"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      <span>
+                        {showFrameUrlInput
+                          ? lang === 'ar'
+                            ? 'إخفاء رابط الإطار'
+                            : 'Hide Frame URL'
+                          : lang === 'ar'
+                          ? 'رابط إطار من خارج التطبيق'
+                          : 'External Frame URL'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {showFrameUrlInput && (
+                    <div className="space-y-2 rounded-xl border border-white/10 bg-[#141D2B] p-3">
+                      <input
+                        value={
+                          isFrameDataUrl || findAvatarFramePreset(avatarFrame) ? '' : avatarFrame
+                        }
+                        onChange={(e) => setAvatarFrame(e.target.value)}
+                        placeholder="https://cdn.example.com/frame.png أو .gif"
+                        className="w-full rounded-xl border border-slate-700 bg-[#0F172A] px-3.5 py-2 text-sm text-white outline-none focus:border-[#F5B942]"
+                      />
+                      {resolvingFrameUrl && (
+                        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#14C8A5]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          {lang === 'ar'
+                            ? 'جاري استخراج الرابط المباشر للإطار...'
+                            : 'Extracting direct frame link...'}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        disabled={savingFrame || resolvingFrameUrl}
+                        onClick={handleSaveExternalFrame}
+                        className="sd-press w-full rounded-xl border border-[#F5B942]/45 bg-[#F5B942]/15 py-2 text-xs font-extrabold text-[#FFD166] hover:bg-[#F5B942]/25 disabled:opacity-60"
+                      >
+                        {lang === 'ar' ? 'تطبيق وحفظ رابط الإطار' : 'Apply & Save Frame URL'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenPremium}
+                  className="sd-press flex w-full items-center justify-center gap-2 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 px-3 py-2 text-xs font-extrabold text-[#F5B942] transition-colors hover:bg-[#F5B942]/20"
+                >
+                  <Crown className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {lang === 'ar'
+                      ? 'رفع إطار أو وضع إطار من خارج التطبيق (حصري VIP)'
+                      : 'Upload or use external avatar frame (VIP only)'}
+                  </span>
+                  <Lock className="h-3 w-3 shrink-0 opacity-80" />
+                </button>
+              )}
             </div>
 
             <button

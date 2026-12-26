@@ -8,6 +8,7 @@ export interface StoredUser {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   passwordHash: string;
@@ -335,6 +336,7 @@ export function sanitizeUser(u: StoredUser) {
     username: u.username,
     displayName: u.displayName || '',
     avatarUrl: u.avatarUrl || '',
+    avatarFrame: u.avatarFrame || '',
     bannerUrl: u.bannerUrl || '',
     bannerStyle: u.bannerStyle || '',
     xp: u.xp,

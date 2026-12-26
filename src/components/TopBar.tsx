@@ -368,6 +368,7 @@ export function TopBar({
                 <UserAvatar
                   name={shownName}
                   avatarUrl={user.avatarUrl}
+                  avatarFrame={user.plan !== 'free' ? user.avatarFrame : undefined}
                   sizeClass="h-7 w-7 text-xs sm:h-8 sm:w-8"
                   className="ring-1 ring-[#14C8A5]/50"
                 />
@@ -497,6 +498,7 @@ export function TopBar({
                   <UserAvatar
                     name={shownName}
                     avatarUrl={user.avatarUrl}
+                    avatarFrame={user.plan !== 'free' ? user.avatarFrame : undefined}
                     sizeClass="h-10 w-10 text-sm"
                     className="ring-1 ring-black/10 dark:ring-white/15"
                   />

@@ -83,6 +83,7 @@ export function MemberCardModal({
               <UserAvatar
                 name={shownName}
                 avatarUrl={member.avatarUrl}
+                avatarFrame={isVip ? member.avatarFrame : undefined}
                 sizeClass="h-20 w-20 text-xl"
                 className="ring-4 ring-white dark:ring-[#0F1726]"
               />

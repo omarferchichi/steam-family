@@ -168,6 +168,7 @@ export interface FirestoreUserProfile {
   usernameLower: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   bio?: string;
@@ -266,6 +267,7 @@ export async function createFirebaseUserRecords(
     usernameLower,
     displayName,
     avatarUrl,
+    avatarFrame: '',
     bannerUrl: '',
     bannerStyle: '',
     bio,
@@ -287,6 +289,7 @@ export async function createFirebaseUserRecords(
     username,
     displayName,
     avatarUrl,
+    avatarFrame: '',
     bannerUrl: '',
     bannerStyle: '',
     bio,
@@ -331,6 +334,7 @@ export async function syncProfileFieldsToFirestore(
     previousUsername?: string;
     displayName?: string;
     avatarUrl?: string;
+    avatarFrame?: string;
     bannerUrl?: string;
     bannerStyle?: string;
     bio?: string;
@@ -374,6 +378,11 @@ export async function syncProfileFieldsToFirestore(
     const clean = updates.avatarUrl.trim().slice(0, 700000);
     userPatch.avatarUrl = clean;
     publicPatch.avatarUrl = clean;
+  }
+  if (typeof updates.avatarFrame === 'string') {
+    const clean = updates.avatarFrame.trim().slice(0, 700000);
+    userPatch.avatarFrame = clean;
+    publicPatch.avatarFrame = clean;
   }
   if (typeof updates.bannerUrl === 'string') {
     const clean = updates.bannerUrl.trim().slice(0, 700000);
@@ -975,6 +984,7 @@ export interface CloudPublicProfile {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bannerUrl?: string;
   bannerStyle?: string;
   bio?: string;
@@ -1007,6 +1017,7 @@ function mapDocToPublicProfile(uid: string, data: Record<string, unknown>): Clou
     username: typeof data.username === 'string' ? data.username : 'Member',
     displayName: typeof data.displayName === 'string' ? data.displayName : '',
     avatarUrl: typeof data.avatarUrl === 'string' ? data.avatarUrl : '',
+    avatarFrame: typeof data.avatarFrame === 'string' ? data.avatarFrame : '',
     bannerUrl: typeof data.bannerUrl === 'string' ? data.bannerUrl : '',
     bannerStyle: typeof data.bannerStyle === 'string' ? data.bannerStyle : '',
     bio: typeof data.bio === 'string' ? data.bio : '',
@@ -1243,6 +1254,7 @@ function mapDocToDropItem(
     publisherName: pub?.username || (typeof d.publisherName === 'string' && d.publisherName) || 'Member',
     publisherDisplayName: pub?.displayName || '',
     publisherAvatarUrl: pub?.avatarUrl || '',
+    publisherAvatarFrame: pub?.plan !== 'free' ? pub?.avatarFrame || '' : '',
     publisherLevel: pub?.level || 1,
     publisherRole: pub?.role || 'user',
     publisherColor: pub?.nameColor || '#E2E8F0',
@@ -1741,6 +1753,7 @@ export async function loadCommentsFromFirestore(dropId: string) {
           username: author?.username || (typeof data.username === 'string' ? data.username : 'Member'),
           displayName: author?.displayName || '',
           avatarUrl: author?.avatarUrl || '',
+          avatarFrame: author?.plan !== 'free' ? author?.avatarFrame || '' : '',
           level: author?.level || 1,
           role: author?.role || ('user' as const),
           nameColor: author?.nameColor || '#E2E8F0',
@@ -1776,6 +1789,7 @@ export interface FullBackupUser {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   bio?: string;
   nameColor?: string;
   badge?: string;
@@ -1895,6 +1909,7 @@ export async function restoreFullBackupToFirestore(backup: FullBackupPayload): P
         const role = u.role === 'admin' || eu?.role === 'admin' ? 'admin' : u.role === 'mod' || eu?.role === 'mod' ? 'mod' : 'user';
         const displayName = String(u.displayName || eu?.displayName || '').trim().slice(0, 32);
         const avatarUrl = String(u.avatarUrl || eu?.avatarUrl || '').trim().slice(0, 700000);
+        const avatarFrame = String(u.avatarFrame || eu?.avatarFrame || '').trim().slice(0, 700000);
         const bio = String(u.bio || eu?.bio || '').trim().slice(0, 240);
         const nameColor = String(
           u.nameColor && u.nameColor !== '#E2E8F0' ? u.nameColor : eu?.nameColor || u.nameColor || '#E2E8F0'
@@ -1908,6 +1923,7 @@ export async function restoreFullBackupToFirestore(backup: FullBackupPayload): P
           usernameLower,
           displayName,
           avatarUrl,
+          avatarFrame,
           bio,
           nameColor,
           badge,
@@ -1929,6 +1945,7 @@ export async function restoreFullBackupToFirestore(backup: FullBackupPayload): P
           username,
           displayName,
           avatarUrl,
+          avatarFrame,
           bio,
           nameColor,
           badge,
@@ -3094,6 +3111,7 @@ export interface ChatProfileMeta {
   username: string;
   displayName?: string;
   avatarUrl?: string;
+  avatarFrame?: string;
   nameColor?: string;
   badge?: string;
   role: 'user' | 'mod' | 'admin';
@@ -3119,6 +3137,10 @@ export async function loadPublicProfilesMapForChat(): Promise<Map<string, ChatPr
         username,
         displayName: typeof data.displayName === 'string' ? data.displayName : undefined,
         avatarUrl: typeof data.avatarUrl === 'string' && data.avatarUrl.trim() ? data.avatarUrl : undefined,
+        avatarFrame:
+          plan !== 'free' && typeof data.avatarFrame === 'string' && data.avatarFrame.trim()
+            ? data.avatarFrame
+            : undefined,
         nameColor: typeof data.nameColor === 'string' ? data.nameColor : undefined,
         badge: typeof data.badge === 'string' ? data.badge : undefined,
         role,
