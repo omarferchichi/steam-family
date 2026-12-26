@@ -93,6 +93,7 @@ export default function App() {
   const [messageRecipient, setMessageRecipient] = useState('');
   const [messageRecipientUid, setMessageRecipientUid] = useState<string | null>(null);
   const [openDirectChat, setOpenDirectChat] = useState(false);
+  const [mentionAdminInGroup, setMentionAdminInGroup] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [earnNotice, setEarnNotice] = useState<string | null>(null);
   const likingDropIdsRef = useRef<Set<string>>(new Set());
@@ -946,6 +947,12 @@ export default function App() {
             onOpenProfile={() => navigate('profile')}
             onOpenOwnerCodes={() => navigate('owner-codes')}
             onOpenEarnPoints={openEarnPoints}
+            onMentionAdminInGroup={() => {
+              setOpenDirectChat(false);
+              setMessageRecipientUid(null);
+              setMentionAdminInGroup(true);
+              navigate('messages');
+            }}
           />
         )}
         {page === 'owner-codes' && isOwnerEmail(user.email) && (
@@ -998,6 +1005,8 @@ export default function App() {
             initialRecipient={messageRecipient}
             initialRecipientUid={messageRecipientUid}
             defaultTab={openDirectChat ? 'direct' : 'group'}
+            mentionAdminOnOpen={mentionAdminInGroup}
+            onMentionAdminConsumed={() => setMentionAdminInGroup(false)}
             onTabReset={() => {
               setOpenDirectChat(false);
               setMessageRecipientUid(null);

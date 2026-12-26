@@ -3,7 +3,6 @@ import {
   Search,
   Plus,
   ShieldCheck,
-  Send,
   Megaphone,
   AlertTriangle,
   Crown,
@@ -18,7 +17,6 @@ import {
 import { AppPage, AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
 import { DropCard } from '../components/DropCard';
-import { TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
 import { isOwnerEmail, type CloudAppConfig } from '../lib/firebase';
 import { ProfileBadgeIcon, ProfileBanner, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { GamingTile } from '../components/GamingTile';
@@ -254,15 +252,14 @@ export function HomePage({
                       <span>{t.luckyWheel}</span>
                     </button>
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                    <a
-                      href={TELEGRAM_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 transition-colors hover:text-[#14C8A5]"
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('premium')}
+                      className="inline-flex items-center gap-1.5 transition-colors hover:text-[#F5B731]"
                     >
-                      <Send className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2} />
-                      <span>{TELEGRAM_HANDLE}</span>
-                    </a>
+                      <Crown className="h-4 w-4 text-[#F5B731]" strokeWidth={2} />
+                      <span>{t.premium}</span>
+                    </button>
                   </div>
                 </div>
               </div>

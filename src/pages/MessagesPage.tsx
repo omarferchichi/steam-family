@@ -102,6 +102,8 @@ interface MessagesPageProps {
   initialRecipient?: string;
   initialRecipientUid?: string | null;
   defaultTab?: 'group' | 'direct';
+  mentionAdminOnOpen?: boolean;
+  onMentionAdminConsumed?: () => void;
   onTabReset?: () => void;
   onBack?: () => void;
   onOpenProfile?: (userId: string) => void;
@@ -117,6 +119,8 @@ export function MessagesPage({
   initialRecipient,
   initialRecipientUid,
   defaultTab = 'group',
+  mentionAdminOnOpen = false,
+  onMentionAdminConsumed,
   onTabReset,
   onBack,
   onOpenProfile,
@@ -974,6 +978,40 @@ export function MessagesPage({
   const triggerExternalMention = useCallback((username: string) => {
     setExternalMention({ username, nonce: Date.now() });
   }, []);
+
+  const mentionAdminDoneRef = useRef(false);
+  useEffect(() => {
+    if (!mentionAdminOnOpen) {
+      mentionAdminDoneRef.current = false;
+      return;
+    }
+    if (mentionAdminDoneRef.current) return;
+
+    setActiveRoom('group');
+    setMobileView('room');
+
+    const adminFromMembers = allKnownMembers.find((m) => m.role === 'admin')?.username;
+    const adminFromMsgs = [...liveGroupMsgs].reverse().find((m) => m.role === 'admin')?.username;
+    const resolvedAdmin = (adminFromMembers || adminFromMsgs || '').trim();
+
+    if (resolvedAdmin) {
+      mentionAdminDoneRef.current = true;
+      window.setTimeout(() => {
+        triggerExternalMention(resolvedAdmin);
+      }, 60);
+      onMentionAdminConsumed?.();
+      return;
+    }
+
+    const fallbackTimer = window.setTimeout(() => {
+      if (mentionAdminDoneRef.current) return;
+      mentionAdminDoneRef.current = true;
+      triggerExternalMention(TELEGRAM_HANDLE.replace(/^@/, ''));
+      onMentionAdminConsumed?.();
+    }, 650);
+
+    return () => window.clearTimeout(fallbackTimer);
+  }, [mentionAdminOnOpen, allKnownMembers, liveGroupMsgs, triggerExternalMention, onMentionAdminConsumed]);
 
   const filteredMembersForNewDm = allKnownMembers.filter((m) => {
     if (m.uid === user.id) return false;

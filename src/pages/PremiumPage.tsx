@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   X,
   KeyRound,
+  AtSign,
 } from 'lucide-react';
 import { AuthUser, Lang } from '../types/steamdrop';
 import { ApiError, apiRequest, TELEGRAM_URL, TELEGRAM_HANDLE } from '../lib/api';
@@ -236,6 +237,7 @@ interface PremiumPageProps {
   onOpenProfile: () => void;
   onOpenOwnerCodes?: () => void;
   onOpenEarnPoints?: (reason?: string) => void;
+  onMentionAdminInGroup?: () => void;
 }
 
 export function PremiumPage({
@@ -245,6 +247,7 @@ export function PremiumPage({
   onOpenProfile,
   onOpenOwnerCodes,
   onOpenEarnPoints,
+  onMentionAdminInGroup,
 }: PremiumPageProps) {
   const [tab, setTab] = useState<'premium' | 'pro'>('pro');
   const [code, setCode] = useState('');
@@ -608,16 +611,20 @@ export function PremiumPage({
             </div>
           ) : (
             <>
-              <a
-                href={TELEGRAM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => onMentionAdminInGroup?.()}
                 className="sd-press flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3.5 text-sm font-extrabold text-white hover:bg-blue-500"
               >
-                <Send className="h-4 w-4" /> Buy Pro — Telegram ({TELEGRAM_HANDLE})
-              </a>
+                <AtSign className="h-4 w-4" />{' '}
+                {lang === 'ar'
+                  ? 'منشن حساب الأدمن في المجموعة'
+                  : 'Mention Admin in Group Chat'}
+              </button>
               <p className="text-center text-[11px] text-slate-400">
-                Opens <span className="font-mono text-sky-400">t.me/omarr_rr1</span> directly to complete payment with the owner.
+                {lang === 'ar'
+                  ? 'يفتح الدردشة الجماعية مع عمل منشن لحساب الأدمن لإتمام الاشتراك.'
+                  : 'Opens the group chat with the admin mentioned to complete your order.'}
               </p>
             </>
           )}
