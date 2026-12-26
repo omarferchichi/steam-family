@@ -145,7 +145,7 @@ export function TopBar({
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90 lg:pointer-events-none lg:overflow-x-visible lg:border-b-0 lg:bg-transparent lg:pt-3 lg:pb-1 lg:backdrop-blur-none lg:dark:bg-transparent">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90 lg:relative lg:top-auto lg:pointer-events-none lg:overflow-x-visible lg:border-b-0 lg:bg-transparent lg:pt-3 lg:pb-1 lg:backdrop-blur-none lg:dark:bg-transparent">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-6 lg:h-auto lg:px-4 xl:px-6">
           {/* Left: Brand Lockup + Mobile Menu trigger */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5 lg:pointer-events-auto lg:transform-gpu lg:rounded-2xl lg:border lg:border-slate-200/85 lg:bg-white/85 lg:px-3 lg:py-2 lg:shadow-[0_10px_30px_-10px_rgba(15,23,42,0.18)] lg:backdrop-blur-xl lg:dark:border-[#A78BFA]/20 lg:dark:bg-[#0B1220]/88 lg:dark:shadow-[0_14px_34px_-12px_rgba(0,0,0,0.65)]">
