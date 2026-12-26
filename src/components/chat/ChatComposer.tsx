@@ -262,40 +262,6 @@ export function ChatComposer({
     }, 10);
   };
 
-  const triggerMentionButton = () => {
-    if (isSanctioned || chatDisabled) return;
-    if (mentionQuery !== null) {
-      setMentionQuery(null);
-      return;
-    }
-    const el = textareaRef.current;
-    const pos = el?.selectionStart ?? text.length;
-    const safePos = Math.min(text.length, Math.max(0, pos));
-    const before = text.slice(0, safePos);
-    const after = text.slice(safePos);
-    const alreadyAtToken = /(?:^|\s)@([^\s@]{0,24})$/.test(before);
-    if (alreadyAtToken) {
-      syncMentionFromCursor(text, safePos);
-      el?.focus();
-      return;
-    }
-    const needsSpace = before.length > 0 && !/\s$/.test(before);
-    const inserted = `${needsSpace ? ' ' : ''}@`;
-    const next = `${before}${inserted}${after}`.slice(0, safeMaxLen);
-    const nextCaret = Math.min(next.length, before.length + inserted.length);
-    setText(next);
-    caretPosRef.current = nextCaret;
-    setMentionQuery('');
-    setMentionHighlight(0);
-    setStickersOpen(false);
-    window.setTimeout(() => {
-      if (textareaRef.current) {
-        textareaRef.current.focus();
-        textareaRef.current.setSelectionRange(nextCaret, nextCaret);
-      }
-    }, 10);
-  };
-
   const submit = async () => {
     const cleaned = text.trim();
     if (!cleaned || sending || isSanctioned || chatDisabled) return;
@@ -706,23 +672,6 @@ export function ChatComposer({
               </button>
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleFile} />
             </>
-          )}
-
-          {isGroupChat && (
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={triggerMentionButton}
-              title={ar ? 'منشن عضو (@)' : 'Mention member (@)'}
-              aria-label={ar ? 'منشن عضو' : 'Mention member'}
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
-                mentionQuery !== null
-                  ? 'bg-[#14C8A5]/20 text-[#14C8A5]'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white'
-              }`}
-            >
-              <AtSign className="h-5 w-5" />
-            </button>
           )}
 
           <textarea

@@ -22,6 +22,7 @@ import {
   KeyRound,
   ShieldCheck,
   Download,
+  MessageSquare,
 } from 'lucide-react';
 import { AppPage, AuthUser, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -107,7 +108,6 @@ export function TopBar({
     { id: 'store', label: t.store },
     { id: 'leaderboard', label: t.leaderboard },
     { id: 'giveaways', label: t.giveaways },
-    { id: 'messages', label: lang === 'ar' ? 'الشات' : 'Chat' },
     ...(isOwnerEmail(user.email)
       ? [{ id: 'admin' as AppPage, label: lang === 'ar' ? 'الأدمن' : 'Admin', isAdmin: true }]
       : []),
@@ -116,7 +116,7 @@ export function TopBar({
   return (
     <>
       <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-slate-200/90 bg-white/95 backdrop-blur-xl dark:border-[#A78BFA]/[0.14] dark:bg-[#080D16]/90">
-        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-4 sm:px-6">
+        <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-1.5 px-2 sm:gap-3 sm:px-6">
           {/* Left: Brand Lockup + Mobile Menu trigger */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <button
@@ -148,7 +148,10 @@ export function TopBar({
           </div>
 
           {/* Center: Clean typographic navigation links with glowing active underline */}
-          <nav aria-label="Primary Navigation" className="hidden h-full items-center gap-1 lg:flex">
+          <nav
+            aria-label="Primary Navigation"
+            className="hidden h-full min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto lg:flex xl:gap-1"
+          >
             {desktopNavLinks.map((item) => {
               const active =
                 page === item.id || (item.id === 'browse' && page === 'detail');
@@ -157,7 +160,7 @@ export function TopBar({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap px-2 text-[12.5px] font-semibold transition-colors xl:px-3 xl:text-[13.5px] ${
+                  className={`relative flex h-full shrink-0 items-center whitespace-nowrap px-1.5 text-[12px] font-semibold transition-colors xl:px-2.5 xl:text-[13.5px] ${
                     item.isAdmin
                       ? active
                         ? 'text-amber-500 dark:text-[#F5B731]'
@@ -168,12 +171,9 @@ export function TopBar({
                   }`}
                 >
                   <span>{item.label}</span>
-                  {item.id === 'messages' && unreadMsgs > 0 && (
-                    <span className="ms-1.5 h-1.5 w-1.5 rounded-full bg-[#14C8A5]" />
-                  )}
                   {active && (
                     <span
-                      className={`sd-underline-in absolute inset-x-2.5 bottom-0 h-[2.5px] rounded-t-full ${
+                      className={`sd-underline-in absolute inset-x-1.5 bottom-0 h-[2.5px] rounded-t-full xl:inset-x-2.5 ${
                         item.isAdmin
                           ? 'bg-[#F5B731] shadow-[0_0_10px_rgba(245,183,49,0.7)]'
                           : 'bg-gradient-to-r from-[#14C8A5] to-[#8B5CF6] shadow-[0_0_10px_rgba(20,200,165,0.65)]'
@@ -228,6 +228,25 @@ export function TopBar({
               {unreadNotifs > 0 && (
                 <span className="absolute end-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#14B8A6] px-1 text-[9px] font-bold text-[#051114] tabular-nums">
                   {unreadNotifs}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('messages')}
+              title={lang === 'ar' ? 'الشات' : 'Chat'}
+              className={`sd-press relative hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-extrabold transition-all lg:inline-flex ${
+                page === 'messages'
+                  ? 'bg-gradient-to-r from-[#14C8A5] via-[#0EA5E9] to-[#8B5CF6] text-white shadow-[0_6px_18px_-4px_rgba(20,200,165,0.55)]'
+                  : 'border border-[#14C8A5]/35 bg-gradient-to-r from-[#14C8A5]/15 to-[#8B5CF6]/15 text-[#0D9488] hover:from-[#14C8A5]/25 hover:to-[#8B5CF6]/25 dark:text-[#45E6C6]'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
+              <span>{lang === 'ar' ? 'الشات' : 'Chat'}</span>
+              {unreadMsgs > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-extrabold text-white tabular-nums">
+                  {unreadMsgs > 99 ? '99+' : unreadMsgs}
                 </span>
               )}
             </button>

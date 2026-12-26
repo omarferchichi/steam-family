@@ -458,7 +458,8 @@ export function MessagesPage({
 
   // Mark active DM thread read automatically
   useEffect(() => {
-    if (!activeThread || mobileView !== 'room') return;
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    if (!activeThread || (mobileView !== 'room' && !isDesktop)) return;
     const hasUnread =
       (activeThread.participantA === user.id ? activeThread.unreadA : activeThread.unreadB) > 0 ||
       liveDmMsgs.some((m) => m.uid !== user.id && !m.read);
@@ -1005,11 +1006,12 @@ export function MessagesPage({
     liveGroupMsgs.length > 0 ? liveGroupMsgs[liveGroupMsgs.length - 1].createdAt : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex h-dvh w-full overflow-hidden bg-slate-100 text-slate-900 dark:bg-[#070C15] dark:text-slate-100">
+    <div className="fixed inset-0 z-50 flex h-dvh w-full items-center justify-center overflow-hidden bg-slate-100 text-slate-900 dark:bg-[#060B13] dark:text-slate-100 lg:p-4">
+      <div className="relative flex h-full w-full overflow-hidden bg-white dark:bg-[#0A101D] lg:max-w-5xl lg:rounded-3xl lg:border lg:border-slate-200/90 lg:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.45)] lg:dark:border-white/[0.09]">
       {/* Subtle Toast */}
       {toast && (
         <div
-          className={`sd-pop-in fixed start-1/2 top-16 z-[70] -translate-x-1/2 rounded-full px-4 py-2 text-xs font-extrabold shadow-xl ${
+          className={`sd-pop-in fixed inset-x-4 top-16 z-[70] mx-auto w-fit max-w-sm rounded-full px-4 py-2 text-center text-xs font-extrabold shadow-xl ${
             toast.tone === 'err'
               ? 'bg-rose-500 text-white'
               : 'bg-[#14C8A5] text-[#051318]'
@@ -1272,14 +1274,15 @@ export function MessagesPage({
         {/* Slim Chat Header */}
         <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-2 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#0B121F]/95 sm:px-3">
           <div className="flex min-w-0 items-center gap-2">
-            {/* Back button: on mobile returns to Conversations List; on desktop exits to site */}
+            {/* Back button: returns to Conversations List on mobile or closes active room on PC */}
             <button
               type="button"
               onClick={() => {
                 if (window.innerWidth < 1024) {
                   setMobileView('list');
                 } else {
-                  onBack?.();
+                  setActiveRoom('');
+                  setMobileView('list');
                 }
               }}
               aria-label={ar ? 'رجوع' : 'Back'}
@@ -2093,6 +2096,7 @@ export function MessagesPage({
 
       {/* Keep unused import clean */}
       <span className="hidden">{getDirectThreadId(user.id, user.id)}</span>
+      </div>
     </div>
   );
 }
