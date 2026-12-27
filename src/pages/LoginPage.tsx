@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Globe,
   Sun,
@@ -58,6 +58,19 @@ export function LoginPage({
   const ar = lang === 'ar';
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isDesktopBg, setIsDesktopBg] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(min-width: 768px) and (orientation: landscape)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px) and (orientation: landscape)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopBg(e.matches);
+    setIsDesktopBg(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const syncWithBackend = async (fbUser: FirebaseUser, preferredUsername?: string) => {
     const idToken = await fbUser.getIdToken(true);
@@ -160,22 +173,36 @@ export function LoginPage({
   };
 
   return (
-    <div className="relative flex min-h-dvh w-full max-w-full flex-col items-center justify-center overflow-x-clip bg-[#060C16] px-3 py-5 text-slate-900 dark:text-slate-100 sm:px-4 sm:py-10">
-      {/* Steam games collage background */}
-      <img
-        src="/login-bg.jpg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-      />
+    <div className="relative flex min-h-dvh w-full max-w-full flex-col items-center justify-center overflow-x-clip bg-[#05080E] px-3 py-5 text-slate-900 dark:text-slate-100 sm:px-5 sm:py-8 lg:px-8 lg:py-10">
+      {/* Responsive full-screen video background (fills both Phone & PC edge-to-edge) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse 85% 65% at 50% 45%, rgba(7, 14, 25, 0.58) 0%, rgba(5, 10, 18, 0.84) 100%)',
-        }}
-      />
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#05080E]"
+      >
+        <video
+          key={isDesktopBg ? 'pc-bg' : 'mobile-bg'}
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          poster={isDesktopBg ? '/login-bg-poster.jpg' : '/login-bg-mobile-poster.jpg'}
+          className="h-full w-full object-cover object-center"
+        >
+          <source
+            src={isDesktopBg ? '/login-bg.mp4' : '/login-bg-mobile.mp4'}
+            type="video/mp4"
+          />
+        </video>
+
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 85% 65% at 50% 45%, rgba(7, 14, 25, 0.48) 0%, rgba(5, 10, 18, 0.8) 100%)',
+          }}
+        />
+      </div>
 
       {/* Top corner toggles */}
       <div className="relative z-10 mb-4 flex w-full max-w-md items-center justify-end gap-2 lg:fixed lg:end-4 lg:top-4 lg:mb-0 lg:w-auto">
