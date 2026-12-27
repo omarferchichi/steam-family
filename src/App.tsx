@@ -881,6 +881,8 @@ export default function App() {
       />
       )}
 
+      {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <BannerAd lang={lang} />}
+
       <main key={page} className="sd-page-enter min-w-0 flex-1">
         <Suspense
           fallback={
