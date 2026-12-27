@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Globe,
   Sun,
   Moon,
+  Volume2,
+  VolumeX,
   ShieldCheck,
   Send,
   Loader2,
@@ -64,6 +66,9 @@ export function LoginPage({
       ? window.matchMedia('(min-width: 768px) and (orientation: landscape)').matches
       : false
   );
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const userMutedRef = useRef(false);
+  const [isMuted, setIsMuted] = useState(false);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px) and (orientation: landscape)');
@@ -72,6 +77,67 @@ export function LoginPage({
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let cancelled = false;
+    const playWithFallback = async () => {
+      try {
+        video.muted = isDesktopBg ? true : userMutedRef.current;
+        await video.play();
+        if (!cancelled) setIsMuted(video.muted);
+      } catch {
+        if (cancelled) return;
+        video.muted = true;
+        setIsMuted(true);
+        video.play().catch(() => {});
+      }
+    };
+
+    void playWithFallback();
+
+    if (isDesktopBg) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const unlockSound = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-sound-toggle]')) return;
+      if (userMutedRef.current) return;
+      const el = videoRef.current;
+      if (!el) return;
+      el.muted = false;
+      el.play()
+        .then(() => {
+          if (!cancelled) setIsMuted(false);
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener('pointerdown', unlockSound, { passive: true });
+    window.addEventListener('keydown', unlockSound, { passive: true });
+    return () => {
+      cancelled = true;
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+    };
+  }, [isDesktopBg]);
+
+  const handleToggleSound = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const nextMuted = !video.muted;
+    userMutedRef.current = nextMuted;
+    video.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!nextMuted) {
+      video.play().catch(() => {});
+    }
+  };
 
   const syncWithBackend = async (fbUser: FirebaseUser, preferredUsername?: string) => {
     const idToken = await fbUser.getIdToken(true);
@@ -181,10 +247,10 @@ export function LoginPage({
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#05080E]"
       >
         <video
+          ref={videoRef}
           key={isDesktopBg ? 'pc-bg' : 'mobile-bg'}
           autoPlay
           loop
-          muted
           playsInline
           preload="auto"
           poster={isDesktopBg ? '/login-bg-poster.jpg' : '/login-bg-mobile-poster.jpg'}
@@ -207,6 +273,21 @@ export function LoginPage({
 
       {/* Top corner toggles */}
       <div className="relative z-10 mb-4 flex w-full max-w-md items-center justify-end gap-2 lg:fixed lg:end-4 lg:top-4 lg:mb-0 lg:w-auto">
+        {!isDesktopBg && (
+          <button
+            type="button"
+            data-sound-toggle
+            onClick={handleToggleSound}
+            aria-label={isMuted ? (ar ? 'تشغيل الصوت' : 'Unmute sound') : (ar ? 'كتم الصوت' : 'Mute sound')}
+            className="sd-press inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-[#1E293B]"
+          >
+            {isMuted ? (
+              <VolumeX className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-[#14C8A5]" />
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={onToggleLang}
