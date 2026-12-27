@@ -90,6 +90,23 @@ export function Footer({ onNavigate }: { onNavigate: (page: AppPage) => void }) 
               >
                 VIP &amp; Pro Plans
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('faq');
+                  if (el) {
+                    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  } else {
+                    onNavigate('home');
+                    window.setTimeout(() => {
+                      document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 160);
+                  }
+                }}
+                className="transition-colors hover:text-[#14C8A5]"
+              >
+                FAQ
+              </button>
               <a
                 href={TELEGRAM_URL}
                 target="_blank"

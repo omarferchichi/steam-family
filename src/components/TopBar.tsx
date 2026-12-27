@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Download,
   MessageSquare,
+  HelpCircle,
 } from 'lucide-react';
 import { AppPage, AuthUser, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -433,6 +434,25 @@ export function TopBar({
                       <Crown className="h-4 w-4" strokeWidth={1.75} />
                       {t.premium}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        const scrollToFaq = () => {
+                          document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        };
+                        if (page === 'messages' || page === 'admin' || page === 'owner-codes') {
+                          onNavigate('home');
+                          window.setTimeout(scrollToFaq, 160);
+                        } else {
+                          scrollToFaq();
+                        }
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/[0.06]"
+                    >
+                      <HelpCircle className="h-4 w-4 text-[#14C8A5]" strokeWidth={1.75} />
+                      {lang === 'ar' ? 'الأسئلة الشائعة' : 'FAQ'}
+                    </button>
                   </div>
                   <div className="border-t border-slate-100 p-1.5 dark:border-white/[0.07]">
                     <button
@@ -578,6 +598,30 @@ export function TopBar({
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  const scrollToFaq = () => {
+                    document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  };
+                  if (page === 'messages' || page === 'admin' || page === 'owner-codes') {
+                    onNavigate('home');
+                    window.setTimeout(scrollToFaq, 160);
+                  } else {
+                    scrollToFaq();
+                  }
+                }}
+                className="sd-press group flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-start text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.05] dark:hover:text-white"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#14C8A5]/15 text-[#0D9488] ring-1 ring-[#14C8A5]/40 dark:text-[#45E6C6]">
+                  <HelpCircle className="h-4 w-4" strokeWidth={2} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  {lang === 'ar' ? 'الأسئلة الشائعة' : 'FAQ'}
+                </span>
+              </button>
             </nav>
 
             <div className="space-y-2 border-t border-slate-200 p-3 dark:border-white/[0.08]">
