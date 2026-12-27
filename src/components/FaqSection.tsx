@@ -60,7 +60,13 @@ const FAQ_ITEMS: FaqItem[] = [
   },
 ];
 
-export function FaqSection({ lang }: { lang: Lang }) {
+export function FaqSection({
+  lang,
+  onDarkBg = false,
+}: {
+  lang: Lang;
+  onDarkBg?: boolean;
+}) {
   const ar = lang === 'ar';
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
@@ -76,17 +82,31 @@ export function FaqSection({ lang }: { lang: Lang }) {
       className="mx-auto w-full max-w-4xl scroll-mt-20 px-3 pt-8 pb-2 sm:px-6 sm:pt-10"
     >
       <div className="mb-5 flex flex-col items-center text-center sm:mb-6">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#14C8A5]/30 bg-[#14C8A5]/10 px-3 py-1 text-[11px] font-bold tracking-wide text-[#0D9488] dark:text-[#45E6C6]">
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border border-[#14C8A5]/35 bg-[#14C8A5]/15 px-3 py-1 text-[11px] font-bold tracking-wide ${
+            onDarkBg ? 'text-[#5EEAD4]' : 'text-[#0D9488] dark:text-[#45E6C6]'
+          }`}
+        >
           <HelpCircle className="h-3.5 w-3.5" strokeWidth={2} />
           <span>{ar ? 'مساعدة وإجابات سريعة' : 'Quick Answers'}</span>
         </span>
         <h2
           id="sd-faq-heading"
-          className="mt-2.5 font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-2xl"
+          className={`mt-2.5 font-display text-xl font-extrabold tracking-tight sm:text-2xl ${
+            onDarkBg
+              ? 'text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.65)]'
+              : 'text-slate-900 dark:text-white'
+          }`}
         >
           {ar ? 'الأسئلة الشائعة' : 'Frequently Asked Questions'}
         </h2>
-        <p className="mt-1 max-w-lg text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
+        <p
+          className={`mt-1 max-w-lg text-xs sm:text-sm ${
+            onDarkBg
+              ? 'text-slate-200 [text-shadow:0_1px_4px_rgba(0,0,0,0.65)]'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
           {ar
             ? 'كل ما تحتاج معرفته حول Steam Family والنقاط والمسابقات.'
             : 'Everything you need to know about Steam Family, points, and giveaways.'}
@@ -105,7 +125,11 @@ export function FaqSection({ lang }: { lang: Lang }) {
             <div
               key={idx}
               className={`overflow-hidden rounded-2xl border transition-colors duration-200 ${
-                isOpen
+                onDarkBg
+                  ? isOpen
+                    ? 'border-[#14C8A5]/45 bg-[#0E1726]/90 shadow-[0_8px_24px_-14px_rgba(20,200,165,0.38)] backdrop-blur-md'
+                    : 'border-white/10 bg-[#0B1220]/85 backdrop-blur-md hover:border-[#14C8A5]/30'
+                  : isOpen
                   ? 'border-[#14C8A5]/40 bg-white shadow-[0_8px_24px_-14px_rgba(20,200,165,0.35)] dark:border-[#14C8A5]/35 dark:bg-[#0E1726]'
                   : 'border-slate-200/90 bg-white/90 hover:border-slate-300 dark:border-white/[0.08] dark:bg-[#0B1220]/90 dark:hover:border-[#A78BFA]/25'
               }`}
@@ -118,13 +142,21 @@ export function FaqSection({ lang }: { lang: Lang }) {
                 onClick={() => toggleItem(idx)}
                 className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-start transition-colors sm:px-5 sm:py-4"
               >
-                <span className="font-display text-[14px] font-bold leading-snug text-slate-900 dark:text-slate-100 sm:text-[15px]">
+                <span
+                  className={`font-display text-[14px] font-bold leading-snug sm:text-[15px] ${
+                    onDarkBg ? 'text-slate-100' : 'text-slate-900 dark:text-slate-100'
+                  }`}
+                >
                   {question}
                 </span>
                 <span
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-all duration-300 ${
                     isOpen
-                      ? 'rotate-180 bg-[#14C8A5]/15 text-[#0D9488] dark:text-[#45E6C6]'
+                      ? onDarkBg
+                        ? 'rotate-180 bg-[#14C8A5]/20 text-[#5EEAD4]'
+                        : 'rotate-180 bg-[#14C8A5]/15 text-[#0D9488] dark:text-[#45E6C6]'
+                      : onDarkBg
+                      ? 'bg-white/[0.07] text-slate-300'
                       : 'bg-slate-100 text-slate-500 dark:bg-white/[0.05] dark:text-slate-400'
                   }`}
                 >
@@ -141,7 +173,13 @@ export function FaqSection({ lang }: { lang: Lang }) {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <p className="border-t border-slate-100 px-4 pt-3 pb-4 text-[13px] leading-relaxed text-slate-600 dark:border-white/[0.06] dark:text-slate-300 sm:px-5 sm:text-sm">
+                  <p
+                    className={`border-t px-4 pt-3 pb-4 text-[13px] leading-relaxed sm:px-5 sm:text-sm ${
+                      onDarkBg
+                        ? 'border-white/[0.08] text-slate-300'
+                        : 'border-slate-100 text-slate-600 dark:border-white/[0.06] dark:text-slate-300'
+                    }`}
+                  >
                     {answer}
                   </p>
                 </div>

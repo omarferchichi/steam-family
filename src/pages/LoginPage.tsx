@@ -32,6 +32,7 @@ import {
   runAuthWithRecovery,
 } from '../lib/firebase';
 import { BannerAd } from '../components/BannerAd';
+import { FaqSection } from '../components/FaqSection';
 
 interface LoginPageProps {
   lang: Lang;
@@ -254,8 +255,8 @@ export function LoginPage({
             </div>
             <h2 className="text-balance font-display text-2xl font-bold leading-snug text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.6)]">
               {ar
-                ? 'منصة الحسابات الموثّقة والمكافآت اليومية على الكمبيوتر والهاتف'
-                : 'Verified Steam Accounts, Lucky Wheel & Digital Store — Ready on PC'}
+                ? 'حسابات ستيم فاميلي مجانية، عجلة الحظ والمكافآت اليومية على الكمبيوتر والهاتف'
+                : 'Free Account Steam Family, Lucky Wheel & Digital Store — Ready on PC'}
             </h2>
             <p className="max-w-xl text-sm leading-relaxed text-slate-200 [text-shadow:0_1px_4px_rgba(0,0,0,0.65)]">
               {ar
@@ -432,6 +433,10 @@ export function LoginPage({
 
       <div className="relative z-10 mt-5 w-full max-w-[540px]">
         <BannerAd lang={lang} />
+      </div>
+
+      <div className="relative z-10 mt-4 w-full max-w-4xl pb-6">
+        <FaqSection lang={lang} onDarkBg />
       </div>
     </div>
   );
