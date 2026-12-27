@@ -1,10 +1,10 @@
-const CACHE_NAME = 'steamdrop-static-v4';
+const CACHE_NAME = 'steamdrop-static-v5';
 const PRECACHE_ASSETS = [
   '/logo.png',
   '/favicon.ico',
   '/favicon-48x48.png',
   '/favicon-96x96.png',
-  '/favicon.svg',
+  '/favicon-144x144.png',
   '/icon-192.png',
   '/icon-512.png',
   '/apple-touch-icon.png',

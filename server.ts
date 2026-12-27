@@ -576,7 +576,7 @@ export function buildApp(): express.Express {
   app.get('/robots.txt', (req, res) => {
     const origin = getPublicOrigin(req);
     res.type('text/plain').send(
-      `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`
+      `User-agent: Googlebot-Image\nAllow: /\n\nUser-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`
     );
   });
 

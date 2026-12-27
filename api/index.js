@@ -1374,7 +1374,10 @@ function buildApp() {
   app2.get("/robots.txt", (req, res) => {
     const origin = getPublicOrigin(req);
     res.type("text/plain").send(
-      `User-agent: *
+      `User-agent: Googlebot-Image
+Allow: /
+
+User-agent: *
 Allow: /
 Disallow: /api/
 

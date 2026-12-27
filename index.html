@@ -22,13 +22,13 @@
 
     <link rel="canonical" href="https://www.steamfamily.store/" id="sd-canonical" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="shortcut icon" href="/favicon.ico" />
-    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
-    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="https://www.steamfamily.store/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="96x96" href="https://www.steamfamily.store/favicon-96x96.png" />
+    <link rel="icon" type="image/png" sizes="144x144" href="https://www.steamfamily.store/favicon-144x144.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="https://www.steamfamily.store/icon-192.png" />
+    <link rel="icon" href="https://www.steamfamily.store/favicon.ico" sizes="48x48" />
+    <link rel="shortcut icon" href="https://www.steamfamily.store/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="https://www.steamfamily.store/apple-touch-icon.png" />
 
     <!-- OpenGraph -->
     <meta property="og:type" content="website" />
@@ -59,15 +59,27 @@
         "@graph": [
           {
             "@type": "Organization",
+            "@id": "https://www.steamfamily.store/#organization",
             "name": "Steam Family",
             "url": "https://www.steamfamily.store/",
-            "logo": "https://www.steamfamily.store/icon-512.png"
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://www.steamfamily.store/icon-512.png",
+              "contentUrl": "https://www.steamfamily.store/icon-512.png",
+              "width": 512,
+              "height": 512
+            },
+            "image": "https://www.steamfamily.store/icon-512.png"
           },
           {
             "@type": "WebSite",
+            "@id": "https://www.steamfamily.store/#website",
             "name": "Steam Family",
             "alternateName": "ستيم فاميلي",
             "url": "https://www.steamfamily.store/",
+            "publisher": {
+              "@id": "https://www.steamfamily.store/#organization"
+            },
             "inLanguage": ["en", "ar"],
             "potentialAction": {
               "@type": "SearchAction",
