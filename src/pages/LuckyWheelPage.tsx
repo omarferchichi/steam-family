@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -19,10 +20,12 @@ import {
   WHEEL_SEGMENTS,
 } from '../components/StylizedLuckyWheel';
 
-const AD_SCRIPT_SRC = 'https://afders.org/1/a4fd1f40ee2c777ef48909228f50db31';
+// Direct HTML ad link used for both Earn Points (+1 pt) and Lucky Wheel.
+const DIRECT_AD_URL = 'https://arwf.org/4/efc806d11878d91aef5761ab00e1fcb0';
+
 const REQUIRED_STAY_SECONDS = 5;
 const REQUIRED_STAY_MS = REQUIRED_STAY_SECONDS * 1000;
-const PENDING_AD_STORAGE_KEY = 'sd_pending_ad_visit_v1';
+const PENDING_AD_STORAGE_KEY = 'sd_pending_ad_visit_v2';
 
 type AdMode = 'wheel' | 'store';
 
@@ -32,6 +35,13 @@ interface PendingAdVisit {
   adToken: string | null;
   clickedAt: number;
   leftAt: number | null;
+}
+
+interface RewardCelebration {
+  id: number;
+  points: number;
+  xp: number;
+  source: AdMode;
 }
 
 interface WheelStatus {
@@ -48,6 +58,20 @@ interface LuckyWheelPageProps {
   onClearNotice?: () => void;
   onUserUpdated: (user: AuthUser) => void;
 }
+
+const CONFETTI_PIECES = [
+  { left: '8%', delay: '0ms', color: '#14C8A5', size: 'h-2.5 w-2.5' },
+  { left: '16%', delay: '90ms', color: '#F5B942', size: 'h-3 w-2' },
+  { left: '25%', delay: '40ms', color: '#38BDF8', size: 'h-2.5 w-2.5' },
+  { left: '34%', delay: '140ms', color: '#4ADE80', size: 'h-2 w-3' },
+  { left: '43%', delay: '70ms', color: '#F5B942', size: 'h-2.5 w-2.5' },
+  { left: '52%', delay: '20ms', color: '#14C8A5', size: 'h-3 w-2' },
+  { left: '61%', delay: '110ms', color: '#FB7185', size: 'h-2.5 w-2.5' },
+  { left: '70%', delay: '50ms', color: '#F5B942', size: 'h-2 w-3' },
+  { left: '79%', delay: '130ms', color: '#38BDF8', size: 'h-2.5 w-2.5' },
+  { left: '88%', delay: '80ms', color: '#14C8A5', size: 'h-3 w-2' },
+  { left: '94%', delay: '30ms', color: '#4ADE80', size: 'h-2.5 w-2.5' },
+];
 
 function readPendingVisit(): PendingAdVisit | null {
   try {
@@ -119,12 +143,14 @@ export function LuckyWheelPage({
   const [adError, setAdError] = useState<string | null>(null);
   const [adWarning, setAdWarning] = useState<string | null>(null);
 
-  // Direct ad tracking state (no intermediate page or modal)
+  // Direct ad tracking state
   const [waitingMode, setWaitingMode] = useState<AdMode | null>(null);
   const [waitingLeft, setWaitingLeft] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [claimingMode, setClaimingMode] = useState<AdMode | null>(null);
-  const [scriptBlocked, setScriptBlocked] = useState(false);
+
+  // Celebratory reward popup animation
+  const [celebration, setCelebration] = useState<RewardCelebration | null>(null);
 
   const pendingRef = useRef<PendingAdVisit | null>(null);
   const settlingRef = useRef(false);
@@ -132,6 +158,18 @@ export function LuckyWheelPage({
     store: { sessionId: string; adToken: string | null } | null;
     wheel: { sessionId: string; adToken: string | null } | null;
   }>({ store: null, wheel: null });
+
+  const triggerCelebration = useCallback((points: number, xp: number, source: AdMode) => {
+    setCelebration({ id: Date.now(), points, xp, source });
+  }, []);
+
+  useEffect(() => {
+    if (!celebration) return;
+    const t = window.setTimeout(() => {
+      setCelebration((prev) => (prev?.id === celebration.id ? null : prev));
+    }, 3200);
+    return () => window.clearTimeout(t);
+  }, [celebration]);
 
   const ensureSession = useCallback(async (mode: AdMode) => {
     try {
@@ -147,7 +185,7 @@ export function LuckyWheelPage({
     }
   }, []);
 
-  // Load wheel status and pre-warm server ad sessions so button tap stays 100% synchronous
+  // Load wheel status and pre-warm server ad sessions
   useEffect(() => {
     apiRequest<WheelStatus>('/api/wheel/status')
       .then((d) => {
@@ -166,29 +204,6 @@ export function LuckyWheelPage({
         void ensureSession('store');
       });
   }, [user.id, ensureSession]);
-
-  // Inject the afders.org ad script directly on this page so tapping either button opens the ad immediately
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const scriptId = 'sd-afders-reward-script';
-    const existing = document.getElementById(scriptId);
-    if (existing) existing.remove();
-
-    setScriptBlocked(false);
-    const script = document.createElement('script');
-    script.id = scriptId;
-    script.setAttribute('data-cfasync', 'false');
-    script.src = AD_SCRIPT_SRC;
-    script.async = true;
-    script.onerror = () => {
-      setScriptBlocked(true);
-    };
-    document.body.appendChild(script);
-
-    return () => {
-      script.remove();
-    };
-  }, []);
 
   const claimRewardForMode = useCallback(
     async (mode: AdMode, savedSessionId: string | null, savedAdToken: string | null) => {
@@ -209,7 +224,11 @@ export function LuckyWheelPage({
         if (!sessionId) {
           const fresh = await ensureSession(mode);
           if (!fresh) {
-            throw new Error(ar ? 'تعذّر بدء جلسة الإعلان، حاول مرة أخرى.' : 'Unable to start ad session. Please try again.');
+            throw new Error(
+              ar
+                ? 'تعذّر بدء جلسة الإعلان، حاول مرة أخرى.'
+                : 'Unable to start ad session. Please try again.'
+            );
           }
           sessionId = fresh.sessionId;
           adToken = fresh.adToken;
@@ -236,6 +255,7 @@ export function LuckyWheelPage({
               ? `تمت إضافة +${res.rewardPts} نقطة و +5 XP لحسابك!`
               : `Added +${res.rewardPts} pt and +5 XP to your account!`
           );
+          triggerCelebration(res.rewardPts, 5, 'store');
           void saveNotificationToFirestore({
             recipientUid: res.user.id,
             actorUid: res.user.id,
@@ -249,7 +269,7 @@ export function LuckyWheelPage({
           return;
         }
 
-        // Lucky Wheel spin
+        // Lucky Wheel spin — automatically rotates as soon as user returns after 5s!
         setSpinning(true);
         setWheelWarning(null);
         setWheelError(null);
@@ -288,6 +308,7 @@ export function LuckyWheelPage({
             spinsRemaining: res.spinsRemaining,
           }));
           onUserUpdated(res.user);
+          triggerCelebration(res.prize, 5, 'wheel');
           void saveNotificationToFirestore({
             recipientUid: res.user.id,
             actorUid: res.user.id,
@@ -321,14 +342,14 @@ export function LuckyWheelPage({
         settlingRef.current = false;
       }
     },
-    [ar, ensureSession, onUserUpdated, status.storeAdsToday]
+    [ar, ensureSession, onUserUpdated, status.storeAdsToday, triggerCelebration]
   );
 
   const showEarlyReturnWarning = useCallback(
     (mode: AdMode, stayedMs: number) => {
       const stayedSec = Math.max(0, Math.floor(stayedMs / 1000));
       const msg = ar
-        ? `رجعت قبل مرور 5 ثوانٍ! بقيت ${stayedSec} ثانية فقط — يجب أن تبقى داخل الإعلان لمدة 5 ثوانٍ كاملة للحصول على المكافأة.`
+        ? `رجعت قبل مرور 5 ثوانٍ! بقيت ${stayedSec} ثانية فقط — يجب البقاء داخل الإعلان لمدة 5 ثوانٍ كاملة للحصول على المكافأة.`
         : `You returned before 5 seconds! You only stayed ${stayedSec}s — you must stay in the ad for a full 5 seconds to get your reward.`;
       setWaitingMode(null);
       setWaitingLeft(false);
@@ -352,7 +373,6 @@ export function LuckyWheelPage({
   useEffect(() => {
     const saved = readPendingVisit();
     if (!saved) return;
-    // Ignore stale entries older than 10 minutes
     if (Date.now() - saved.clickedAt > 10 * 60 * 1000) {
       writePendingVisit(null);
       return;
@@ -366,7 +386,7 @@ export function LuckyWheelPage({
     }
   }, [claimRewardForMode, showEarlyReturnWarning]);
 
-  // Live visibility/focus tracking while waiting for the user to leave into the ad & return after 5s
+  // Enforce staying inside the opened ad tab for at least 5 seconds before returning
   useEffect(() => {
     if (!waitingMode) return;
 
@@ -381,6 +401,7 @@ export function LuckyWheelPage({
     const handleReturned = () => {
       const p = pendingRef.current;
       if (!p || p.leftAt === null) return;
+      if (Date.now() - p.clickedAt < 300) return;
       const stayedMs = Date.now() - p.leftAt;
       if (stayedMs < REQUIRED_STAY_MS) {
         showEarlyReturnWarning(p.mode, stayedMs);
@@ -425,46 +446,15 @@ export function LuckyWheelPage({
     };
   }, [waitingMode, claimRewardForMode, showEarlyReturnWarning]);
 
-  // Synchronous click handler — NEVER calls stopPropagation/preventDefault so afders.org fires directly on user tap!
-  const handleDirectAdButtonClick = (mode: AdMode) => {
-    if (spinning || claimingMode !== null) return;
-
+  const handleDirectAdClick = (mode: AdMode) => {
     if (mode === 'wheel') {
       setWheelError(null);
       setWheelWarning(null);
       setLastPrize(null);
-      if (status.spinsRemaining <= 0) {
-        setWheelError(
-          ar
-            ? `لقد استخدمت جميع لفّات اليوم (${status.spinsLimit}/${status.spinsLimit}). عد غداً!`
-            : `You used all ${status.spinsLimit} spins for today. Come back tomorrow!`
-        );
-        return;
-      }
     } else {
       setAdError(null);
       setAdWarning(null);
       setAdNotice(null);
-    }
-
-    if (scriptBlocked) {
-      const msg = ar
-        ? 'تم حظر سكربت الإعلان (غالباً بسبب مانع الإعلانات). يرجى إيقاف مانع الإعلانات ثم إعادة تحميل الصفحة.'
-        : 'The ad script was blocked (likely by an ad blocker). Please disable your ad blocker and reload.';
-      if (mode === 'store') setAdError(msg);
-      else setWheelError(msg);
-      return;
-    }
-
-    // Re-attach fresh script element if user already completed a previous click on this mount
-    const currentScript = document.getElementById('sd-afders-reward-script');
-    if (!currentScript) {
-      const s = document.createElement('script');
-      s.id = 'sd-afders-reward-script';
-      s.setAttribute('data-cfasync', 'false');
-      s.src = AD_SCRIPT_SRC;
-      s.async = true;
-      document.body.appendChild(s);
     }
 
     const session = sessionsRef.current[mode];
@@ -481,7 +471,6 @@ export function LuckyWheelPage({
     setWaitingLeft(false);
     setElapsedSec(0);
 
-    // Ensure a fresh session is ready if none existed yet
     if (!session) {
       void ensureSession(mode).then((fresh) => {
         if (fresh && pendingRef.current && pendingRef.current.mode === mode) {
@@ -494,6 +483,8 @@ export function LuckyWheelPage({
   };
 
   const remainingSec = Math.max(0, Math.ceil(REQUIRED_STAY_SECONDS - elapsedSec));
+  const storeDisabled = claimingMode === 'store' || spinning;
+  const wheelDisabled = spinning || claimingMode === 'wheel' || status.spinsRemaining <= 0;
 
   return (
     <div className="mx-auto w-full max-w-4xl min-w-0 space-y-5 overflow-x-clip px-3 py-4 sm:space-y-6 sm:px-6 sm:py-6">
@@ -509,8 +500,8 @@ export function LuckyWheelPage({
             </h1>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               {ar
-                ? 'اضغط على الزر لفتح الإعلان وابقَ 5 ثوانٍ ثم ارجع لجمع النقاط'
-                : 'Tap the button to open the ad, stay 5 seconds, and return for points'}
+                ? 'اضغط للدخول إلى الإعلان وابقَ 5 ثوانٍ ثم ارجع لجمع النقاط'
+                : 'Tap to enter the ad, stay 5 seconds, and return for points'}
             </p>
           </div>
         </div>
@@ -552,12 +543,12 @@ export function LuckyWheelPage({
                 {ar ? 'مكافأة سريعة ومباشرة' : 'Instant Reward'}
               </p>
               <h2 className="mt-0.5 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                {ar ? 'افتح إعلان واربح نقاط' : 'Open Ad & Earn Points'}
+                {ar ? 'شاهد إعلان واحصل على نقطة' : 'Watch Ad & Earn Points'}
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {ar
-                  ? 'اضغط الزر للدخول إلى الإعلان وابقَ 5 ثوانٍ ثم عُد لتحصل على +1 نقطة و +5 XP (بدون حد يومي).'
-                  : 'Tap to enter the ad, stay 5 seconds, and return to get +1 point and +5 XP (unlimited).'}
+                  ? 'اضغط للدخول إلى الإعلان وابقَ داخله 5 ثوانٍ ثم عُد لتحصل فوراً على +1 نقطة و +5 XP (بدون حد يومي).'
+                  : 'Tap to enter the ad, stay 5 seconds, and return to instantly receive +1 point and +5 XP (unlimited).'}
               </p>
             </div>
           </div>
@@ -569,13 +560,13 @@ export function LuckyWheelPage({
         </div>
 
         {adNotice && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-400">
+          <div className="sd-pop-in mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-xs font-extrabold text-emerald-400">
             <Trophy className="h-4 w-4 shrink-0 text-[#F5B942]" />
             <span>{adNotice}</span>
           </div>
         )}
         {adWarning && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/45 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-300">
+          <div className="sd-pop-in mt-4 flex items-start gap-2 rounded-xl border border-amber-500/45 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
             <span>{adWarning}</span>
           </div>
@@ -594,27 +585,40 @@ export function LuckyWheelPage({
                   ? `ابقَ داخل الإعلان... متبقّي ${remainingSec} ثانية ثم ارجع.`
                   : `Stay in the ad... ${remainingSec}s left before returning.`
                 : ar
-                ? 'اضغط مرة أخرى للدخول إلى الإعلان وابقَ داخله 5 ثوانٍ ثم عُد.'
-                : 'Tap again to open the ad and stay inside for 5 seconds before returning.'}
+                ? 'تم فتح الإعلان — ابقَ داخله 5 ثوانٍ ثم عُد لاستلام النقطة.'
+                : 'Ad opened — stay for 5 seconds, then return to claim your point.'}
             </span>
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => handleDirectAdButtonClick('store')}
-          disabled={claimingMode === 'store' || spinning}
-          className="sd-press sd-sheen mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] py-3 text-sm font-extrabold text-[#07101C] shadow-[0_6px_22px_rgba(20,200,165,0.28)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <ExternalLink className="h-5 w-5" />
-          {claimingMode === 'store'
-            ? ar
-              ? 'جاري إضافة النقطة...'
-              : 'Adding point...'
-            : ar
-            ? 'افتح إعلان واربح +1 نقطة'
-            : 'Open Ad (+1 pt & +5 XP)'}
-        </button>
+        {storeDisabled ? (
+          <button
+            type="button"
+            disabled
+            className="mt-4 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] py-3 text-sm font-extrabold text-[#07101C] opacity-45"
+          >
+            <ExternalLink className="h-5 w-5" />
+            {claimingMode === 'store'
+              ? ar
+                ? 'جاري إضافة النقطة...'
+                : 'Adding point...'
+              : ar
+              ? 'افتح إعلان واربح +1 نقطة'
+              : 'Open Ad (+1 pt & +5 XP)'}
+          </button>
+        ) : (
+          <a
+            href={DIRECT_AD_URL}
+            target="_blank"
+            rel="noopener"
+            referrerPolicy="no-referrer-when-downgrade"
+            onClick={() => handleDirectAdClick('store')}
+            className="sd-press sd-sheen mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] py-3 text-sm font-extrabold text-[#07101C] shadow-[0_6px_22px_rgba(20,200,165,0.28)] hover:brightness-105"
+          >
+            <ExternalLink className="h-5 w-5" />
+            <span>{ar ? 'افتح إعلان واربح +1 نقطة' : 'Open Ad (+1 pt & +5 XP)'}</span>
+          </a>
+        )}
       </section>
 
       {/* Section 2: Lucky Wheel */}
@@ -634,7 +638,7 @@ export function LuckyWheelPage({
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {ar
                   ? 'اضغط الزر تحت العجلة للدخول إلى الإعلان وابقَ 5 ثوانٍ ثم عُد لتدور العجلة تلقائياً (1–4 نقاط و +5 XP).'
-                  : 'Tap the button below to open the ad, stay 5 seconds, and return to spin automatically (1–4 pts + 5 XP).'}
+                  : 'Tap below to enter the ad, stay 5 seconds, and return to spin automatically (1–4 pts + 5 XP).'}
               </p>
             </div>
           </div>
@@ -652,7 +656,7 @@ export function LuckyWheelPage({
         <StylizedLuckyWheel rotation={rotation} spinning={spinning} lastPrize={lastPrize} />
 
         {lastPrize !== null && (
-          <div className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-extrabold text-emerald-300">
+          <div className="sd-pop-in mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm font-extrabold text-emerald-300">
             <Trophy className="h-5 w-5 text-[#F5B942]" />
             <span>
               {ar
@@ -663,7 +667,7 @@ export function LuckyWheelPage({
         )}
 
         {wheelWarning && (
-          <div className="mt-4 flex w-full items-start gap-2 rounded-xl border border-amber-500/45 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-300">
+          <div className="sd-pop-in mt-4 flex w-full items-start gap-2 rounded-xl border border-amber-500/45 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-300">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
             <span>{wheelWarning}</span>
           </div>
@@ -684,35 +688,44 @@ export function LuckyWheelPage({
                   ? `ابقَ داخل الإعلان... متبقّي ${remainingSec} ثانية ثم ارجع لتدور العجلة.`
                   : `Stay in the ad... ${remainingSec}s left before returning to spin.`
                 : ar
-                ? 'اضغط مرة أخرى للدخول إلى الإعلان وابقَ داخله 5 ثوانٍ ثم عُد.'
-                : 'Tap again to open the ad and stay inside for 5 seconds before returning.'}
+                ? 'تم فتح الإعلان — ابقَ داخله 5 ثوانٍ ثم عُد لتدور العجلة تلقائياً.'
+                : 'Ad opened — stay for 5 seconds, then return to spin automatically.'}
             </span>
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => handleDirectAdButtonClick('wheel')}
-          disabled={spinning || claimingMode === 'wheel' || status.spinsRemaining <= 0}
-          className="sd-press mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#E59D1A] py-3.5 text-sm font-extrabold text-[#0B1120] shadow-[0_6px_22px_rgba(245,185,66,0.28)] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Disc3 className={`h-5 w-5 ${spinning ? 'animate-spin' : ''}`} />
-          {spinning
-            ? ar
-              ? 'جاري الدوران...'
-              : 'Spinning...'
-            : claimingMode === 'wheel'
-            ? ar
-              ? 'جاري التحقق...'
-              : 'Verifying...'
-            : status.spinsRemaining <= 0
-            ? ar
+        {wheelDisabled ? (
+          <button
+            type="button"
+            disabled
+            className="mt-6 inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#E59D1A] py-3.5 text-sm font-extrabold text-[#0B1120] opacity-45"
+          >
+            <Disc3 className={`h-5 w-5 ${spinning ? 'animate-spin' : ''}`} />
+            {spinning
+              ? ar
+                ? 'جاري الدوران...'
+                : 'Spinning...'
+              : claimingMode === 'wheel'
+              ? ar
+                ? 'جاري التحقق...'
+                : 'Verifying...'
+              : ar
               ? `انتهت لفّات اليوم (${status.spinsLimit}/${status.spinsLimit})`
-              : `Daily Limit Reached (${status.spinsLimit}/${status.spinsLimit})`
-            : ar
-            ? 'افتح إعلان وأدر العجلة'
-            : 'Open Ad & Spin Wheel'}
-        </button>
+              : `Daily Limit Reached (${status.spinsLimit}/${status.spinsLimit})`}
+          </button>
+        ) : (
+          <a
+            href={DIRECT_AD_URL}
+            target="_blank"
+            rel="noopener"
+            referrerPolicy="no-referrer-when-downgrade"
+            onClick={() => handleDirectAdClick('wheel')}
+            className="sd-press mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#E59D1A] py-3.5 text-sm font-extrabold text-[#0B1120] shadow-[0_6px_22px_rgba(245,185,66,0.28)] hover:brightness-105"
+          >
+            <Disc3 className="h-5 w-5" />
+            <span>{ar ? 'افتح إعلان وأدر العجلة' : 'Open Ad & Spin Wheel'}</span>
+          </a>
+        )}
 
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
           <Sparkles className="h-3.5 w-3.5 text-[#14C8A5]" />
@@ -721,6 +734,78 @@ export function LuckyWheelPage({
             : 'Outcome is rolled server-side with CSPRNG (exact 80% chance for 1).'}
         </p>
       </section>
+
+      {/* Celebratory Animated Points Award Popup */}
+      {celebration &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            onClick={() => setCelebration(null)}
+            className="sd-backdrop-in fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="sd-pop-in relative w-full max-w-xs overflow-hidden rounded-[26px] border border-[#F5B942]/50 bg-gradient-to-b from-[#162740] to-[#0A1322] px-6 py-7 text-center text-white shadow-[0_0_50px_rgba(245,185,66,0.28)]"
+            >
+              {/* Confetti burst */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-full overflow-hidden">
+                {CONFETTI_PIECES.map((c, idx) => (
+                  <span
+                    key={idx}
+                    className={`sd-confetti-piece absolute -top-2 rounded-sm ${c.size}`}
+                    style={{
+                      left: c.left,
+                      backgroundColor: c.color,
+                      animationDelay: c.delay,
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* Pulsing badge */}
+              <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
+                <span className="sd-glow-pulse absolute inset-0 rounded-full bg-[#F5B942]/25" />
+                <span className="sd-heart-pop relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#F5B942] to-[#E59D1A] text-[#0B1120] shadow-lg">
+                  {celebration.source === 'wheel' ? (
+                    <Trophy className="h-8 w-8" />
+                  ) : (
+                    <Coins className="h-8 w-8" />
+                  )}
+                </span>
+              </div>
+
+              <p className="relative mt-4 text-xs font-extrabold uppercase tracking-widest text-[#14C8A5]">
+                {celebration.source === 'wheel'
+                  ? ar
+                    ? 'جائزة عجلة الحظ'
+                    : 'Lucky Wheel Prize'
+                  : ar
+                  ? 'مكافأة الإعلان'
+                  : 'Ad Reward Earned'}
+              </p>
+
+              <p className="relative mt-1 font-display text-4xl font-black tracking-tight text-[#F5B942]">
+                +{celebration.points} {ar ? 'نقطة' : celebration.points > 1 ? 'pts' : 'pt'}
+              </p>
+
+              <div className="relative mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#14C8A5]/40 bg-[#14C8A5]/15 px-3 py-1 text-xs font-extrabold text-[#45E6C6]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>+{celebration.xp} XP</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCelebration(null)}
+                className="sd-press relative mt-5 w-full rounded-xl bg-[#14C8A5] py-2.5 text-sm font-extrabold text-[#051318] hover:bg-[#0EA587]"
+              >
+                {ar ? 'رائع!' : 'Awesome!'}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
