@@ -34,6 +34,7 @@ export interface StoredUser {
   referralsCount?: number;
   referralPointsEarned?: number;
   statsUpdatedAt?: number;
+  lastAdClaimAt?: number;
   isSeededLeader?: boolean;
 }
 
@@ -224,7 +225,7 @@ interface SecretsFile {
   encryptionKeyHex: string;
 }
 
-const IS_SERVERLESS = Boolean(
+export const IS_SERVERLESS = Boolean(
   process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY
 );
 const DATA_DIR = IS_SERVERLESS
@@ -320,6 +321,53 @@ export function verifySessionToken(token: string | undefined): string | null {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { uid: string; exp: number };
     if (!parsed.uid || Date.now() > parsed.exp) return null;
     return parsed.uid;
+  } catch {
+    return null;
+  }
+}
+
+export function signAdSessionToken(data: {
+  id: string;
+  uid: string;
+  purpose: 'store' | 'wheel';
+  startedAt: number;
+}): string {
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRETS.sessionSecret).update(`ad:${payload}`).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyAdSessionToken(
+  token: string | undefined
+): { id: string; uid: string; purpose: 'store' | 'wheel'; startedAt: number } | null {
+  if (!token || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac('sha256', SECRETS.sessionSecret).update(`ad:${payload}`).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      id?: string;
+      uid?: string;
+      purpose?: string;
+      startedAt?: number;
+    };
+    if (
+      !parsed.id ||
+      !parsed.uid ||
+      (parsed.purpose !== 'store' && parsed.purpose !== 'wheel') ||
+      typeof parsed.startedAt !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      id: parsed.id,
+      uid: parsed.uid,
+      purpose: parsed.purpose,
+      startedAt: parsed.startedAt,
+    };
   } catch {
     return null;
   }

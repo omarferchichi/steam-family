@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { AuthUser, Lang } from '../types/steamdrop';
 import { ApiError, apiRequest } from '../lib/api';
-import { saveNotificationToFirestore } from '../lib/firebase';
+import { saveNotificationToFirestore, syncUserStatsToFirestore } from '../lib/firebase';
 import { RewardedAdModal } from '../components/RewardedAdModal';
 import {
   StylizedLuckyWheel,
@@ -68,6 +68,7 @@ export function LuckyWheelPage({
   // Shared rewarded ad modal state
   const [adMode, setAdMode] = useState<'wheel' | 'store' | null>(null);
   const [adSessionId, setAdSessionId] = useState<string | null>(null);
+  const [adToken, setAdToken] = useState<string | null>(null);
   const [loadingMode, setLoadingMode] = useState<'wheel' | 'store' | null>(null);
 
   useEffect(() => {
@@ -101,15 +102,24 @@ export function LuckyWheelPage({
 
     setLoadingMode(mode);
     try {
-      const res = await apiRequest<{ sessionId: string }>('/api/ads/session', {
+      const res = await apiRequest<{ sessionId: string; adToken?: string }>('/api/ads/session', {
         method: 'POST',
         body: JSON.stringify({ purpose: mode }),
       });
       setAdSessionId(res.sessionId);
+      setAdToken(res.adToken ?? null);
       setAdMode(mode);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) return;
-      const msg = err instanceof Error ? err.message : ar ? 'تعذّر بدء الإعلان.' : 'Unable to start ad session.';
+      const msg =
+        err instanceof ApiError && err.status === 401
+          ? ar
+            ? 'انتهت الجلسة، يرجى إعادة المحاولة الآن.'
+            : 'Session refreshed — please tap again.'
+          : err instanceof Error
+          ? err.message
+          : ar
+          ? 'تعذّر بدء الإعلان.'
+          : 'Unable to start ad session.';
       if (mode === 'wheel') setWheelError(msg);
       else setAdError(msg);
     } finally {
@@ -120,6 +130,7 @@ export function LuckyWheelPage({
   const handleAdGranted = async () => {
     const mode = adMode;
     const sessionId = adSessionId;
+    const token = adToken;
     if (!mode || !sessionId) return;
     setAdMode(null);
 
@@ -131,7 +142,7 @@ export function LuckyWheelPage({
           user: AuthUser;
         }>('/api/store/claim-ad-reward', {
           method: 'POST',
-          body: JSON.stringify({ sessionId, adGranted: true }),
+          body: JSON.stringify({ sessionId, adToken: token, adGranted: true }),
         });
         onUserUpdated(res.user);
         setStatus((prev) => ({
@@ -153,10 +164,18 @@ export function LuckyWheelPage({
           pointsDelta: res.rewardPts,
         });
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) return;
-        setAdError(err instanceof Error ? err.message : 'Failed to claim reward.');
+        const msg =
+          err instanceof ApiError && err.status === 401
+            ? ar
+              ? 'تعذّر التحقق من الجلسة، حاول مرة أخرى.'
+              : 'Session verification failed — please try again.'
+            : err instanceof Error
+            ? err.message
+            : 'Failed to claim reward.';
+        setAdError(msg);
       } finally {
         setAdSessionId(null);
+        setAdToken(null);
       }
       return;
     }
@@ -173,7 +192,14 @@ export function LuckyWheelPage({
         user: AuthUser;
       }>('/api/wheel/spin', {
         method: 'POST',
-        body: JSON.stringify({ sessionId, adGranted: true }),
+        body: JSON.stringify({ sessionId, adToken: token, adGranted: true }),
+      });
+
+      // Persist updated points & XP to Firestore immediately so nothing is lost on early navigation
+      void syncUserStatsToFirestore(res.user.id, {
+        xp: res.user.xp,
+        level: res.user.level,
+        points: res.user.points,
       });
 
       const matching = WHEEL_SEGMENTS.filter((s) => s.value === res.prize);
@@ -194,6 +220,7 @@ export function LuckyWheelPage({
         }));
         onUserUpdated(res.user);
         setAdSessionId(null);
+        setAdToken(null);
         void saveNotificationToFirestore({
           recipientUid: res.user.id,
           actorUid: res.user.id,
@@ -207,6 +234,7 @@ export function LuckyWheelPage({
     } catch (err) {
       setSpinning(false);
       setAdSessionId(null);
+      setAdToken(null);
       setWheelError(err instanceof Error ? err.message : 'Spin failed.');
     }
   };
@@ -268,12 +296,12 @@ export function LuckyWheelPage({
                 {ar ? 'مكافأة سريعة ومباشرة' : 'Instant Reward'}
               </p>
               <h2 className="mt-0.5 font-display text-lg font-extrabold text-slate-900 dark:text-white">
-                {ar ? 'شاهد إعلان واربح نقاط' : 'Watch Ad & Earn Points'}
+                {ar ? 'افتح إعلان واربح نقاط' : 'Open Ad & Earn Points'}
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {ar
-                  ? 'احصل على +1 نقطة و +5 XP عن كل إعلان فيديو مكتمل (بدون حد يومي).'
-                  : 'Get +1 point and +5 XP per completed video ad (unlimited).'}
+                  ? 'افتح الإعلان وابقَ داخله 5 ثوانٍ ثم عُد لتحصل على +1 نقطة و +5 XP (بدون حد يومي).'
+                  : 'Open the ad, stay 5 seconds, and return to get +1 point and +5 XP (unlimited).'}
               </p>
             </div>
           </div>
@@ -281,7 +309,7 @@ export function LuckyWheelPage({
           <div className="flex items-center gap-1.5 rounded-xl border border-[#14C8A5]/40 bg-[#14C8A5]/10 px-3 py-1.5 text-xs font-extrabold text-[#14C8A5]">
             <Sparkles className="h-3.5 w-3.5" />
             <span>
-              {ar ? 'غير محدود · فيديو' : 'Unlimited · Video'}
+              {ar ? 'غير محدود · إعلانات' : 'Unlimited · Ads'}
             </span>
           </div>
         </div>
@@ -310,8 +338,8 @@ export function LuckyWheelPage({
               ? 'جاري التحضير...'
               : 'Loading ad...'
             : ar
-            ? 'شاهد إعلان واربح +1 نقطة'
-            : 'Watch Ad (+1 pt & +5 XP)'}
+            ? 'افتح إعلان واربح +1 نقطة'
+            : 'Open Ad (+1 pt & +5 XP)'}
         </button>
       </section>
 
@@ -331,8 +359,8 @@ export function LuckyWheelPage({
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {ar
-                  ? 'شاهد إعلان فيديو وأدر العجلة لربح 1–4 نقاط و +5 XP.'
-                  : 'Watch a video ad to spin and win 1–4 points + 5 XP.'}
+                  ? 'افتح إعلاناً وابقَ داخله 5 ثوانٍ ثم عُد لتدوير العجلة وربح 1–4 نقاط و +5 XP.'
+                  : 'Open an ad, stay 5 seconds, and return to spin and win 1–4 points + 5 XP.'}
               </p>
             </div>
           </div>
@@ -386,8 +414,8 @@ export function LuckyWheelPage({
               ? `انتهت لفّات اليوم (${status.spinsLimit}/${status.spinsLimit})`
               : `Daily Limit Reached (${status.spinsLimit}/${status.spinsLimit})`
             : ar
-            ? 'شاهد إعلان وأدر العجلة'
-            : 'Watch Ad & Spin Wheel'}
+            ? 'افتح إعلان وأدر العجلة'
+            : 'Open Ad & Spin Wheel'}
         </button>
 
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -415,6 +443,7 @@ export function LuckyWheelPage({
         onClose={() => {
           setAdMode(null);
           setAdSessionId(null);
+          setAdToken(null);
         }}
       />
     </div>

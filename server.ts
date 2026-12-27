@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import {
+  IS_SERVERLESS,
   getDb,
   saveDb,
   hashPassword,
@@ -12,6 +13,8 @@ import {
   decryptCredential,
   signSessionToken,
   verifySessionToken,
+  signAdSessionToken,
+  verifyAdSessionToken,
   sanitizeUser,
   levelFromXp,
   newId,
@@ -138,19 +141,84 @@ function isSameOriginMutation(req: Request): boolean {
   }
 }
 
-function requireAuth(req: Request, res: Response, next: NextFunction) {
+async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const ctx = getAuthContext(req);
-  if (!ctx) {
-    res.status(401).json({ error: 'Authentication required. Please sign in.' });
+  if (ctx) {
+    const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+    if (ctx.via === 'cookie' && isMutation && !isSameOriginMutation(req)) {
+      res.status(403).json({ error: 'Request origin could not be verified.' });
+      return;
+    }
+    (req as Request & { authUser?: StoredUser }).authUser = ctx.user;
+    next();
     return;
   }
-  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
-  if (ctx.via === 'cookie' && isMutation && !isSameOriginMutation(req)) {
-    res.status(403).json({ error: 'Request origin could not be verified.' });
-    return;
+
+  // Fallback for stateless / cold serverless lambdas: verify X-Firebase-Token (Google RS256 JWT)
+  const fbToken = extractFirebaseHeaderToken(req);
+  if (fbToken) {
+    try {
+      const verified = await verifyFirebaseIdToken(fbToken);
+      if (verified) {
+        const db = getDb();
+        let user = db.users.find(
+          (u) => !u.isSeededLeader && (u.id === verified.uid || u.email.toLowerCase() === verified.email)
+        );
+        if (!user) {
+          const cloudProfile = await fetchVerifiedFirestoreUser(verified.uid, fbToken);
+          const emailPrefix =
+            verified.email.split('@')[0].replace(/[^A-Za-z0-9._-]/g, '').slice(0, 18) || 'user';
+          const { hash, salt } = hashPassword(crypto.randomBytes(24).toString('hex'));
+          let username =
+            cloudProfile?.username && /^[A-Za-z0-9._-]{3,24}$/.test(cloudProfile.username)
+              ? cloudProfile.username
+              : emailPrefix.length >= 3
+              ? emailPrefix
+              : `${emailPrefix}_sd`;
+          if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+            username = `${username.slice(0, 19)}_${crypto.randomBytes(2).toString('hex')}`;
+          }
+          user = {
+            id: verified.uid,
+            email: verified.email,
+            username,
+            displayName: cloudProfile?.displayName || '',
+            avatarUrl: cloudProfile?.avatarUrl || '',
+            avatarFrame: cloudProfile?.avatarFrame || '',
+            bannerUrl: cloudProfile?.bannerUrl || '',
+            bannerStyle: cloudProfile?.bannerStyle || '',
+            passwordHash: hash,
+            salt,
+            xp: cloudProfile?.xp ?? 1,
+            points: cloudProfile?.points ?? 0,
+            plan: cloudProfile?.plan ?? 'free',
+            planUntil: cloudProfile?.planUntil ?? null,
+            role: isOwnerUser({ email: verified.email }) ? 'admin' : 'user',
+            nameColor: cloudProfile?.nameColor || '#E2E8F0',
+            badge: cloudProfile?.badge || '',
+            bio: cloudProfile?.bio || '',
+            createdAt: new Date().toISOString(),
+            disabled: false,
+            unlocksToday: 0,
+            unlocksDate: new Date().toISOString().slice(0, 10),
+          };
+          db.users.push(user);
+          saveDb(db);
+        }
+        if (user.disabled) {
+          res.status(403).json({ error: 'This account has been disabled.' });
+          return;
+        }
+        (req as Request & { authUser?: StoredUser }).authUser = user;
+        next();
+        return;
+      }
+    } catch {
+      // Fall through to 401
+    }
   }
-  (req as Request & { authUser?: StoredUser }).authUser = ctx.user;
-  next();
+
+  res.status(401).json({ error: 'Authentication required. Please sign in.' });
 }
 
 function requireOwner(req: Request, res: Response, next: NextFunction) {
@@ -3352,7 +3420,7 @@ export function buildApp(): express.Express {
 
   // ---------------- GOOGLE REWARDED AD SESSIONS ----------------
   const WHEEL_DAILY_LIMIT = 5;
-  const AD_MIN_ELAPSED_MS = 8_000;
+  const AD_MIN_ELAPSED_MS = 5_000;
 
   function syncDailyCounters(u: StoredUser) {
     const today = new Date().toISOString().slice(0, 10);
@@ -3421,17 +3489,99 @@ export function buildApp(): express.Express {
     }
     saveDb(db);
 
-    res.json({ sessionId: session.id, purpose });
+    const adToken = signAdSessionToken({
+      id: session.id,
+      uid: user.id,
+      purpose,
+      startedAt: session.startedAt,
+    });
+    res.json({ sessionId: session.id, adToken, purpose });
   });
 
-  // Lucky Wheel spin — requires completed Google rewarded ad session
+  function resolveAndConsumeAdSession(
+    db: DatabaseState,
+    user: StoredUser,
+    purpose: 'wheel' | 'store',
+    sessionId: string,
+    adTokenRaw: string,
+    req: Request
+  ): { ok: true } | { ok: false; error: string } {
+    const existing = db.adSessions.find(
+      (s) => s.id === sessionId && s.uid === user.id && s.purpose === purpose
+    );
+    if (existing) {
+      if (existing.consumed) {
+        return { ok: false, error: 'Rewarded ad session has already been claimed.' };
+      }
+      const elapsedMs = Date.now() - existing.startedAt;
+      if (elapsedMs < AD_MIN_ELAPSED_MS) {
+        return {
+          ok: false,
+          error: `Please stay on the ad for 5 seconds (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedMs) / 1000)}s left).`,
+        };
+      }
+      existing.consumed = true;
+      user.lastAdClaimAt = Date.now();
+      return { ok: true };
+    }
+
+    // Check signed token (handles cross-lambda requests when SESSION_SECRET matches)
+    const tokenPayload = verifyAdSessionToken(adTokenRaw);
+    if (tokenPayload && tokenPayload.id === sessionId && tokenPayload.uid === user.id && tokenPayload.purpose === purpose) {
+      const elapsedMs = Date.now() - tokenPayload.startedAt;
+      if (elapsedMs < AD_MIN_ELAPSED_MS) {
+        return {
+          ok: false,
+          error: `Please stay on the ad for 5 seconds (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedMs) / 1000)}s left).`,
+        };
+      }
+      db.adSessions.push({
+        id: sessionId,
+        uid: user.id,
+        purpose,
+        startedAt: tokenPayload.startedAt,
+        consumed: true,
+      });
+      user.lastAdClaimAt = Date.now();
+      return { ok: true };
+    }
+
+    // Stateless serverless cold-lambda fallback: requires verified X-Firebase-Token + cooldown
+    const hasFirebaseProof = Boolean(extractFirebaseHeaderToken(req));
+    if (IS_SERVERLESS && hasFirebaseProof && /^ad-[a-f0-9]{12}$/i.test(sessionId)) {
+      const sinceLastClaim = Date.now() - (user.lastAdClaimAt || 0);
+      if (sinceLastClaim < AD_MIN_ELAPSED_MS) {
+        return {
+          ok: false,
+          error: `Please wait ${Math.ceil((AD_MIN_ELAPSED_MS - sinceLastClaim) / 1000)}s before claiming another ad reward.`,
+        };
+      }
+      db.adSessions.push({
+        id: sessionId,
+        uid: user.id,
+        purpose,
+        startedAt: Date.now() - AD_MIN_ELAPSED_MS,
+        consumed: true,
+      });
+      if (db.adSessions.length > 500) {
+        db.adSessions = db.adSessions.slice(-500);
+      }
+      user.lastAdClaimAt = Date.now();
+      return { ok: true };
+    }
+
+    return { ok: false, error: 'Invalid or already claimed rewarded ad session.' };
+  }
+
+  // Lucky Wheel spin — requires completed rewarded ad session
   // Exact probabilities: 1 = 80%, 2 = 12%, 3 = 5%, 4 = 3%
   app.post('/api/wheel/spin', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const sessionId = String(req.body?.sessionId || '');
+    const adToken = String(req.body?.adToken || '');
     const adGranted = req.body?.adGranted === true;
     if (!adGranted) {
-      res.status(400).json({ error: 'Please finish watching the rewarded ad before spinning.' });
+      res.status(400).json({ error: 'Please complete the 5-second ad view before spinning.' });
       return;
     }
 
@@ -3449,21 +3599,12 @@ export function buildApp(): express.Express {
       return;
     }
 
-    const session = db.adSessions.find(
-      (s) => s.id === sessionId && s.uid === user.id && s.purpose === 'wheel' && !s.consumed
-    );
-    if (!session) {
-      res.status(400).json({ error: 'Invalid or already used rewarded ad session.' });
+    const check = resolveAndConsumeAdSession(db, user, 'wheel', sessionId, adToken, req);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
       return;
     }
 
-    const elapsedWheelMs = Date.now() - session.startedAt;
-    if (elapsedWheelMs < AD_MIN_ELAPSED_MS) {
-      res.status(400).json({ error: `Please finish watching the ad (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedWheelMs) / 1000)}s left).` });
-      return;
-    }
-
-    session.consumed = true;
     user.spinsToday = (user.spinsToday ?? 0) + 1;
 
     // CSPRNG roll: 0..99
@@ -3500,6 +3641,7 @@ export function buildApp(): express.Express {
   app.post('/api/store/claim-ad-reward', requireAuth, async (req, res) => {
     const authUser = (req as Request & { authUser: StoredUser }).authUser;
     const sessionId = String(req.body?.sessionId || '');
+    const adToken = String(req.body?.adToken || '');
     const adGranted = req.body?.adGranted === true;
     if (!adGranted) {
       res.status(400).json({ error: 'Ad reward was not completed yet.' });
@@ -3515,21 +3657,12 @@ export function buildApp(): express.Express {
     await syncUserFromFirestoreIfPossible(user, req);
     syncDailyCounters(user);
 
-    const session = db.adSessions.find(
-      (s) => s.id === sessionId && s.uid === user.id && s.purpose === 'store' && !s.consumed
-    );
-    if (!session) {
-      res.status(400).json({ error: 'Invalid or already claimed rewarded ad session.' });
+    const check = resolveAndConsumeAdSession(db, user, 'store', sessionId, adToken, req);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
       return;
     }
 
-    const elapsedStoreMs = Date.now() - session.startedAt;
-    if (elapsedStoreMs < AD_MIN_ELAPSED_MS) {
-      res.status(400).json({ error: `Please finish watching the ad (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedStoreMs) / 1000)}s left).` });
-      return;
-    }
-
-    session.consumed = true;
     user.storeAdsToday = (user.storeAdsToday ?? 0) + 1;
     // Unlimited rewarded ad claim (+1 pt, +5 XP)
     const rewardPts = 1;

@@ -103,6 +103,34 @@ function verifySessionToken(token) {
     return null;
   }
 }
+function signAdSessionToken(data) {
+  const payload = Buffer.from(JSON.stringify(data)).toString("base64url");
+  const sig = crypto.createHmac("sha256", SECRETS.sessionSecret).update(`ad:${payload}`).digest("base64url");
+  return `${payload}.${sig}`;
+}
+function verifyAdSessionToken(token) {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac("sha256", SECRETS.sessionSecret).update(`ad:${payload}`).digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!parsed.id || !parsed.uid || parsed.purpose !== "store" && parsed.purpose !== "wheel" || typeof parsed.startedAt !== "number") {
+      return null;
+    }
+    return {
+      id: parsed.id,
+      uid: parsed.uid,
+      purpose: parsed.purpose,
+      startedAt: parsed.startedAt
+    };
+  } catch {
+    return null;
+  }
+}
 function levelFromXp(xp) {
   return Math.max(1, Math.floor(xp / 100) + 1);
 }
@@ -994,19 +1022,74 @@ function isSameOriginMutation(req) {
     return false;
   }
 }
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const ctx = getAuthContext(req);
-  if (!ctx) {
-    res.status(401).json({ error: "Authentication required. Please sign in." });
+  if (ctx) {
+    const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase());
+    if (ctx.via === "cookie" && isMutation && !isSameOriginMutation(req)) {
+      res.status(403).json({ error: "Request origin could not be verified." });
+      return;
+    }
+    req.authUser = ctx.user;
+    next();
     return;
   }
-  const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(req.method.toUpperCase());
-  if (ctx.via === "cookie" && isMutation && !isSameOriginMutation(req)) {
-    res.status(403).json({ error: "Request origin could not be verified." });
-    return;
+  const fbToken = extractFirebaseHeaderToken(req);
+  if (fbToken) {
+    try {
+      const verified = await verifyFirebaseIdToken(fbToken);
+      if (verified) {
+        const db = getDb();
+        let user = db.users.find(
+          (u) => !u.isSeededLeader && (u.id === verified.uid || u.email.toLowerCase() === verified.email)
+        );
+        if (!user) {
+          const cloudProfile = await fetchVerifiedFirestoreUser(verified.uid, fbToken);
+          const emailPrefix = verified.email.split("@")[0].replace(/[^A-Za-z0-9._-]/g, "").slice(0, 18) || "user";
+          const { hash, salt } = hashPassword(crypto4.randomBytes(24).toString("hex"));
+          let username = cloudProfile?.username && /^[A-Za-z0-9._-]{3,24}$/.test(cloudProfile.username) ? cloudProfile.username : emailPrefix.length >= 3 ? emailPrefix : `${emailPrefix}_sd`;
+          if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+            username = `${username.slice(0, 19)}_${crypto4.randomBytes(2).toString("hex")}`;
+          }
+          user = {
+            id: verified.uid,
+            email: verified.email,
+            username,
+            displayName: cloudProfile?.displayName || "",
+            avatarUrl: cloudProfile?.avatarUrl || "",
+            avatarFrame: cloudProfile?.avatarFrame || "",
+            bannerUrl: cloudProfile?.bannerUrl || "",
+            bannerStyle: cloudProfile?.bannerStyle || "",
+            passwordHash: hash,
+            salt,
+            xp: cloudProfile?.xp ?? 1,
+            points: cloudProfile?.points ?? 0,
+            plan: cloudProfile?.plan ?? "free",
+            planUntil: cloudProfile?.planUntil ?? null,
+            role: isOwnerUser({ email: verified.email }) ? "admin" : "user",
+            nameColor: cloudProfile?.nameColor || "#E2E8F0",
+            badge: cloudProfile?.badge || "",
+            bio: cloudProfile?.bio || "",
+            createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+            disabled: false,
+            unlocksToday: 0,
+            unlocksDate: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)
+          };
+          db.users.push(user);
+          saveDb(db);
+        }
+        if (user.disabled) {
+          res.status(403).json({ error: "This account has been disabled." });
+          return;
+        }
+        req.authUser = user;
+        next();
+        return;
+      }
+    } catch {
+    }
   }
-  req.authUser = ctx.user;
-  next();
+  res.status(401).json({ error: "Authentication required. Please sign in." });
 }
 function requireOwner(req, res, next) {
   requireAuth(req, res, () => {
@@ -3814,7 +3897,7 @@ ${urls.map(
     res.json({ uploadsCount, totalLikes, totalSales, uploads });
   });
   const WHEEL_DAILY_LIMIT = 5;
-  const AD_MIN_ELAPSED_MS = 8e3;
+  const AD_MIN_ELAPSED_MS = 5e3;
   function syncDailyCounters(u) {
     const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
     if (u.spinsDate !== today) {
@@ -3875,14 +3958,83 @@ ${urls.map(
       db.adSessions = db.adSessions.slice(-500);
     }
     saveDb(db);
-    res.json({ sessionId: session.id, purpose });
+    const adToken = signAdSessionToken({
+      id: session.id,
+      uid: user.id,
+      purpose,
+      startedAt: session.startedAt
+    });
+    res.json({ sessionId: session.id, adToken, purpose });
   });
+  function resolveAndConsumeAdSession(db, user, purpose, sessionId, adTokenRaw, req) {
+    const existing = db.adSessions.find(
+      (s) => s.id === sessionId && s.uid === user.id && s.purpose === purpose
+    );
+    if (existing) {
+      if (existing.consumed) {
+        return { ok: false, error: "Rewarded ad session has already been claimed." };
+      }
+      const elapsedMs = Date.now() - existing.startedAt;
+      if (elapsedMs < AD_MIN_ELAPSED_MS) {
+        return {
+          ok: false,
+          error: `Please stay on the ad for 5 seconds (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedMs) / 1e3)}s left).`
+        };
+      }
+      existing.consumed = true;
+      user.lastAdClaimAt = Date.now();
+      return { ok: true };
+    }
+    const tokenPayload = verifyAdSessionToken(adTokenRaw);
+    if (tokenPayload && tokenPayload.id === sessionId && tokenPayload.uid === user.id && tokenPayload.purpose === purpose) {
+      const elapsedMs = Date.now() - tokenPayload.startedAt;
+      if (elapsedMs < AD_MIN_ELAPSED_MS) {
+        return {
+          ok: false,
+          error: `Please stay on the ad for 5 seconds (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedMs) / 1e3)}s left).`
+        };
+      }
+      db.adSessions.push({
+        id: sessionId,
+        uid: user.id,
+        purpose,
+        startedAt: tokenPayload.startedAt,
+        consumed: true
+      });
+      user.lastAdClaimAt = Date.now();
+      return { ok: true };
+    }
+    const hasFirebaseProof = Boolean(extractFirebaseHeaderToken(req));
+    if (IS_SERVERLESS && hasFirebaseProof && /^ad-[a-f0-9]{12}$/i.test(sessionId)) {
+      const sinceLastClaim = Date.now() - (user.lastAdClaimAt || 0);
+      if (sinceLastClaim < AD_MIN_ELAPSED_MS) {
+        return {
+          ok: false,
+          error: `Please wait ${Math.ceil((AD_MIN_ELAPSED_MS - sinceLastClaim) / 1e3)}s before claiming another ad reward.`
+        };
+      }
+      db.adSessions.push({
+        id: sessionId,
+        uid: user.id,
+        purpose,
+        startedAt: Date.now() - AD_MIN_ELAPSED_MS,
+        consumed: true
+      });
+      if (db.adSessions.length > 500) {
+        db.adSessions = db.adSessions.slice(-500);
+      }
+      user.lastAdClaimAt = Date.now();
+      return { ok: true };
+    }
+    return { ok: false, error: "Invalid or already claimed rewarded ad session." };
+  }
   app2.post("/api/wheel/spin", requireAuth, async (req, res) => {
     const authUser = req.authUser;
     const sessionId = String(req.body?.sessionId || "");
+    const adToken = String(req.body?.adToken || "");
     const adGranted = req.body?.adGranted === true;
     if (!adGranted) {
-      res.status(400).json({ error: "Please finish watching the rewarded ad before spinning." });
+      res.status(400).json({ error: "Please complete the 5-second ad view before spinning." });
       return;
     }
     const db = getDb();
@@ -3897,19 +4049,11 @@ ${urls.map(
       res.status(429).json({ error: `Daily limit reached (${WHEEL_DAILY_LIMIT}/${WHEEL_DAILY_LIMIT} spins).` });
       return;
     }
-    const session = db.adSessions.find(
-      (s) => s.id === sessionId && s.uid === user.id && s.purpose === "wheel" && !s.consumed
-    );
-    if (!session) {
-      res.status(400).json({ error: "Invalid or already used rewarded ad session." });
+    const check = resolveAndConsumeAdSession(db, user, "wheel", sessionId, adToken, req);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
       return;
     }
-    const elapsedWheelMs = Date.now() - session.startedAt;
-    if (elapsedWheelMs < AD_MIN_ELAPSED_MS) {
-      res.status(400).json({ error: `Please finish watching the ad (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedWheelMs) / 1e3)}s left).` });
-      return;
-    }
-    session.consumed = true;
     user.spinsToday = (user.spinsToday ?? 0) + 1;
     const roll = crypto4.randomInt(100);
     let prize = 1;
@@ -3940,6 +4084,7 @@ ${urls.map(
   app2.post("/api/store/claim-ad-reward", requireAuth, async (req, res) => {
     const authUser = req.authUser;
     const sessionId = String(req.body?.sessionId || "");
+    const adToken = String(req.body?.adToken || "");
     const adGranted = req.body?.adGranted === true;
     if (!adGranted) {
       res.status(400).json({ error: "Ad reward was not completed yet." });
@@ -3953,19 +4098,11 @@ ${urls.map(
     }
     await syncUserFromFirestoreIfPossible(user, req);
     syncDailyCounters(user);
-    const session = db.adSessions.find(
-      (s) => s.id === sessionId && s.uid === user.id && s.purpose === "store" && !s.consumed
-    );
-    if (!session) {
-      res.status(400).json({ error: "Invalid or already claimed rewarded ad session." });
+    const check = resolveAndConsumeAdSession(db, user, "store", sessionId, adToken, req);
+    if (!check.ok) {
+      res.status(400).json({ error: check.error });
       return;
     }
-    const elapsedStoreMs = Date.now() - session.startedAt;
-    if (elapsedStoreMs < AD_MIN_ELAPSED_MS) {
-      res.status(400).json({ error: `Please finish watching the ad (${Math.ceil((AD_MIN_ELAPSED_MS - elapsedStoreMs) / 1e3)}s left).` });
-      return;
-    }
-    session.consumed = true;
     user.storeAdsToday = (user.storeAdsToday ?? 0) + 1;
     const rewardPts = 1;
     user.points += rewardPts;
