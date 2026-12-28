@@ -21,7 +21,6 @@ import { isOwnerEmail, type CloudAppConfig } from '../lib/firebase';
 import { ProfileBadgeIcon, ProfileBanner, UserAvatar, getNameTextClass, getNameTextStyle } from '../lib/nameStyles';
 import { GamingTile } from '../components/GamingTile';
 import { Pagination } from '../components/Pagination';
-import { OKX_PROMO_STORAGE_KEY, SiteNewsCard, SiteNewsModal } from '../components/SiteNewsPromo';
 import { AnimatedNumber, DropCardSkeleton, ScrollReveal } from '../components/MotionPrimitives';
 
 const DROPS_PER_PAGE = 12;
@@ -68,35 +67,10 @@ export function HomePage({
   const [activeQuery, setActiveQuery] = useState(initialQuery.trim());
   const [filter, setFilter] = useState<'all' | 'free' | 'points' | 'vip'>('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [promoOpen, setPromoOpen] = useState(false);
   const resultsRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const isBrowse = mode === 'browse';
-
-  const promoEnabled = promoConfig?.promoEnabled !== false;
-  const promoShowPopup = promoConfig?.promoShowPopup !== false;
-
-  useEffect(() => {
-    if (isBrowse || !promoEnabled || !promoShowPopup) return;
-    try {
-      if (window.sessionStorage.getItem(OKX_PROMO_STORAGE_KEY) === '1') return;
-    } catch {
-      // ignore storage errors
-    }
-    const timer = window.setTimeout(() => {
-      setPromoOpen(true);
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [isBrowse, promoEnabled, promoShowPopup]);
-
-  const handleClosePromo = () => {
-    setPromoOpen(false);
-    try {
-      window.sessionStorage.setItem(OKX_PROMO_STORAGE_KEY, '1');
-    } catch {
-      // ignore storage errors
-    }
-  };
+  void promoConfig;
 
   const isAdmin = isOwnerEmail(user.email);
   const xpInLevel = user.xp % 100;
@@ -599,13 +573,6 @@ export function HomePage({
         </div>
       )}
 
-      {/* 4. Featured Site News */}
-      {!isBrowse && !activeQuery && promoEnabled && (
-        <ScrollReveal>
-          <SiteNewsCard onOpenModal={() => setPromoOpen(true)} config={promoConfig} />
-        </ScrollReveal>
-      )}
-
       {/* 5. Latest Accounts Feed */}
       <ScrollReveal>
         <section ref={resultsRef} className="scroll-mt-20 space-y-4">
@@ -775,8 +742,6 @@ export function HomePage({
           )}
         </section>
       </ScrollReveal>
-
-      <SiteNewsModal open={promoOpen} onClose={handleClosePromo} config={promoConfig} />
     </div>
   );
 }
