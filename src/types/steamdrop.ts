@@ -14,6 +14,7 @@ export type AppPage =
   | 'edit-profile'
   | 'messages'
   | 'notifications'
+  | 'invite'
   | 'owner-codes'
   | 'admin';
 
@@ -330,4 +331,80 @@ export interface NotificationItem {
   dropId?: string;
   itemTitle?: string;
   source?: 'cloud_notif' | 'cloud_order' | 'server';
+}
+
+export type ReferralQualificationStatus = 'pending_return' | 'qualified' | 'rejected';
+
+export interface ReferralRecordItem {
+  id: string;
+  inviterUid: string;
+  inviterName?: string;
+  inviteeUid?: string;
+  inviteeName: string;
+  rewardPts: number;
+  status: ReferralQualificationStatus;
+  signupDayUtc?: string;
+  qualifiedDayUtc?: string | null;
+  qualifiedAt?: string | null;
+  rejectReason?: string | null;
+  createdAt: string;
+}
+
+export type ReferralPayoutStatus = 'pending' | 'paid' | 'rejected';
+
+export interface ReferralPayoutItem {
+  id: string;
+  inviterUid: string;
+  inviterName: string;
+  inviterEmail?: string;
+  cycleNumber: number;
+  amountUsd: number;
+  qualifiedCount: number;
+  status: ReferralPayoutStatus;
+  payoutMethod?: string;
+  rejectReason?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+}
+
+export interface ReferralProgramStatus {
+  referralCode: string;
+  shareUrl: string;
+  referralsCount: number;
+  referralPointsEarned: number;
+  inviterRewardPts: number;
+  inviterRewardXp: number;
+  inviteeRewardPts: number;
+  inviteeRewardXp: number;
+  referredByName: string | null;
+  canClaimCode: boolean;
+  // $2 per 1000 qualified referrals
+  targetCount: number;
+  rewardUsd: number;
+  qualifiedInCycle: number;
+  pendingReturnCount: number;
+  rejectedCount: number;
+  totalQualified: number;
+  cyclesCompleted: number;
+  pendingBalanceUsd: number;
+  paidBalanceUsd: number;
+  payoutMethod: string;
+  recentReferrals: ReferralRecordItem[];
+  payouts: ReferralPayoutItem[];
+  user?: AuthUser;
+}
+
+export interface AdminReferralOverview {
+  payouts: ReferralPayoutItem[];
+  referrals: ReferralRecordItem[];
+  summary: {
+    totalReferrals: number;
+    pendingReturnCount: number;
+    qualifiedCount: number;
+    rejectedCount: number;
+    pendingPayoutsCount: number;
+    pendingBalanceUsd: number;
+    paidBalanceUsd: number;
+  };
 }

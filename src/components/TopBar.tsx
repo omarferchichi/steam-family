@@ -24,6 +24,7 @@ import {
   Download,
   MessageSquare,
   HelpCircle,
+  UserPlus,
 } from 'lucide-react';
 import { AppPage, AuthUser, Lang } from '../types/steamdrop';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -85,6 +86,7 @@ export function TopBar({
     { id: 'store', label: t.store, icon: <ShoppingBag className="h-4 w-4" strokeWidth={1.75} /> },
     { id: 'leaderboard', label: t.leaderboard, icon: <Trophy className="h-4 w-4" strokeWidth={1.75} /> },
     { id: 'giveaways', label: t.giveaways, icon: <Gift className="h-4 w-4" strokeWidth={1.75} /> },
+    { id: 'invite', label: lang === 'ar' ? 'ادعُ واكسب 5$' : 'Invite & Earn $5', icon: <UserPlus className="h-4 w-4" strokeWidth={1.75} /> },
     { id: 'premium', label: t.premium, icon: <Crown className="h-4 w-4" strokeWidth={1.75} /> },
     ...(isOwnerEmail(user.email)
       ? [

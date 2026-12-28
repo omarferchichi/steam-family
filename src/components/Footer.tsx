@@ -77,6 +77,13 @@ export function Footer({ onNavigate }: { onNavigate: (page: AppPage) => void }) 
               >
                 Leaderboard
               </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('invite')}
+                className="transition-colors hover:text-[#F5B731]"
+              >
+                Invite &amp; Earn ($5)
+              </button>
             </div>
           </div>
 

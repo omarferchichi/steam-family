@@ -291,16 +291,57 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'inviterUid', 'inviteeUid', 'referralCode', 'inviteeName',
-          'inviterRewardPts', 'inviteeRewardPts', 'createdAt'
+          'inviterRewardPts', 'inviteeRewardPts', 'status', 'signupDayUtc',
+          'qualifiedDayUtc', 'qualifiedAt', 'emailHash', 'deviceHash',
+          'rejectReason', 'createdAt'
         ])
         && isValidId(data.inviterUid)
         && isValidId(data.inviteeUid)
         && data.inviterUid != data.inviteeUid
         && data.referralCode is string && data.referralCode.size() >= 3 && data.referralCode.size() <= 32
         && data.inviteeName is string && data.inviteeName.size() >= 1 && data.inviteeName.size() <= 32
-        && data.inviterRewardPts == 15
-        && data.inviteeRewardPts == 10
+        && data.inviterRewardPts in [0, 15]
+        && data.inviteeRewardPts in [0, 10]
+        && (!('status' in data) || data.status in ['pending_return', 'qualified', 'rejected'])
+        && (!('signupDayUtc' in data) || (data.signupDayUtc is string && data.signupDayUtc.size() == 10))
+        && (!('qualifiedDayUtc' in data) || data.qualifiedDayUtc == null || (data.qualifiedDayUtc is string && data.qualifiedDayUtc.size() == 10))
+        && (!('qualifiedAt' in data) || data.qualifiedAt == null || data.qualifiedAt is timestamp)
+        && (!('emailHash' in data) || (data.emailHash is string && data.emailHash.size() <= 64))
+        && (!('deviceHash' in data) || (data.deviceHash is string && data.deviceHash.size() <= 64))
+        && (!('rejectReason' in data) || data.rejectReason == null || (data.rejectReason is string && data.rejectReason.size() <= 240))
         && data.createdAt is timestamp;
+    }
+
+    function isValidReferralPayout(data) {
+      return data.keys().hasAll([
+          'inviterUid', 'inviterName', 'cycleNumber', 'amountUsd',
+          'qualifiedCount', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'inviterUid', 'inviterName', 'inviterEmail', 'cycleNumber',
+          'amountUsd', 'qualifiedCount', 'status', 'payoutMethod',
+          'rejectReason', 'createdAt', 'reviewedAt', 'reviewedBy'
+        ])
+        && isValidId(data.inviterUid)
+        && data.inviterName is string && data.inviterName.size() >= 1 && data.inviterName.size() <= 40
+        && (!('inviterEmail' in data) || (data.inviterEmail is string && data.inviterEmail.size() <= 254))
+        && data.cycleNumber is number && data.cycleNumber >= 1 && data.cycleNumber <= 100000
+        && data.amountUsd == 5
+        && data.qualifiedCount == 1000
+        && data.status in ['pending', 'paid', 'rejected']
+        && (!('payoutMethod' in data) || (data.payoutMethod is string && data.payoutMethod.size() <= 160))
+        && (!('rejectReason' in data) || data.rejectReason == null || (data.rejectReason is string && data.rejectReason.size() <= 240))
+        && data.createdAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt == null || data.reviewedAt is timestamp)
+        && (!('reviewedBy' in data) || data.reviewedBy == null || (data.reviewedBy is string && data.reviewedBy.size() <= 254));
+    }
+
+    function isValidReferralSettings(data) {
+      return data.keys().hasAll(['uid', 'payoutMethod', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'payoutMethod', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.payoutMethod is string && data.payoutMethod.size() <= 160
+        && data.updatedAt is timestamp;
     }
 
     function isValidNotification(data) {
@@ -1075,7 +1116,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(reportId);
     }
 
-    // Referrals: immutable one-time attribution created by verified invitee
+    // Referrals: one-time attribution created by verified invitee, qualified only after 12h+ return
     match /referrals/{inviteeUid} {
       allow get: if isSignedIn() && isValidId(inviteeUid) && (
         isOwner(inviteeUid) || existing().inviterUid == request.auth.uid || isAdmin()
@@ -1088,10 +1129,95 @@ service cloud.firestore {
         && isOwner(inviteeUid)
         && isValidReferral(incoming())
         && incoming().inviteeUid == inviteeUid
+        && (!('status' in incoming()) || incoming().status in ['pending_return', 'rejected'])
         && incoming().createdAt == request.time
         && !exists(/databases/$(database)/documents/referrals/$(inviteeUid));
-      allow update: if false;
+      allow update: if isSignedIn()
+        && isValidId(inviteeUid)
+        && isValidReferral(incoming())
+        && incoming().inviterUid == existing().inviterUid
+        && incoming().inviteeUid == existing().inviteeUid
+        && incoming().referralCode == existing().referralCode
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isVerified()
+            && isOwner(inviteeUid)
+            && (!('status' in existing()) || existing().status == 'pending_return')
+            && incoming().status == 'qualified'
+            && incoming().qualifiedAt == request.time
+            && incoming().qualifiedDayUtc is string
+            && incoming().qualifiedDayUtc.size() == 10
+            && request.time >= existing().createdAt + duration.value(12, 'h')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'qualifiedAt', 'qualifiedDayUtc'])
+          ) ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectReason'])
+          )
+        );
       allow delete: if isAdmin() && isValidId(inviteeUid);
+    }
+
+    // Referral $5.00 payout requests (inviter creates pending, owner admin reviews)
+    match /referralPayouts/{payoutId} {
+      allow get: if isSignedIn() && isValidId(payoutId) && (
+        existing().inviterUid == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().inviterUid == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified()
+        && isValidId(payoutId)
+        && isValidReferralPayout(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().inviterUid == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().amountUsd == 5
+            && incoming().qualifiedCount == 1000
+          ) || isAdmin()
+        );
+      allow update: if isSignedIn()
+        && isValidId(payoutId)
+        && isValidReferralPayout(incoming())
+        && incoming().inviterUid == existing().inviterUid
+        && incoming().cycleNumber == existing().cycleNumber
+        && incoming().amountUsd == existing().amountUsd
+        && incoming().qualifiedCount == existing().qualifiedCount
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectReason', 'reviewedAt', 'reviewedBy'])
+          ) ||
+          (
+            isOwner(existing().inviterUid)
+            && existing().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['payoutMethod'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(payoutId);
+    }
+
+    // Private referral payout contact preferences (owner or admin only)
+    match /referralSettings/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidReferralSettings(incoming())
+        && incoming().uid == uid
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(uid)
+        && isOwner(uid)
+        && isValidReferralSettings(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid);
     }
 
     // Global community group chat (signed-in members read, verified & non-sanctioned create, author edit/delete, admin pin/delete)

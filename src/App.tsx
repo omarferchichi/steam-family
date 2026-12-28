@@ -14,9 +14,11 @@ import {
   loadDropsFromFirestore,
   loadDropSecretsForAdmin,
   loadFirestoreUserProfile,
+  loadMyReferralFromFirestore,
   loadPublicProfileById,
   loadTotalMembersCountFromFirestore,
   loadUnreadNotificationsCountFromFirestore,
+  qualifyReferralInFirestore,
   recordReferralInFirestore,
   recordReferralNotificationInFirestore,
   recordUserLoginTimestamp,
@@ -50,13 +52,14 @@ const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ de
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
 const OwnerCodesPage = lazy(() => import('./pages/OwnerCodesPage').then((m) => ({ default: m.OwnerCodesPage })));
 const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage').then((m) => ({ default: m.AdminPanelPage })));
+const InviteEarnPage = lazy(() => import('./pages/InviteEarnPage').then((m) => ({ default: m.InviteEarnPage })));
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-const VALID_URL_PAGES: AppPage[] = ['home', 'browse', 'store', 'wheel', 'giveaways', 'leaderboard'];
+const VALID_URL_PAGES: AppPage[] = ['home', 'browse', 'store', 'wheel', 'giveaways', 'leaderboard', 'invite'];
 
 export default function App() {
   const [lang, setLang] = useState<Lang>('en');
@@ -155,6 +158,7 @@ export default function App() {
       'edit-profile': 'Edit Profile — Steam Family',
       messages: 'Messages — Steam Family',
       notifications: 'Notifications — Steam Family',
+      invite: 'Invite & Earn $5 — Steam Family',
       'owner-codes': 'Code Generator — Steam Family',
       admin: 'Admin Panel — Steam Family',
     };
@@ -278,6 +282,11 @@ export default function App() {
         inviterUid: string;
         inviterName: string;
         referralCode: string;
+        status?: 'pending_return' | 'rejected';
+        signupDayUtc?: string;
+        emailHash?: string;
+        deviceHash?: string;
+        rejectReason?: string | null;
         ptsEarned: number;
         xpEarned: number;
       };
@@ -304,32 +313,84 @@ export default function App() {
       } catch {
         // ignore storage errors
       }
+      const isRejected = d.referralReward.status === 'rejected';
       await recordReferralInFirestore({
         inviterUid: d.referralReward.inviterUid,
         inviteeUid: d.user.id,
         referralCode: d.referralReward.referralCode,
         inviteeName: d.user.displayName || d.user.username,
+        status: d.referralReward.status,
+        signupDayUtc: d.referralReward.signupDayUtc,
+        emailHash: d.referralReward.emailHash,
+        deviceHash: d.referralReward.deviceHash,
+        rejectReason: d.referralReward.rejectReason,
       }).catch(() => {});
-      await recordReferralNotificationInFirestore({
-        inviterUid: d.referralReward.inviterUid,
-        inviterName: d.referralReward.inviterName,
-        inviteeUid: d.user.id,
-        inviteeName: d.user.displayName || d.user.username,
-        inviterPts: 15,
-        inviteePts: d.referralReward.ptsEarned,
-      }).catch(() => {});
-      await syncUserStatsToFirestore(d.user.id, {
-        xp: d.user.xp,
-        level: d.user.level,
-        points: d.user.points,
-      }).catch(() => {});
-      setEarnNotice(
-        lang === 'ar'
-          ? `مبروك! ربحت +${d.referralReward.ptsEarned} نقطة و +${d.referralReward.xpEarned} XP من دعوة ${d.referralReward.inviterName}!`
-          : `Welcome Bonus! You earned +${d.referralReward.ptsEarned} pts & +${d.referralReward.xpEarned} XP from ${d.referralReward.inviterName}'s invite!`
-      );
+      if (!isRejected && d.referralReward.ptsEarned > 0) {
+        await recordReferralNotificationInFirestore({
+          inviterUid: d.referralReward.inviterUid,
+          inviterName: d.referralReward.inviterName,
+          inviteeUid: d.user.id,
+          inviteeName: d.user.displayName || d.user.username,
+          inviterPts: 15,
+          inviteePts: d.referralReward.ptsEarned,
+        }).catch(() => {});
+        await syncUserStatsToFirestore(d.user.id, {
+          xp: d.user.xp,
+          level: d.user.level,
+          points: d.user.points,
+        }).catch(() => {});
+        setEarnNotice(
+          lang === 'ar'
+            ? `مبروك! ربحت +${d.referralReward.ptsEarned} نقطة و +${d.referralReward.xpEarned} XP من دعوة ${d.referralReward.inviterName}!`
+            : `Welcome Bonus! You earned +${d.referralReward.ptsEarned} pts & +${d.referralReward.xpEarned} XP from ${d.referralReward.inviterName}'s invite!`
+        );
+      }
     }
-    const useServerReferral = Boolean(d.referralReward);
+    // Silent once-per-UTC-day server check for day-2 referral qualification
+    if (fbUser.emailVerified) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const returnFlagKey = `sd_ref_checked_${d.user.id}`;
+      let alreadyCheckedToday = false;
+      try {
+        alreadyCheckedToday = window.localStorage.getItem(returnFlagKey) === todayKey;
+      } catch {
+        alreadyCheckedToday = false;
+      }
+      if (!alreadyCheckedToday) {
+        void (async () => {
+          try {
+            const fsRef = await loadMyReferralFromFirestore(d.user.id).catch(() => null);
+            const checkRes = await apiRequest<{
+              qualified?: boolean;
+              alreadyQualified?: boolean;
+              reason?: string;
+              qualifiedDayUtc?: string;
+            }>('/api/referrals/check-return', {
+              method: 'POST',
+              body: JSON.stringify(fsRef ? { firestoreReferral: { inviterUid: fsRef.inviterUid } } : {}),
+            });
+            if (checkRes.qualified && checkRes.qualifiedDayUtc) {
+              await qualifyReferralInFirestore(d.user.id, checkRes.qualifiedDayUtc).catch(() => {});
+            }
+            if (
+              checkRes.qualified ||
+              checkRes.alreadyQualified ||
+              checkRes.reason === 'no_referral' ||
+              checkRes.reason === 'rejected'
+            ) {
+              try {
+                window.localStorage.setItem(returnFlagKey, todayKey);
+              } catch {
+                // ignore storage errors
+              }
+            }
+          } catch {
+            // silent background check
+          }
+        })();
+      }
+    }
+    const useServerReferral = Boolean(d.referralReward && d.referralReward.status !== 'rejected');
     const cloudAuthoritative = useServerReferral ? null : fsProfile || pubProfile;
     const rawLevel = cloudAuthoritative
       ? Math.max(1, Number(cloudAuthoritative.level) || 1)
@@ -995,6 +1056,14 @@ export default function App() {
               setMentionAdminInGroup(true);
               navigate('messages');
             }}
+          />
+        )}
+        {page === 'invite' && (
+          <InviteEarnPage
+            lang={lang}
+            user={user}
+            onBack={() => navigate('home')}
+            onUserUpdated={handleUserUpdated}
           />
         )}
         {page === 'owner-codes' && isOwnerEmail(user.email) && (

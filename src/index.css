@@ -689,6 +689,98 @@ html:not(.dark) .sd-shimmer {
   animation: sd-frame-flicker 2.6s ease-in-out infinite;
 }
 
+/* Rich Invite & Earn Banner — animated dark-navy tech glow, color-shifting border & golden sparkles */
+@keyframes sd-invite-border-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes sd-invite-bg-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes sd-invite-sweep {
+  0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+  18% { opacity: 0.9; }
+  48%, 100% { transform: translateX(260%) skewX(-22deg); opacity: 0; }
+}
+@keyframes sd-invite-coin-float {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-5px) rotate(1.5deg); }
+}
+@keyframes sd-invite-sparkle {
+  0%, 100% { opacity: 0.28; transform: scale(0.75) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.2) rotate(18deg); }
+}
+@keyframes sd-invite-node-pulse {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+@keyframes sd-invite-cta-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 18px rgba(56, 189, 248, 0.45),
+      0 0 34px rgba(14, 165, 233, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 0 24px rgba(56, 189, 248, 0.78),
+      0 0 42px rgba(245, 183, 49, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+}
+
+.sd-invite-border-wrap {
+  background: linear-gradient(120deg, #38BDF8, #F5B731, #14C8A5, #8B5CF6, #38BDF8);
+  background-size: 320% 320%;
+  animation: sd-invite-border-flow 6.5s ease-in-out infinite;
+}
+.sd-invite-card-bg {
+  background: linear-gradient(125deg, #0D1B2D 0%, #10243C 32%, #0B192B 65%, #121E34 100%);
+  background-size: 240% 240%;
+  animation: sd-invite-bg-shift 8.5s ease-in-out infinite;
+}
+.sd-invite-sweep::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.14), rgba(253, 224, 71, 0.16), transparent);
+  animation: sd-invite-sweep 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+}
+.sd-invite-coins {
+  animation: sd-invite-coin-float 3.8s ease-in-out infinite;
+}
+.sd-invite-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sd-invite-sparkle 2.4s ease-in-out infinite;
+}
+.sd-invite-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sd-invite-node-pulse 2.8s ease-in-out infinite;
+}
+.sd-invite-cta {
+  background: linear-gradient(135deg, #7DD3FC 0%, #38BDF8 45%, #0EA5E9 100%);
+  animation: sd-invite-cta-glow 2.8s ease-in-out infinite;
+}
+.sd-invite-gold-text {
+  background: linear-gradient(90deg, #FDE047, #F5B731, #FEF08A, #38BDF8, #FDE047);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: sd-name-flow 4.5s ease-in-out infinite;
+}
+.sd-invite-orb-drift {
+  animation: sd-banner-orb-glow 6.5s ease-in-out infinite;
+}
+
 /* Strictly respect accessibility reduced-motion preference ONLY */
 @media (prefers-reduced-motion: reduce) {
   .sd-reveal {
@@ -731,7 +823,16 @@ html:not(.dark) .sd-shimmer {
   .sd-wheel-arc-fast,
   .sd-wheel-arc-rev-slow,
   .sd-wheel-arc-rev-fast,
-  .sd-sheen::after {
+  .sd-sheen::after,
+  .sd-invite-border-wrap,
+  .sd-invite-card-bg,
+  .sd-invite-sweep::after,
+  .sd-invite-coins,
+  .sd-invite-sparkle,
+  .sd-invite-node,
+  .sd-invite-cta,
+  .sd-invite-gold-text,
+  .sd-invite-orb-drift {
     animation: none !important;
   }
 }

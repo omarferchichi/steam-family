@@ -30,9 +30,11 @@ import {
   UserPlus,
   RotateCcw,
   MessageSquare,
+  Wallet,
 } from 'lucide-react';
 import type { AuthUser, DropItem, Lang } from '../types/steamdrop';
 import { AdminChatSettingsTab } from '../components/admin/AdminChatSettingsTab';
+import { AdminReferralsTab } from '../components/admin/AdminReferralsTab';
 import { apiRequest } from '../lib/api';
 import {
   OWNER_EMAIL,
@@ -50,6 +52,7 @@ import {
   loadAllCloudCatalog,
   loadDropSecretsForAdmin,
   loadUsersForAdminFromFirestore,
+  loadAdminReferralsFromFirestore,
   subscribeToAdminUsers,
   restoreFullBackupToFirestore,
   syncUserStatsToFirestore,
@@ -149,7 +152,7 @@ interface AdminOverview {
   };
 }
 
-type TabId = 'settings' | 'chat' | 'drops' | 'store' | 'giveaways' | 'users';
+type TabId = 'settings' | 'chat' | 'referrals' | 'drops' | 'store' | 'giveaways' | 'users';
 
 interface AdminPanelPageProps {
   lang: Lang;
@@ -299,6 +302,7 @@ export function AdminPanelPage({
   const ar = lang === 'ar';
   const [tab, setTab] = useState<TabId>('settings');
   const [openChatReportsCount, setOpenChatReportsCount] = useState(0);
+  const [pendingReferralPayoutsCount, setPendingReferralPayoutsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -376,11 +380,13 @@ export function AdminPanelPage({
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const [serverRes, cloud, cloudUsers] = await Promise.all([
+      const [serverRes, cloud, cloudUsers, fsRefData] = await Promise.all([
         apiRequest<AdminOverview>('/api/admin/overview').catch(() => null),
         loadAllCloudCatalog().catch(() => null),
         loadUsersForAdminFromFirestore().catch(() => []),
+        loadAdminReferralsFromFirestore().catch(() => ({ referrals: [], payouts: [] })),
       ]);
+      setPendingReferralPayoutsCount(fsRefData.payouts.filter((p) => p.status === 'pending').length);
 
       const mergedConfig: CloudAppConfig = {
         dailyFreeUnlockLimit: cloud?.config?.dailyFreeUnlockLimit ?? serverRes?.config.dailyFreeUnlockLimit ?? 5,
@@ -1286,6 +1292,7 @@ export function AdminPanelPage({
   const tabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'settings', label: ar ? 'الإعدادات' : 'Settings', icon: <Settings className="h-4 w-4" /> },
     { id: 'chat', label: ar ? 'الشات' : 'Chat', icon: <MessageSquare className="h-4 w-4" /> },
+    { id: 'referrals', label: ar ? 'الدعوات (5$)' : 'Referrals ($5)', icon: <Wallet className="h-4 w-4" /> },
     { id: 'drops', label: ar ? 'الحسابات' : 'Drops', icon: <Package className="h-4 w-4" /> },
     { id: 'store', label: ar ? 'المتجر' : 'Store', icon: <ShoppingBag className="h-4 w-4" /> },
     { id: 'giveaways', label: ar ? 'السحوبات' : 'Giveaways', icon: <Gift className="h-4 w-4" /> },
@@ -1458,6 +1465,15 @@ export function AdminPanelPage({
                 }`}
               >
                 {openChatReportsCount}
+              </span>
+            )}
+            {item.id === 'referrals' && pendingReferralPayoutsCount > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                  tab === 'referrals' ? 'bg-[#0B1120]/20 text-[#0B1120]' : 'bg-[#F5B731]/25 text-[#F5B731]'
+                }`}
+              >
+                {pendingReferralPayoutsCount}
               </span>
             )}
           </button>
@@ -2739,6 +2755,14 @@ export function AdminPanelPage({
                 </div>
               )}
             </div>
+          )}
+          {tab === 'referrals' && (
+            <AdminReferralsTab
+              lang={lang}
+              ownerEmail={user.email}
+              onPendingCountChange={setPendingReferralPayoutsCount}
+              onNotice={flash}
+            />
           )}
         </>
       )}

@@ -31,7 +31,17 @@ import {
   getCountFromServer,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { DropItem, GroupMessage, Lang, NotificationItem, NotificationType } from '../types/steamdrop';
+import type {
+  DropItem,
+  GroupMessage,
+  Lang,
+  NotificationItem,
+  NotificationType,
+  ReferralPayoutItem,
+  ReferralPayoutStatus,
+  ReferralQualificationStatus,
+  ReferralRecordItem,
+} from '../types/steamdrop';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -2431,11 +2441,66 @@ export async function wipeAllDropsFromFirestore(): Promise<number> {
   return deleted;
 }
 
+function toReferralIso(val: unknown): string {
+  if (typeof val === 'object' && val !== null && 'toDate' in val && typeof (val as { toDate?: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString();
+  }
+  if (typeof val === 'string' && val) return val;
+  return new Date().toISOString();
+}
+
+function mapFirestoreReferral(id: string, data: Record<string, unknown>): ReferralRecordItem {
+  const rawStatus = typeof data.status === 'string' ? data.status : '';
+  const status: ReferralQualificationStatus =
+    rawStatus === 'qualified' || rawStatus === 'rejected' ? rawStatus : 'pending_return';
+  const createdAt = toReferralIso(data.createdAt);
+  const qualifiedAt = data.qualifiedAt ? toReferralIso(data.qualifiedAt) : null;
+  return {
+    id,
+    inviterUid: typeof data.inviterUid === 'string' ? data.inviterUid : '',
+    inviteeUid: typeof data.inviteeUid === 'string' ? data.inviteeUid : id,
+    inviteeName: typeof data.inviteeName === 'string' ? data.inviteeName : 'Member',
+    rewardPts: typeof data.inviterRewardPts === 'number' ? data.inviterRewardPts : 15,
+    status,
+    signupDayUtc: typeof data.signupDayUtc === 'string' ? data.signupDayUtc : createdAt.slice(0, 10),
+    qualifiedDayUtc: typeof data.qualifiedDayUtc === 'string' ? data.qualifiedDayUtc : null,
+    qualifiedAt,
+    rejectReason: typeof data.rejectReason === 'string' ? data.rejectReason : null,
+    createdAt,
+  };
+}
+
+function mapFirestoreReferralPayout(id: string, data: Record<string, unknown>): ReferralPayoutItem {
+  const rawStatus = typeof data.status === 'string' ? data.status : '';
+  const status: ReferralPayoutStatus =
+    rawStatus === 'paid' || rawStatus === 'rejected' ? rawStatus : 'pending';
+  return {
+    id,
+    inviterUid: typeof data.inviterUid === 'string' ? data.inviterUid : '',
+    inviterName: typeof data.inviterName === 'string' ? data.inviterName : 'Member',
+    inviterEmail: typeof data.inviterEmail === 'string' ? data.inviterEmail : '',
+    cycleNumber: Math.max(1, Number(data.cycleNumber) || 1),
+    amountUsd: typeof data.amountUsd === 'number' ? data.amountUsd : 5,
+    qualifiedCount: typeof data.qualifiedCount === 'number' ? data.qualifiedCount : 1000,
+    status,
+    payoutMethod: typeof data.payoutMethod === 'string' ? data.payoutMethod : '',
+    rejectReason: typeof data.rejectReason === 'string' ? data.rejectReason : null,
+    createdAt: toReferralIso(data.createdAt),
+    reviewedAt: data.reviewedAt ? toReferralIso(data.reviewedAt) : null,
+    reviewedBy: typeof data.reviewedBy === 'string' ? data.reviewedBy : null,
+  };
+}
+
 export async function recordReferralInFirestore(params: {
   inviterUid: string;
   inviteeUid: string;
   referralCode: string;
   inviteeName: string;
+  status?: 'pending_return' | 'rejected';
+  signupDayUtc?: string;
+  emailHash?: string;
+  deviceHash?: string;
+  rejectReason?: string | null;
 }): Promise<void> {
   const fbUser = auth.currentUser;
   if (!fbUser || !fbUser.emailVerified || fbUser.uid !== params.inviteeUid) return;
@@ -2444,49 +2509,246 @@ export async function recordReferralInFirestore(params: {
   const code = params.referralCode.trim().slice(0, 32);
   const name = params.inviteeName.trim().slice(0, 32) || 'Member';
   if (code.length < 3) return;
+  const status = params.status === 'rejected' ? 'rejected' : 'pending_return';
+  const signupDayUtc =
+    params.signupDayUtc && params.signupDayUtc.length === 10
+      ? params.signupDayUtc
+      : new Date().toISOString().slice(0, 10);
   try {
-    await setDoc(doc(db, 'referrals', params.inviteeUid), {
+    const payload: Record<string, unknown> = {
       inviterUid: params.inviterUid,
       inviteeUid: params.inviteeUid,
       referralCode: code,
       inviteeName: name,
-      inviterRewardPts: 15,
-      inviteeRewardPts: 10,
+      inviterRewardPts: status === 'rejected' ? 0 : 15,
+      inviteeRewardPts: status === 'rejected' ? 0 : 10,
+      status,
+      signupDayUtc,
       createdAt: serverTimestamp(),
-    });
+    };
+    if (params.emailHash && params.emailHash.length <= 64) {
+      payload.emailHash = params.emailHash;
+    }
+    if (params.deviceHash && params.deviceHash.length <= 64) {
+      payload.deviceHash = params.deviceHash;
+    }
+    if (params.rejectReason) {
+      payload.rejectReason = params.rejectReason.slice(0, 240);
+    }
+    await setDoc(doc(db, 'referrals', params.inviteeUid), payload);
   } catch {
     // Ignore if already recorded or rules deny duplicate
   }
 }
 
+export async function loadMyReferralFromFirestore(inviteeUid: string): Promise<ReferralRecordItem | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(inviteeUid)) return null;
+  if (fbUser.uid !== inviteeUid && !isOwnerEmail(fbUser.email)) return null;
+  try {
+    const snap = await getDoc(doc(db, 'referrals', inviteeUid));
+    if (!snap.exists()) return null;
+    return mapFirestoreReferral(snap.id, snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+export async function qualifyReferralInFirestore(
+  inviteeUid: string,
+  qualifiedDayUtc: string
+): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || fbUser.uid !== inviteeUid) return false;
+  if (!VALID_DOC_ID.test(inviteeUid) || qualifiedDayUtc.length !== 10) return false;
+  try {
+    await updateDoc(doc(db, 'referrals', inviteeUid), {
+      status: 'qualified',
+      qualifiedDayUtc,
+      qualifiedAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadInviterReferralsFromFirestore(
   inviterUid: string
-): Promise<Array<{ id: string; inviteeName: string; rewardPts: number; createdAt: string }>> {
+): Promise<ReferralRecordItem[]> {
   const fbUser = auth.currentUser;
   if (!fbUser || !VALID_DOC_ID.test(inviterUid)) return [];
   if (fbUser.uid !== inviterUid && !isOwnerEmail(fbUser.email)) return [];
   try {
     const snap = await getDocs(
-      query(collection(db, 'referrals'), where('inviterUid', '==', inviterUid), limit(50))
+      query(collection(db, 'referrals'), where('inviterUid', '==', inviterUid), limit(2500))
     );
-    return snap.docs.map((d) => {
-      const data = d.data() as Record<string, unknown>;
-      const rawCreated = data.createdAt as { toDate?: () => Date } | string | undefined;
-      const createdAt =
-        typeof rawCreated === 'object' && rawCreated !== null && typeof rawCreated.toDate === 'function'
-          ? rawCreated.toDate().toISOString()
-          : typeof rawCreated === 'string'
-          ? rawCreated
-          : new Date().toISOString();
-      return {
-        id: d.id,
-        inviteeName: typeof data.inviteeName === 'string' ? data.inviteeName : 'Member',
-        rewardPts: typeof data.inviterRewardPts === 'number' ? data.inviterRewardPts : 15,
-        createdAt,
-      };
-    });
+    return snap.docs
+      .map((d) => mapFirestoreReferral(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   } catch {
     return [];
+  }
+}
+
+export async function createReferralPayoutInFirestore(params: {
+  id: string;
+  inviterUid: string;
+  inviterName: string;
+  inviterEmail?: string;
+  cycleNumber: number;
+  payoutMethod?: string;
+}): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return false;
+  if (!VALID_DOC_ID.test(params.id) || !VALID_DOC_ID.test(params.inviterUid)) return false;
+  if (fbUser.uid !== params.inviterUid && !isOwnerEmail(fbUser.email)) return false;
+  try {
+    const ref = doc(db, 'referralPayouts', params.id);
+    const existing = await getDoc(ref).catch(() => null);
+    if (existing?.exists()) return false;
+    await setDoc(ref, {
+      inviterUid: params.inviterUid,
+      inviterName: (params.inviterName || 'Member').trim().slice(0, 40) || 'Member',
+      inviterEmail: (params.inviterEmail || fbUser.email || '').trim().slice(0, 254),
+      cycleNumber: Math.max(1, Math.floor(params.cycleNumber)),
+      amountUsd: 5,
+      qualifiedCount: 1000,
+      status: 'pending',
+      payoutMethod: (params.payoutMethod || '').trim().slice(0, 160),
+      rejectReason: null,
+      createdAt: serverTimestamp(),
+      reviewedAt: null,
+      reviewedBy: null,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadMyReferralPayoutsFromFirestore(
+  inviterUid: string
+): Promise<ReferralPayoutItem[]> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(inviterUid)) return [];
+  if (fbUser.uid !== inviterUid && !isOwnerEmail(fbUser.email)) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'referralPayouts'), where('inviterUid', '==', inviterUid), limit(100))
+    );
+    return snap.docs
+      .map((d) => mapFirestoreReferralPayout(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  } catch {
+    return [];
+  }
+}
+
+export async function loadReferralPayoutMethodFromFirestore(uid: string): Promise<string> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !VALID_DOC_ID.test(uid)) return '';
+  if (fbUser.uid !== uid && !isOwnerEmail(fbUser.email)) return '';
+  try {
+    const snap = await getDoc(doc(db, 'referralSettings', uid));
+    if (!snap.exists()) return '';
+    const raw = (snap.data() as Record<string, unknown>).payoutMethod;
+    return typeof raw === 'string' ? raw : '';
+  } catch {
+    return '';
+  }
+}
+
+export async function saveReferralPayoutMethodInFirestore(
+  uid: string,
+  payoutMethod: string
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified || fbUser.uid !== uid || !VALID_DOC_ID.test(uid)) return;
+  const cleaned = payoutMethod.trim().slice(0, 160);
+  try {
+    await setDoc(doc(db, 'referralSettings', uid), {
+      uid,
+      payoutMethod: cleaned,
+      updatedAt: serverTimestamp(),
+    });
+    // Also mirror payout method onto any still-pending payout requests for admin convenience
+    const payoutsSnap = await getDocs(
+      query(collection(db, 'referralPayouts'), where('inviterUid', '==', uid), limit(50))
+    );
+    await Promise.allSettled(
+      payoutsSnap.docs
+        .filter((d) => (d.data() as Record<string, unknown>).status === 'pending')
+        .map((d) => updateDoc(doc(db, 'referralPayouts', d.id), { payoutMethod: cleaned }))
+    );
+  } catch {
+    // ignore transient Firestore write failure
+  }
+}
+
+export async function loadAdminReferralsFromFirestore(): Promise<{
+  referrals: ReferralRecordItem[];
+  payouts: ReferralPayoutItem[];
+}> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !isOwnerEmail(fbUser.email)) return { referrals: [], payouts: [] };
+  const [refSnap, paySnap] = await Promise.all([
+    getDocs(query(collection(db, 'referrals'), limit(2000))).catch(() => null),
+    getDocs(query(collection(db, 'referralPayouts'), limit(500))).catch(() => null),
+  ]);
+  const referrals = refSnap
+    ? refSnap.docs
+        .map((d) => mapFirestoreReferral(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    : [];
+  const payouts = paySnap
+    ? paySnap.docs
+        .map((d) => mapFirestoreReferralPayout(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => {
+          if (a.status === 'pending' && b.status !== 'pending') return -1;
+          if (a.status !== 'pending' && b.status === 'pending') return 1;
+          return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+        })
+    : [];
+  return { referrals, payouts };
+}
+
+export async function reviewReferralPayoutInFirestore(params: {
+  payoutId: string;
+  action: 'paid' | 'rejected';
+  reason?: string;
+  reviewerEmail?: string;
+}): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !isOwnerEmail(fbUser.email) || !VALID_DOC_ID.test(params.payoutId)) return false;
+  try {
+    await updateDoc(doc(db, 'referralPayouts', params.payoutId), {
+      status: params.action,
+      rejectReason: params.action === 'rejected' ? (params.reason || 'Failed review').slice(0, 240) : null,
+      reviewedAt: serverTimestamp(),
+      reviewedBy: (params.reviewerEmail || fbUser.email || '').slice(0, 254),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function moderateReferralInFirestore(params: {
+  inviteeUid: string;
+  status: ReferralQualificationStatus;
+  rejectReason?: string | null;
+}): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !isOwnerEmail(fbUser.email) || !VALID_DOC_ID.test(params.inviteeUid)) return false;
+  try {
+    await updateDoc(doc(db, 'referrals', params.inviteeUid), {
+      status: params.status,
+      rejectReason: params.status === 'rejected' ? (params.rejectReason || 'Admin moderation').slice(0, 240) : null,
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 export async function loadProductsFromFirestore(): Promise<CloudStoreProduct[]> {

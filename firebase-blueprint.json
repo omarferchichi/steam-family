@@ -228,7 +228,7 @@
     },
     "Referral": {
       "title": "Referral",
-      "description": "Immutable referral attribution proving inviter and invitee earned bonus points once",
+      "description": "Referral attribution with server/time-gated day-2 return qualification for the $5 / 1,000 program",
       "type": "object",
       "properties": {
         "inviterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -237,9 +237,47 @@
         "inviteeName": { "type": "string", "minLength": 1, "maxLength": 32 },
         "inviterRewardPts": { "type": "number" },
         "inviteeRewardPts": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending_return", "qualified", "rejected"] },
+        "signupDayUtc": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "qualifiedDayUtc": { "type": "string", "maxLength": 10 },
+        "qualifiedAt": { "type": "string", "format": "date-time" },
+        "emailHash": { "type": "string", "maxLength": 64 },
+        "deviceHash": { "type": "string", "maxLength": 64 },
+        "rejectReason": { "type": "string", "maxLength": 240 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["inviterUid", "inviteeUid", "referralCode", "inviteeName", "inviterRewardPts", "inviteeRewardPts", "createdAt"]
+    },
+    "ReferralPayout": {
+      "title": "ReferralPayout",
+      "description": "Pending $5.00 payout request created when a member reaches 1,000 qualified referrals in a cycle; reviewed exclusively by owner admins",
+      "type": "object",
+      "properties": {
+        "inviterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviterName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "inviterEmail": { "type": "string", "maxLength": 254 },
+        "cycleNumber": { "type": "number" },
+        "amountUsd": { "type": "number" },
+        "qualifiedCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid", "rejected"] },
+        "payoutMethod": { "type": "string", "maxLength": 160 },
+        "rejectReason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedBy": { "type": "string", "maxLength": 254 }
+      },
+      "required": ["inviterUid", "inviterName", "cycleNumber", "amountUsd", "qualifiedCount", "status", "createdAt"]
+    },
+    "ReferralSettings": {
+      "title": "ReferralSettings",
+      "description": "Private payout contact preference saved by a member for referral payouts",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "payoutMethod": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "payoutMethod", "updatedAt"]
     },
     "Notification": {
       "title": "Notification",
@@ -476,7 +514,9 @@
     "/comments/{dropId}/items/{commentId}": { "schema": { "$ref": "#/entities/Comment" }, "description": "Drop discussion comments" },
     "/likes/{dropId}/users/{uid}": { "schema": { "$ref": "#/entities/Like" }, "description": "Drop likes" },
     "/reports/{reportId}": { "schema": { "$ref": "#/entities/Report" }, "description": "Moderation reports queue (admin read-only)" },
-    "/referrals/{inviteeUid}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Immutable referral attribution records" },
+    "/referrals/{inviteeUid}": { "schema": { "$ref": "#/entities/Referral" }, "description": "Referral attribution records with one-time day-2 qualification" },
+    "/referralPayouts/{payoutId}": { "schema": { "$ref": "#/entities/ReferralPayout" }, "description": "Pending and reviewed $5.00 referral payout requests (inviter or admin only)" },
+    "/referralSettings/{uid}": { "schema": { "$ref": "#/entities/ReferralSettings" }, "description": "Private referral payout contact details per user (owner or admin only)" },
     "/groupChat/{msgId}": { "schema": { "$ref": "#/entities/GroupMessage" }, "description": "Global community group chat messages (verified create, owner/admin edit & delete)" },
     "/groupChatReactions/{reactionId}": { "schema": { "$ref": "#/entities/ChatReaction" }, "description": "Emoji reactions for community group chat messages" },
     "/directThreads/{threadId}": { "schema": { "$ref": "#/entities/DirectThread" }, "description": "Private 1-on-1 conversation threads isolated strictly to participants" },

@@ -33,6 +33,7 @@ export interface StoredUser {
   referredBy?: string | null;
   referralsCount?: number;
   referralPointsEarned?: number;
+  referralPayoutMethod?: string;
   statsUpdatedAt?: number;
   lastAdClaimAt?: number;
   isSeededLeader?: boolean;
@@ -42,6 +43,37 @@ export const REFERRAL_INVITER_REWARD_PTS = 15;
 export const REFERRAL_INVITER_REWARD_XP = 25;
 export const REFERRAL_INVITEE_REWARD_PTS = 10;
 export const REFERRAL_INVITEE_REWARD_XP = 15;
+export const REFERRALS_PER_PAYOUT = 1000;
+export const REFERRAL_PAYOUT_USD = 5;
+export const REFERRAL_MIN_RETURN_DELAY_MS = 12 * 3600 * 1000;
+
+export function getUtcDayKey(tsMs: number = Date.now()): string {
+  return new Date(tsMs).toISOString().slice(0, 10);
+}
+
+export function canonicalizeEmail(email: string): string {
+  const clean = String(email || '').trim().toLowerCase();
+  const at = clean.indexOf('@');
+  if (at === -1) return clean;
+  let local = clean.slice(0, at);
+  const domain = clean.slice(at + 1);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') {
+    const plus = local.indexOf('+');
+    if (plus !== -1) local = local.slice(0, plus);
+    local = local.replace(/\./g, '');
+    return `${local}@gmail.com`;
+  }
+  const plus = local.indexOf('+');
+  if (plus !== -1) local = local.slice(0, plus);
+  return `${local}@${domain}`;
+}
+
+export function hashReferralValue(value: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`steamfamily-ref-fp:${String(value || '').trim().toLowerCase()}`)
+    .digest('hex');
+}
 
 export function generateReferralCode(uid: string): string {
   const hash = crypto
@@ -59,9 +91,33 @@ export interface StoredReferral {
   inviterName: string;
   inviteeUid: string;
   inviteeName: string;
+  referralCode?: string;
   inviterRewardPts: number;
   inviteeRewardPts: number;
+  status?: 'pending_return' | 'qualified' | 'rejected';
+  signupDayUtc?: string;
+  qualifiedDayUtc?: string | null;
+  qualifiedAt?: string | null;
+  emailHash?: string;
+  deviceHash?: string;
+  rejectReason?: string | null;
   createdAt: string;
+}
+
+export interface StoredReferralPayout {
+  id: string;
+  inviterUid: string;
+  inviterName: string;
+  inviterEmail?: string;
+  cycleNumber: number;
+  amountUsd: number;
+  qualifiedCount: number;
+  status: 'pending' | 'paid' | 'rejected';
+  payoutMethod?: string;
+  rejectReason?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
 }
 
 export interface StoredDrop {
@@ -208,6 +264,7 @@ export interface DatabaseState {
   adSessions: StoredAdSession[];
   planGrants: StoredPlanGrant[];
   referrals: StoredReferral[];
+  referralPayouts: StoredReferralPayout[];
   config: {
     telegramUrl: string;
     telegramHandle: string;
@@ -529,6 +586,7 @@ function createInitialState(): DatabaseState {
     adSessions: [],
     planGrants: getSeededPlanGrants(),
     referrals: [],
+    referralPayouts: [],
     config: {
       telegramUrl: 'https://t.me/omarr_rr1',
       telegramHandle: '@omarr_rr1',
@@ -728,6 +786,7 @@ export function getDb(): DatabaseState {
         adSessions: Array.isArray(parsed.adSessions) ? parsed.adSessions : [],
         planGrants: missingPlanGrantsField ? getSeededPlanGrants() : parsed.planGrants!,
         referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
+        referralPayouts: Array.isArray(parsed.referralPayouts) ? parsed.referralPayouts : [],
         config: {
           ...createInitialState().config,
           ...(parsed.config || {}),

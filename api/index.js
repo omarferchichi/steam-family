@@ -13,6 +13,31 @@ var REFERRAL_INVITER_REWARD_PTS = 15;
 var REFERRAL_INVITER_REWARD_XP = 25;
 var REFERRAL_INVITEE_REWARD_PTS = 10;
 var REFERRAL_INVITEE_REWARD_XP = 15;
+var REFERRALS_PER_PAYOUT = 1e3;
+var REFERRAL_PAYOUT_USD = 5;
+var REFERRAL_MIN_RETURN_DELAY_MS = 12 * 3600 * 1e3;
+function getUtcDayKey(tsMs = Date.now()) {
+  return new Date(tsMs).toISOString().slice(0, 10);
+}
+function canonicalizeEmail(email) {
+  const clean = String(email || "").trim().toLowerCase();
+  const at = clean.indexOf("@");
+  if (at === -1) return clean;
+  let local = clean.slice(0, at);
+  const domain = clean.slice(at + 1);
+  if (domain === "gmail.com" || domain === "googlemail.com") {
+    const plus2 = local.indexOf("+");
+    if (plus2 !== -1) local = local.slice(0, plus2);
+    local = local.replace(/\./g, "");
+    return `${local}@gmail.com`;
+  }
+  const plus = local.indexOf("+");
+  if (plus !== -1) local = local.slice(0, plus);
+  return `${local}@${domain}`;
+}
+function hashReferralValue(value) {
+  return crypto.createHash("sha256").update(`steamfamily-ref-fp:${String(value || "").trim().toLowerCase()}`).digest("hex");
+}
 function generateReferralCode(uid) {
   const hash = crypto.createHash("sha256").update(`steamdrop-ref:${uid}`).digest("hex").slice(0, 8).toUpperCase();
   return `SD${hash}`;
@@ -271,6 +296,7 @@ function createInitialState() {
     adSessions: [],
     planGrants: getSeededPlanGrants(),
     referrals: [],
+    referralPayouts: [],
     config: {
       telegramUrl: "https://t.me/omarr_rr1",
       telegramHandle: "@omarr_rr1",
@@ -452,6 +478,7 @@ function getDb() {
         adSessions: Array.isArray(parsed.adSessions) ? parsed.adSessions : [],
         planGrants: missingPlanGrantsField ? getSeededPlanGrants() : parsed.planGrants,
         referrals: Array.isArray(parsed.referrals) ? parsed.referrals : [],
+        referralPayouts: Array.isArray(parsed.referralPayouts) ? parsed.referralPayouts : [],
         config: {
           ...createInitialState().config,
           ...parsed.config || {},
@@ -1591,14 +1618,19 @@ ${urls.map(
     const rawRefCode = typeof req.body?.referralCode === "string" ? req.body.referralCode.trim() : "";
     const isFreshAccount = Date.now() - new Date(user.createdAt).getTime() <= 7 * 864e5;
     if (rawRefCode && !user.referredBy && isFreshAccount) {
-      const refRes = applyReferralIfEligible(db, user, rawRefCode);
+      const refRes = applyReferralIfEligible(db, user, rawRefCode, getClientFingerprintHash(req));
       if (refRes.applied) {
         referralReward = {
           inviterUid: refRes.inviterUid,
           inviterName: refRes.inviterName,
           referralCode: refRes.referralCode,
-          ptsEarned: REFERRAL_INVITEE_REWARD_PTS,
-          xpEarned: REFERRAL_INVITEE_REWARD_XP
+          status: refRes.status,
+          signupDayUtc: refRes.signupDayUtc,
+          emailHash: refRes.emailHash,
+          deviceHash: refRes.deviceHash,
+          rejectReason: refRes.rejectReason,
+          ptsEarned: refRes.status === "rejected" ? 0 : REFERRAL_INVITEE_REWARD_PTS,
+          xpEarned: refRes.status === "rejected" ? 0 : REFERRAL_INVITEE_REWARD_XP
         };
         changed = true;
       }
@@ -4128,7 +4160,80 @@ ${urls.map(
       user: sanitizeUser(user)
     });
   });
-  function applyReferralIfEligible(db, invitee, rawCode) {
+  function getClientFingerprintHash(req) {
+    const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    const ip = fwd || req.socket.remoteAddress || "unknown-ip";
+    const ua = String(req.headers["user-agent"] || "unknown-ua").slice(0, 200);
+    return hashReferralValue(`${ip}|${ua}`);
+  }
+  function ensurePayoutsForInviter(db, inviterUid) {
+    const inviter = db.users.find((u) => u.id === inviterUid);
+    const qualifiedCount = db.referrals.filter(
+      (r) => r.inviterUid === inviterUid && r.status === "qualified"
+    ).length;
+    const totalCyclesEarned = Math.floor(qualifiedCount / REFERRALS_PER_PAYOUT);
+    const created = [];
+    for (let cycle = 1; cycle <= totalCyclesEarned; cycle += 1) {
+      const payoutId = `payout_${inviterUid}_c${cycle}`;
+      if (db.referralPayouts.some((p) => p.id === payoutId)) continue;
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const inviterName = inviter ? inviter.displayName || inviter.username : "Member";
+      const payout = {
+        id: payoutId,
+        inviterUid,
+        inviterName,
+        inviterEmail: inviter?.email || "",
+        cycleNumber: cycle,
+        amountUsd: REFERRAL_PAYOUT_USD,
+        qualifiedCount: REFERRALS_PER_PAYOUT,
+        status: "pending",
+        payoutMethod: inviter?.referralPayoutMethod || "",
+        rejectReason: null,
+        createdAt: now,
+        reviewedAt: null,
+        reviewedBy: null
+      };
+      db.referralPayouts.unshift(payout);
+      created.push(payout);
+      db.notifications.unshift({
+        id: newId("n"),
+        uid: inviterUid,
+        title: `Milestone Reached: $${REFERRAL_PAYOUT_USD}.00 Pending!`,
+        body: `You reached ${REFERRALS_PER_PAYOUT} qualified referrals (Cycle #${cycle}). $${REFERRAL_PAYOUT_USD}.00 was added as pending payout for admin review, and your counter has reset!`,
+        createdAt: now,
+        read: false
+      });
+    }
+    return { created };
+  }
+  function computeInviterReferralLedger(db, inviterUid) {
+    const records = db.referrals.filter((r) => r.inviterUid === inviterUid);
+    const totalQualified = records.filter((r) => r.status === "qualified").length;
+    const pendingReturnCount = records.filter(
+      (r) => !r.status || r.status === "pending_return"
+    ).length;
+    const rejectedCount = records.filter((r) => r.status === "rejected").length;
+    const payouts = db.referralPayouts.filter((p) => p.inviterUid === inviterUid).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const cyclesCompleted = Math.max(
+      Math.floor(totalQualified / REFERRALS_PER_PAYOUT),
+      payouts.length
+    );
+    const qualifiedInCycle = totalQualified % REFERRALS_PER_PAYOUT;
+    const pendingBalanceUsd = payouts.filter((p) => p.status === "pending").reduce((sum, p) => sum + p.amountUsd, 0);
+    const paidBalanceUsd = payouts.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amountUsd, 0);
+    return {
+      records,
+      payouts,
+      totalQualified,
+      pendingReturnCount,
+      rejectedCount,
+      cyclesCompleted,
+      qualifiedInCycle,
+      pendingBalanceUsd: Number(pendingBalanceUsd.toFixed(2)),
+      paidBalanceUsd: Number(paidBalanceUsd.toFixed(2))
+    };
+  }
+  function applyReferralIfEligible(db, invitee, rawCode, clientDeviceHash = "") {
     const normalized = String(rawCode || "").trim().toUpperCase().slice(0, 32);
     if (!normalized || normalized.length < 3) {
       return { applied: false, reason: "empty" };
@@ -4142,57 +4247,215 @@ ${urls.map(
     if (!inviter) {
       return { applied: false, reason: "invalid_code" };
     }
-    if (inviter.id === invitee.id || inviter.email.toLowerCase() === invitee.email.toLowerCase()) {
+    if (inviter.id === invitee.id || canonicalizeEmail(inviter.email) === canonicalizeEmail(invitee.email)) {
       return { applied: false, reason: "self_referral" };
     }
     if (inviter.referredBy === invitee.id) {
       return { applied: false, reason: "circular" };
     }
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const signupDayUtc = getUtcDayKey(nowMs);
+    const emailHash = hashReferralValue(canonicalizeEmail(invitee.email));
+    const deviceHash = clientDeviceHash || "";
+    const duplicateEmail = db.referrals.some(
+      (r) => r.emailHash && r.emailHash === emailHash
+    );
+    const weekAgoMs = nowMs - 7 * 864e5;
+    const sameDeviceCount = deviceHash ? db.referrals.filter(
+      (r) => r.inviterUid === inviter.id && r.deviceHash === deviceHash && Date.parse(r.createdAt) >= weekAgoMs
+    ).length : 0;
+    let status = "pending_return";
+    let rejectReason = null;
+    if (duplicateEmail) {
+      status = "rejected";
+      rejectReason = "duplicate_email";
+    } else if (sameDeviceCount >= 2) {
+      status = "rejected";
+      rejectReason = "duplicate_device";
+    }
     const inviterCode = inviter.referralCode || generateReferralCode(inviter.id);
     inviter.referralCode = inviterCode;
-    inviter.points += REFERRAL_INVITER_REWARD_PTS;
-    inviter.xp += REFERRAL_INVITER_REWARD_XP;
-    inviter.referralsCount = (inviter.referralsCount ?? 0) + 1;
-    inviter.referralPointsEarned = (inviter.referralPointsEarned ?? 0) + REFERRAL_INVITER_REWARD_PTS;
     invitee.referredBy = inviter.id;
-    invitee.points += REFERRAL_INVITEE_REWARD_PTS;
-    invitee.xp += REFERRAL_INVITEE_REWARD_XP;
+    if (status !== "rejected") {
+      inviter.points += REFERRAL_INVITER_REWARD_PTS;
+      inviter.xp += REFERRAL_INVITER_REWARD_XP;
+      inviter.referralsCount = (inviter.referralsCount ?? 0) + 1;
+      inviter.referralPointsEarned = (inviter.referralPointsEarned ?? 0) + REFERRAL_INVITER_REWARD_PTS;
+      invitee.points += REFERRAL_INVITEE_REWARD_PTS;
+      invitee.xp += REFERRAL_INVITEE_REWARD_XP;
+    }
     const inviterName = inviter.displayName || inviter.username;
     const inviteeName = invitee.displayName || invitee.username;
-    const now = (/* @__PURE__ */ new Date()).toISOString();
     db.referrals.unshift({
       id: newId("ref"),
       inviterUid: inviter.id,
       inviterName,
       inviteeUid: invitee.id,
       inviteeName,
-      inviterRewardPts: REFERRAL_INVITER_REWARD_PTS,
-      inviteeRewardPts: REFERRAL_INVITEE_REWARD_PTS,
+      referralCode: inviterCode,
+      inviterRewardPts: status === "rejected" ? 0 : REFERRAL_INVITER_REWARD_PTS,
+      inviteeRewardPts: status === "rejected" ? 0 : REFERRAL_INVITEE_REWARD_PTS,
+      status,
+      signupDayUtc,
+      qualifiedDayUtc: null,
+      qualifiedAt: null,
+      emailHash,
+      deviceHash,
+      rejectReason,
       createdAt: now
     });
-    db.notifications.unshift({
-      id: newId("n"),
-      uid: inviter.id,
-      title: `Referral Bonus: +${REFERRAL_INVITER_REWARD_PTS} pts!`,
-      body: `${inviteeName} joined using your invite link. You earned +${REFERRAL_INVITER_REWARD_PTS} pts and +${REFERRAL_INVITER_REWARD_XP} XP!`,
-      createdAt: now,
-      read: false
-    });
-    db.notifications.unshift({
-      id: newId("n"),
-      uid: invitee.id,
-      title: `Welcome Bonus: +${REFERRAL_INVITEE_REWARD_PTS} pts!`,
-      body: `You joined with ${inviterName}'s invite code and earned +${REFERRAL_INVITEE_REWARD_PTS} pts and +${REFERRAL_INVITEE_REWARD_XP} XP!`,
-      createdAt: now,
-      read: false
-    });
+    if (status !== "rejected") {
+      db.notifications.unshift({
+        id: newId("n"),
+        uid: inviter.id,
+        title: `New Referral Joined (+${REFERRAL_INVITER_REWARD_PTS} pts)!`,
+        body: `${inviteeName} joined using your link! They will count toward your 1,000 ($5) goal once they return on another day.`,
+        createdAt: now,
+        read: false
+      });
+      db.notifications.unshift({
+        id: newId("n"),
+        uid: invitee.id,
+        title: `Welcome Bonus: +${REFERRAL_INVITEE_REWARD_PTS} pts!`,
+        body: `You joined with ${inviterName}'s invite code and earned +${REFERRAL_INVITEE_REWARD_PTS} pts and +${REFERRAL_INVITEE_REWARD_XP} XP!`,
+        createdAt: now,
+        read: false
+      });
+    }
     return {
       applied: true,
       inviterUid: inviter.id,
       inviterName,
-      referralCode: inviterCode
+      referralCode: inviterCode,
+      status,
+      signupDayUtc,
+      emailHash,
+      deviceHash,
+      rejectReason
     };
   }
+  app2.post("/api/referrals/check-return", requireAuth, async (req, res) => {
+    const authUser = req.authUser;
+    const db = getDb();
+    const user = db.users.find((u) => u.id === authUser.id);
+    if (!user) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
+    const nowMs = Date.now();
+    const todayUtc = getUtcDayKey(nowMs);
+    const currentDeviceHash = getClientFingerprintHash(req);
+    let record = db.referrals.find((r) => r.inviteeUid === user.id);
+    if (!record && typeof req.body?.firestoreReferral?.inviterUid === "string") {
+      const fbToken = extractFirebaseHeaderToken(req);
+      const verified = fbToken ? await verifyFirebaseIdToken(fbToken).catch(() => null) : null;
+      if (verified && verified.uid === user.id && verified.emailVerified) {
+        const cfg = getFirebaseAppletConfig();
+        const projectId = cfg.projectId;
+        const dbId = cfg.firestoreDatabaseId || "(default)";
+        if (projectId) {
+          const fsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbId)}/documents/referrals/${encodeURIComponent(user.id)}`;
+          try {
+            const fsRes = await fetch(fsUrl, {
+              headers: { Authorization: `Bearer ${fbToken}` },
+              signal: AbortSignal.timeout(7e3)
+            });
+            if (fsRes.ok) {
+              const docBody = await fsRes.json();
+              const fields = docBody.fields;
+              const inviterUid = fields ? fsStr(fields, "inviterUid") : "";
+              if (fields && inviterUid && inviterUid !== user.id) {
+                const createdAtIso = typeof fields.createdAt?.timestampValue === "string" && fields.createdAt.timestampValue || docBody.createTime || (/* @__PURE__ */ new Date()).toISOString();
+                const fsStatus = fsStr(fields, "status");
+                const hydrated = {
+                  id: `fs-${user.id}`,
+                  inviterUid,
+                  inviterName: "",
+                  inviteeUid: user.id,
+                  inviteeName: fsStr(fields, "inviteeName") || user.displayName || user.username,
+                  referralCode: fsStr(fields, "referralCode") || "",
+                  inviterRewardPts: fsNum(fields, "inviterRewardPts") ?? REFERRAL_INVITER_REWARD_PTS,
+                  inviteeRewardPts: fsNum(fields, "inviteeRewardPts") ?? REFERRAL_INVITEE_REWARD_PTS,
+                  status: fsStatus === "qualified" || fsStatus === "rejected" ? fsStatus : "pending_return",
+                  signupDayUtc: fsStr(fields, "signupDayUtc") || getUtcDayKey(Date.parse(createdAtIso)),
+                  qualifiedDayUtc: fsStr(fields, "qualifiedDayUtc") || null,
+                  qualifiedAt: typeof fields.qualifiedAt?.timestampValue === "string" ? fields.qualifiedAt.timestampValue : null,
+                  emailHash: fsStr(fields, "emailHash") || hashReferralValue(canonicalizeEmail(user.email)),
+                  deviceHash: fsStr(fields, "deviceHash") || currentDeviceHash,
+                  rejectReason: fsStr(fields, "rejectReason") || null,
+                  createdAt: createdAtIso
+                };
+                db.referrals.unshift(hydrated);
+                record = hydrated;
+                saveDb(db);
+              }
+            }
+          } catch {
+          }
+        }
+      }
+    }
+    if (!record) {
+      res.json({ qualified: false, reason: "no_referral" });
+      return;
+    }
+    if (record.status === "qualified") {
+      res.json({ qualified: false, alreadyQualified: true, record });
+      return;
+    }
+    if (record.status === "rejected") {
+      res.json({ qualified: false, reason: "rejected", rejectReason: record.rejectReason });
+      return;
+    }
+    const createdMs = Date.parse(record.createdAt);
+    const signupDay = record.signupDayUtc || getUtcDayKey(Number.isFinite(createdMs) ? createdMs : nowMs);
+    const elapsedMs = nowMs - (Number.isFinite(createdMs) ? createdMs : nowMs);
+    if (todayUtc <= signupDay || elapsedMs < REFERRAL_MIN_RETURN_DELAY_MS) {
+      res.json({
+        qualified: false,
+        reason: "waiting_next_day",
+        signupDayUtc: signupDay,
+        todayUtc,
+        hoursRemaining: Math.max(1, Math.ceil((REFERRAL_MIN_RETURN_DELAY_MS - elapsedMs) / 36e5))
+      });
+      return;
+    }
+    if (record.emailHash) {
+      const otherWithEmail = db.referrals.some(
+        (r) => r.inviteeUid !== user.id && r.status === "qualified" && r.emailHash === record.emailHash
+      );
+      if (otherWithEmail) {
+        record.status = "rejected";
+        record.rejectReason = "duplicate_email";
+        saveDb(db);
+        res.json({ qualified: false, reason: "rejected", rejectReason: "duplicate_email" });
+        return;
+      }
+    }
+    record.status = "qualified";
+    record.qualifiedDayUtc = todayUtc;
+    record.qualifiedAt = new Date(nowMs).toISOString();
+    const { created: newPayouts } = ensurePayoutsForInviter(db, record.inviterUid);
+    const inviterLedger = computeInviterReferralLedger(db, record.inviterUid);
+    db.notifications.unshift({
+      id: newId("n"),
+      uid: record.inviterUid,
+      title: "Referral Qualified! (+1)",
+      body: `${record.inviteeName} returned on another day! Progress: ${inviterLedger.qualifiedInCycle} / ${REFERRALS_PER_PAYOUT}.`,
+      createdAt: record.qualifiedAt,
+      read: false
+    });
+    saveDb(db);
+    res.json({
+      qualified: true,
+      inviterUid: record.inviterUid,
+      qualifiedAt: record.qualifiedAt,
+      qualifiedDayUtc: todayUtc,
+      qualifiedInCycle: inviterLedger.qualifiedInCycle,
+      newPayouts
+    });
+  });
   app2.get("/api/referrals/status", requireAuth, (req, res) => {
     const authUser = req.authUser;
     const db = getDb();
@@ -4205,19 +4468,27 @@ ${urls.map(
       user.referralCode = generateReferralCode(user.id);
       saveDb(db);
     }
+    ensurePayoutsForInviter(db, user.id);
+    const ledger = computeInviterReferralLedger(db, user.id);
     const referralCode = user.referralCode;
     const origin = getPublicOrigin(req);
     const shareUrl = `${origin}/?ref=${encodeURIComponent(referralCode)}`;
-    const recentReferrals = db.referrals.filter((r) => r.inviterUid === user.id).slice(0, 20).map((r) => ({
+    const recentReferrals = ledger.records.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map((r) => ({
       id: r.id,
+      inviterUid: r.inviterUid,
       inviteeName: r.inviteeName,
       rewardPts: r.inviterRewardPts,
+      status: r.status || "pending_return",
+      signupDayUtc: r.signupDayUtc || getUtcDayKey(Date.parse(r.createdAt)),
+      qualifiedDayUtc: r.qualifiedDayUtc || null,
+      qualifiedAt: r.qualifiedAt || null,
+      rejectReason: r.rejectReason || null,
       createdAt: r.createdAt
     }));
-    const totalReferrals = Math.max(user.referralsCount ?? 0, db.referrals.filter((r) => r.inviterUid === user.id).length);
+    const totalReferrals = Math.max(user.referralsCount ?? 0, ledger.records.length);
     const totalEarnedPts = Math.max(
       user.referralPointsEarned ?? 0,
-      db.referrals.filter((r) => r.inviterUid === user.id).reduce((sum, r) => sum + r.inviterRewardPts, 0)
+      ledger.records.reduce((sum, r) => sum + r.inviterRewardPts, 0)
     );
     const inviterDoc = user.referredBy ? db.users.find((u) => u.id === user.referredBy) : null;
     const accountAgeMs = Date.now() - new Date(user.createdAt).getTime();
@@ -4233,9 +4504,39 @@ ${urls.map(
       inviteeRewardXp: REFERRAL_INVITEE_REWARD_XP,
       referredByName: inviterDoc ? inviterDoc.displayName || inviterDoc.username : null,
       canClaimCode,
+      // $5 / 1000 qualified referrals program
+      targetCount: REFERRALS_PER_PAYOUT,
+      rewardUsd: REFERRAL_PAYOUT_USD,
+      qualifiedInCycle: ledger.qualifiedInCycle,
+      pendingReturnCount: ledger.pendingReturnCount,
+      rejectedCount: ledger.rejectedCount,
+      totalQualified: ledger.totalQualified,
+      cyclesCompleted: ledger.cyclesCompleted,
+      pendingBalanceUsd: ledger.pendingBalanceUsd,
+      paidBalanceUsd: ledger.paidBalanceUsd,
+      payoutMethod: user.referralPayoutMethod || "",
       recentReferrals,
+      payouts: ledger.payouts,
       user: sanitizeUser(user)
     });
+  });
+  app2.post("/api/referrals/payout-method", requireAuth, (req, res) => {
+    const authUser = req.authUser;
+    const raw = String(req.body?.payoutMethod || "").trim().slice(0, 160);
+    const db = getDb();
+    const user = db.users.find((u) => u.id === authUser.id);
+    if (!user) {
+      res.status(404).json({ error: "User not found." });
+      return;
+    }
+    user.referralPayoutMethod = raw;
+    for (const p of db.referralPayouts) {
+      if (p.inviterUid === user.id && p.status === "pending") {
+        p.payoutMethod = raw;
+      }
+    }
+    saveDb(db);
+    res.json({ ok: true, payoutMethod: raw });
   });
   app2.post("/api/referrals/claim", requireAuth, async (req, res) => {
     const authUser = req.authUser;
@@ -4260,7 +4561,7 @@ ${urls.map(
       res.status(403).json({ error: "Referral codes can only be claimed within 7 days of joining." });
       return;
     }
-    const result = applyReferralIfEligible(db, user, rawCode);
+    const result = applyReferralIfEligible(db, user, rawCode, getClientFingerprintHash(req));
     if (!result.applied) {
       const msgMap = {
         empty: { status: 400, msg: "Please enter a valid referral code." },
@@ -4280,10 +4581,87 @@ ${urls.map(
       inviterUid: result.inviterUid,
       inviterName: result.inviterName,
       referralCode: result.referralCode,
-      ptsEarned: REFERRAL_INVITEE_REWARD_PTS,
-      xpEarned: REFERRAL_INVITEE_REWARD_XP,
+      status: result.status,
+      signupDayUtc: result.signupDayUtc,
+      emailHash: result.emailHash,
+      deviceHash: result.deviceHash,
+      rejectReason: result.rejectReason,
+      ptsEarned: result.status === "rejected" ? 0 : REFERRAL_INVITEE_REWARD_PTS,
+      xpEarned: result.status === "rejected" ? 0 : REFERRAL_INVITEE_REWARD_XP,
       user: sanitizeUser(user)
     });
+  });
+  app2.get("/api/admin/referrals", requireOwner, (_req, res) => {
+    const db = getDb();
+    const payouts = [...db.referralPayouts].sort((a, b) => {
+      if (a.status === "pending" && b.status !== "pending") return -1;
+      if (a.status !== "pending" && b.status === "pending") return 1;
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    });
+    const referrals = [...db.referrals].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 200).map((r) => ({
+      id: r.id,
+      inviterUid: r.inviterUid,
+      inviterName: r.inviterName,
+      inviteeUid: r.inviteeUid,
+      inviteeName: r.inviteeName,
+      rewardPts: r.inviterRewardPts,
+      status: r.status || "pending_return",
+      signupDayUtc: r.signupDayUtc || getUtcDayKey(Date.parse(r.createdAt)),
+      qualifiedDayUtc: r.qualifiedDayUtc || null,
+      qualifiedAt: r.qualifiedAt || null,
+      rejectReason: r.rejectReason || null,
+      createdAt: r.createdAt
+    }));
+    const pendingPayouts = payouts.filter((p) => p.status === "pending");
+    const paidPayouts = payouts.filter((p) => p.status === "paid");
+    res.json({
+      payouts,
+      referrals,
+      summary: {
+        totalReferrals: db.referrals.length,
+        pendingReturnCount: db.referrals.filter((r) => !r.status || r.status === "pending_return").length,
+        qualifiedCount: db.referrals.filter((r) => r.status === "qualified").length,
+        rejectedCount: db.referrals.filter((r) => r.status === "rejected").length,
+        pendingPayoutsCount: pendingPayouts.length,
+        pendingBalanceUsd: Number(pendingPayouts.reduce((s, p) => s + p.amountUsd, 0).toFixed(2)),
+        paidBalanceUsd: Number(paidPayouts.reduce((s, p) => s + p.amountUsd, 0).toFixed(2))
+      }
+    });
+  });
+  app2.post("/api/admin/referrals/payouts/:id/review", requireOwner, (req, res) => {
+    const authUser = req.authUser;
+    const payoutId = String(req.params.id || "").trim();
+    const action = req.body?.action === "paid" ? "paid" : req.body?.action === "rejected" ? "rejected" : "";
+    const reason = String(req.body?.reason || "").trim().slice(0, 240);
+    if (!action) {
+      res.status(400).json({ error: "Invalid review action." });
+      return;
+    }
+    const db = getDb();
+    const payout = db.referralPayouts.find((p) => p.id === payoutId);
+    if (!payout) {
+      res.status(404).json({ error: "Payout request not found." });
+      return;
+    }
+    if (payout.status !== "pending") {
+      res.status(409).json({ error: "Payout request has already been reviewed." });
+      return;
+    }
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    payout.status = action;
+    payout.reviewedAt = now;
+    payout.reviewedBy = authUser.email;
+    payout.rejectReason = action === "rejected" ? reason || "Failed review" : null;
+    db.notifications.unshift({
+      id: newId("n"),
+      uid: payout.inviterUid,
+      title: action === "paid" ? `Referral Payout Sent ($${payout.amountUsd.toFixed(2)})!` : "Referral Payout Rejected",
+      body: action === "paid" ? `Your Cycle #${payout.cycleNumber} payout of $${payout.amountUsd.toFixed(2)} has been approved and paid!` : `Your Cycle #${payout.cycleNumber} payout of $${payout.amountUsd.toFixed(2)} was rejected.${reason ? ` Reason: ${reason}` : ""}`,
+      createdAt: now,
+      read: false
+    });
+    saveDb(db);
+    res.json({ ok: true, payout });
   });
   return app2;
 }

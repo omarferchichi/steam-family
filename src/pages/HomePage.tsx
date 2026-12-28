@@ -22,6 +22,7 @@ import { ProfileBadgeIcon, ProfileBanner, UserAvatar, getNameTextClass, getNameT
 import { GamingTile } from '../components/GamingTile';
 import { Pagination } from '../components/Pagination';
 import { AnimatedNumber, DropCardSkeleton, ScrollReveal } from '../components/MotionPrimitives';
+import { InviteEarnBanner } from '../components/InviteEarnBanner';
 
 const DROPS_PER_PAGE = 12;
 
@@ -176,6 +177,8 @@ export function HomePage({
     <div className="mx-auto w-full max-w-7xl min-w-0 space-y-5 overflow-x-clip px-3 pb-6 pt-3.5 sm:space-y-6 sm:px-6 sm:pt-6">
       {!isBrowse && (
         <>
+          <InviteEarnBanner lang={lang} onOpenInvite={() => onNavigate('invite')} />
+
           {/* 1. Hero + Player Card */}
           <div className="grid gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-5">
             {/* Typographic Gaming Hero — ONE dominant primary CTA, zero images */}
