@@ -38,6 +38,7 @@ import { NativeBannerAd } from './components/NativeBannerAd';
 import { FaqSection } from './components/FaqSection';
 import { LoginPage } from './pages/LoginPage';
 import { HomePage } from './pages/HomePage';
+import { WelcomeOnboardingModal } from './components/WelcomeOnboardingModal';
 
 const DropDetailPage = lazy(() => import('./pages/DropDetailPage').then((m) => ({ default: m.DropDetailPage })));
 const SubmitAccountPage = lazy(() => import('./pages/SubmitAccountPage').then((m) => ({ default: m.SubmitAccountPage })));
@@ -66,6 +67,7 @@ export default function App() {
   const [dark, setDark] = useState<boolean>(true);
   const [booting, setBooting] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [pendingVerifyUser, setPendingVerifyUser] = useState<FirebaseUser | null>(null);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
@@ -452,6 +454,20 @@ export default function App() {
     if (d.token) setAuthToken(d.token);
     setPendingVerifyUser(null);
     setUser(mergedUser);
+    try {
+      const doneKey = `sd_onboarding_done_${mergedUser.id}`;
+      const pendingKey = `sd_onboarding_pending_${mergedUser.id}`;
+      const isFreshSignup =
+        Date.now() - Date.parse(mergedUser.createdAt || '') < 15 * 60 * 1000;
+      if (
+        (window.localStorage.getItem(pendingKey) === '1' || isFreshSignup) &&
+        window.localStorage.getItem(doneKey) !== '1'
+      ) {
+        setShowOnboarding(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
     void recordUserLoginTimestamp(fbUser.uid).catch(() => {});
     setUnreadNotifs(d.unreadNotifs ?? 0);
     setUnreadMsgs(d.unreadMsgs ?? 0);
@@ -893,10 +909,19 @@ export default function App() {
           setPage(initialUrlPage);
           void refreshTotalMembers();
         }}
-        onAuthenticated={(u) => {
+        onAuthenticated={(u, isNewAccount) => {
           setAuthNotice(null);
           setPendingVerifyUser(null);
           setUser(u);
+          if (isNewAccount) {
+            try {
+              window.localStorage.setItem(`sd_onboarding_pending_${u.id}`, '1');
+              window.localStorage.removeItem(`sd_onboarding_done_${u.id}`);
+            } catch {
+              // ignore storage errors
+            }
+            setShowOnboarding(true);
+          }
           setPage(initialUrlPage);
           void refreshTotalMembers();
         }}
@@ -1147,6 +1172,23 @@ export default function App() {
       {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <NativeBannerAd lang={lang} />}
       {page !== 'messages' && <Footer onNavigate={navigate} />}
       {page !== 'messages' && <BottomNav page={page} lang={lang} unreadMsgs={unreadMsgs} onNavigate={navigate} />}
+      {showOnboarding && (
+        <WelcomeOnboardingModal
+          lang={lang}
+          user={user}
+          onComplete={(updatedUser, notice) => {
+            try {
+              window.localStorage.removeItem(`sd_onboarding_pending_${user.id}`);
+              window.localStorage.setItem(`sd_onboarding_done_${user.id}`, '1');
+            } catch {
+              // ignore storage errors
+            }
+            setShowOnboarding(false);
+            handleUserUpdated(updatedUser);
+            if (notice) setEarnNotice(notice);
+          }}
+        />
+      )}
       </div>
     </div>
   );

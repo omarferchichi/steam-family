@@ -461,9 +461,9 @@ export async function ensureUserDocsExistInFirestore(
   }
 }
 
-export async function ensureGoogleUserRecords(fbUser: FirebaseUser): Promise<void> {
+export async function ensureGoogleUserRecords(fbUser: FirebaseUser): Promise<boolean> {
   const existing = await loadFirestoreUserProfile(fbUser.uid);
-  if (existing) return;
+  if (existing) return false;
 
   const emailPrefix = (fbUser.email || 'user')
     .split('@')[0]
@@ -484,6 +484,7 @@ export async function ensureGoogleUserRecords(fbUser: FirebaseUser): Promise<voi
     displayName: (fbUser.displayName || '').trim().slice(0, 32),
     avatarUrl: (fbUser.photoURL || '').trim().slice(0, 700000),
   });
+  return true;
 }
 
 export function mapFirebaseAuthError(error: unknown, lang: Lang): string {

@@ -45,7 +45,7 @@ interface LoginPageProps {
   totalMembers?: number;
   onToggleLang: () => void;
   onToggleTheme: () => void;
-  onAuthenticated: (user: AuthUser) => void;
+  onAuthenticated: (user: AuthUser, isNewAccount?: boolean) => void;
   onEmailVerified?: (fbUser: FirebaseUser) => Promise<void>;
 }
 
@@ -140,7 +140,11 @@ export function LoginPage({
     }
   };
 
-  const syncWithBackend = async (fbUser: FirebaseUser, preferredUsername?: string) => {
+  const syncWithBackend = async (
+    fbUser: FirebaseUser,
+    preferredUsername?: string,
+    isNewAccount = false
+  ) => {
     const idToken = await fbUser.getIdToken(true);
     let [fsProfile, pubProfile] = await Promise.all([
       loadFirestoreUserProfile(fbUser.uid).catch(() => null),
@@ -215,7 +219,7 @@ export function LoginPage({
     };
 
     if (synced.token) setAuthToken(synced.token);
-    onAuthenticated(mergedUser);
+    onAuthenticated(mergedUser, isNewAccount);
   };
 
   const handleGoogleSignIn = async () => {
@@ -225,8 +229,8 @@ export function LoginPage({
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const cred = await runAuthWithRecovery(() => signInWithPopup(auth, provider));
-      await ensureGoogleUserRecords(cred.user).catch(() => {});
-      await syncWithBackend(cred.user);
+      const isNewAccount = await ensureGoogleUserRecords(cred.user).catch(() => false);
+      await syncWithBackend(cred.user, undefined, isNewAccount);
     } catch (err) {
       setError(mapFirebaseAuthError(err, lang));
     } finally {
