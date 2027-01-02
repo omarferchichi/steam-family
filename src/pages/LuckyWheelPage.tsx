@@ -19,7 +19,7 @@ import {
   WHEEL_SEGMENTS,
 } from '../components/StylizedLuckyWheel';
 
-// Rewards are unlocked through a local in-app sponsored break instead of a third-party ad network.
+const DIRECT_AD_URL = 'https://arwf.org/4/efc806d11878d91aef5761ab00e1fcb0';
 const REQUIRED_STAY_SECONDS = 5;
 const REQUIRED_STAY_MS = REQUIRED_STAY_SECONDS * 1000;
 const PENDING_AD_STORAGE_KEY = 'sd_pending_ad_visit_v2';
@@ -140,9 +140,8 @@ export function LuckyWheelPage({
   const [adError, setAdError] = useState<string | null>(null);
   const [adWarning, setAdWarning] = useState<string | null>(null);
 
-  // Sponsored break tracking state
+  // Ad visit tracking state
   const [waitingMode, setWaitingMode] = useState<AdMode | null>(null);
-  const [elapsedSec, setElapsedSec] = useState(0);
   const [claimingMode, setClaimingMode] = useState<AdMode | null>(null);
 
   // Celebratory reward popup animation
@@ -150,8 +149,6 @@ export function LuckyWheelPage({
 
   const pendingRef = useRef<PendingAdVisit | null>(null);
   const settlingRef = useRef(false);
-  const viewedMsRef = useRef(0);
-  const lastTickRef = useRef(0);
   const sessionsRef = useRef<{
     store: { sessionId: string; adToken: string | null } | null;
     wheel: { sessionId: string; adToken: string | null } | null;
@@ -209,9 +206,7 @@ export function LuckyWheelPage({
       settlingRef.current = true;
       setClaimingMode(mode);
       setWaitingMode(null);
-      setElapsedSec(0);
       pendingRef.current = null;
-      viewedMsRef.current = 0;
       writePendingVisit(null);
 
       try {
@@ -350,9 +345,7 @@ export function LuckyWheelPage({
         ? `رجعت قبل مرور 5 ثوانٍ! بقيت ${stayedSec} ثانية فقط — يجب البقاء داخل الإعلان لمدة 5 ثوانٍ كاملة للحصول على المكافأة.`
         : `You returned before 5 seconds! You only stayed ${stayedSec}s — you must stay in the ad for a full 5 seconds to get your reward.`;
       setWaitingMode(null);
-      setElapsedSec(0);
       pendingRef.current = null;
-      viewedMsRef.current = 0;
       writePendingVisit(null);
       if (mode === 'store') {
         setAdNotice(null);
@@ -384,56 +377,45 @@ export function LuckyWheelPage({
     }
   }, [claimRewardForMode, showEarlyReturnWarning]);
 
-  // Count only visible, focused time inside the sponsored break; reward unlocks after 5 seconds.
+  // Track departure to the rewarded ad tab and verify >= 5s stayed upon return
   useEffect(() => {
-    if (!waitingMode) return;
-    viewedMsRef.current = 0;
-    lastTickRef.current = performance.now();
-
-    const syncClock = () => {
-      lastTickRef.current = performance.now();
+    const handleLeave = () => {
+      const p = pendingRef.current;
+      if (!p || p.leftAt !== null) return;
+      p.leftAt = Date.now();
+      writePendingVisit(p);
     };
 
-    const timer = window.setInterval(() => {
+    const handleReturn = () => {
+      if (document.visibilityState !== 'visible') return;
       const p = pendingRef.current;
-      if (!p) return;
-      const now = performance.now();
-      const delta = now - lastTickRef.current;
-      lastTickRef.current = now;
-      if (document.visibilityState === 'visible' && document.hasFocus()) {
-        viewedMsRef.current += delta;
-        setElapsedSec(viewedMsRef.current / 1000);
-        if (viewedMsRef.current >= REQUIRED_STAY_MS) {
-          void claimRewardForMode(p.mode, p.sessionId, p.adToken);
-        }
+      if (!p || settlingRef.current) return;
+      // Ignore immediate spurious focus events before the user actually left the tab
+      if (p.leftAt === null && Date.now() - p.clickedAt < 1200) return;
+      const departedAt = p.leftAt ?? p.clickedAt;
+      const stayedMs = Date.now() - departedAt;
+      if (stayedMs < REQUIRED_STAY_MS) {
+        showEarlyReturnWarning(p.mode, stayedMs);
+      } else {
+        void claimRewardForMode(p.mode, p.sessionId, p.adToken);
       }
-    }, 200);
+    };
 
-    document.addEventListener('visibilitychange', syncClock);
-    window.addEventListener('blur', syncClock);
-    window.addEventListener('focus', syncClock);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') handleLeave();
+      else handleReturn();
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', handleLeave);
+    window.addEventListener('focus', handleReturn);
 
     return () => {
-      document.removeEventListener('visibilitychange', syncClock);
-      window.removeEventListener('blur', syncClock);
-      window.removeEventListener('focus', syncClock);
-      window.clearInterval(timer);
-      lastTickRef.current = performance.now();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', handleLeave);
+      window.removeEventListener('focus', handleReturn);
     };
-  }, [waitingMode, claimRewardForMode]);
-
-  const cancelAdBreak = () => {
-    const p = pendingRef.current;
-    if (!p) {
-      setWaitingMode(null);
-      return;
-    }
-    if (viewedMsRef.current < REQUIRED_STAY_MS) {
-      showEarlyReturnWarning(p.mode, viewedMsRef.current);
-    } else {
-      void claimRewardForMode(p.mode, p.sessionId, p.adToken);
-    }
-  };
+  }, [claimRewardForMode, showEarlyReturnWarning]);
 
   const handleDirectAdClick = (mode: AdMode) => {
     if (mode === 'wheel') {
@@ -456,10 +438,7 @@ export function LuckyWheelPage({
     };
     pendingRef.current = visit;
     writePendingVisit(visit);
-    viewedMsRef.current = 0;
-    lastTickRef.current = performance.now();
     setWaitingMode(mode);
-    setElapsedSec(0);
 
     if (!session) {
       void ensureSession(mode).then((fresh) => {
@@ -472,7 +451,6 @@ export function LuckyWheelPage({
     }
   };
 
-  const remainingSec = Math.max(0, Math.ceil(REQUIRED_STAY_SECONDS - elapsedSec));
   const storeDisabled = claimingMode === 'store' || spinning;
   const wheelDisabled = spinning || claimingMode === 'wheel' || status.spinsRemaining <= 0;
 
@@ -582,14 +560,26 @@ export function LuckyWheelPage({
               : 'Open Ad (+1 pt & +5 XP)'}
           </button>
         ) : (
-          <button
-            type="button"
+          <a
+            href={DIRECT_AD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={() => handleDirectAdClick('store')}
             className="sd-press sd-sheen mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#14C8A5] to-[#0EA587] py-3 text-sm font-extrabold text-[#07101C] shadow-[0_6px_22px_rgba(20,200,165,0.28)] hover:brightness-105"
           >
             <PlayCircle className="h-5 w-5" />
             <span>{ar ? 'افتح إعلان واربح +1 نقطة' : 'Open Ad (+1 pt & +5 XP)'}</span>
-          </button>
+          </a>
+        )}
+        {waitingMode === 'store' && (
+          <div className="sd-pop-in mt-3 flex items-center gap-2 rounded-xl border border-[#14C8A5]/35 bg-[#14C8A5]/10 px-3.5 py-2.5 text-xs font-bold text-[#14C8A5]">
+            <Timer className="h-4 w-4 shrink-0" />
+            <span>
+              {ar
+                ? 'ابقَ داخل صفحة الإعلان لمدة 5 ثوانٍ ثم عُد لاستلام +1 نقطة.'
+                : 'Stay on the ad tab for 5 seconds, then return to claim +1 pt.'}
+            </span>
+          </div>
         )}
       </section>
 
@@ -671,14 +661,26 @@ export function LuckyWheelPage({
               : `Daily Limit Reached (${status.spinsLimit}/${status.spinsLimit})`}
           </button>
         ) : (
-          <button
-            type="button"
+          <a
+            href={DIRECT_AD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={() => handleDirectAdClick('wheel')}
             className="sd-press mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F5B942] to-[#E59D1A] py-3.5 text-sm font-extrabold text-[#0B1120] shadow-[0_6px_22px_rgba(245,185,66,0.28)] hover:brightness-105"
           >
             <Disc3 className="h-5 w-5" />
             <span>{ar ? 'افتح إعلان وأدر العجلة' : 'Open Ad & Spin Wheel'}</span>
-          </button>
+          </a>
+        )}
+        {waitingMode === 'wheel' && (
+          <div className="sd-pop-in mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-[#F5B942]/35 bg-[#F5B942]/10 px-3.5 py-2.5 text-xs font-bold text-[#F5B942]">
+            <Timer className="h-4 w-4 shrink-0" />
+            <span>
+              {ar
+                ? 'ابقَ داخل صفحة الإعلان لمدة 5 ثوانٍ ثم عُد لتدور العجلة تلقائياً.'
+                : 'Stay on the ad tab for 5 seconds, then return to spin automatically.'}
+            </span>
+          </div>
         )}
 
         <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
@@ -688,80 +690,6 @@ export function LuckyWheelPage({
             : 'Outcome is rolled server-side with CSPRNG (exact 80% chance for 1).'}
         </p>
       </section>
-
-      {/* In-app Sponsored Break (replaces third-party ad redirects) */}
-      {waitingMode &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={ar ? 'استراحة إعلانية' : 'Sponsored break'}
-            className="sd-backdrop-in fixed inset-0 z-[105] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[3px]"
-          >
-            <div className="sd-pop-in relative w-full max-w-sm overflow-hidden rounded-[26px] border border-[#14C8A5]/35 bg-gradient-to-b from-[#162740] to-[#0A1322] p-6 text-center text-white shadow-[0_0_50px_rgba(20,200,165,0.25)]">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F5B942]/40 bg-[#F5B942]/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-widest text-[#F5B942]">
-                <Sparkles className="h-3.5 w-3.5" />
-                {ar ? 'إعلان' : 'Sponsored'}
-              </span>
-              <h3 className="mt-4 font-display text-xl font-extrabold">
-                {ar ? 'استراحة إعلانية قصيرة' : 'Short Sponsored Break'}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                {ar
-                  ? waitingMode === 'wheel'
-                    ? 'ابقَ هنا 5 ثوانٍ ثم ستدور العجلة تلقائياً.'
-                    : 'ابقَ هنا 5 ثوانٍ ثم ستُضاف النقطة تلقائياً.'
-                  : waitingMode === 'wheel'
-                  ? 'Stay on this screen for 5 seconds and the wheel will spin automatically.'
-                  : 'Stay on this screen for 5 seconds and your point will be added automatically.'}
-              </p>
-              <div className="mt-5 flex items-center justify-center gap-3">
-                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-[#14C8A5]/50 bg-[#14C8A5]/10 font-display text-2xl font-black text-[#45E6C6]">
-                  {remainingSec}
-                </span>
-                <div className="min-w-0 text-start">
-                  <p className="flex items-center gap-1.5 text-xs font-bold text-[#F5B942]">
-                    <Timer className="h-4 w-4 shrink-0" />
-                    {waitingMode === 'wheel'
-                      ? ar
-                        ? 'لفة عجلة الحظ'
-                        : 'Lucky Wheel spin'
-                      : ar
-                      ? '+1 نقطة و +5 XP'
-                      : '+1 pt & +5 XP'}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    {claimingMode
-                      ? ar
-                        ? 'جاري احتساب المكافأة...'
-                        : 'Claiming reward...'
-                      : ar
-                      ? 'لا تغلق هذه النافذة للحصول على المكافأة.'
-                      : 'Keep this open to claim your reward.'}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-[#14C8A5] transition-[width] duration-200"
-                  style={{
-                    width: `${Math.min(100, Math.max(0, (elapsedSec / REQUIRED_STAY_SECONDS) * 100))}%`,
-                  }}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={cancelAdBreak}
-                disabled={claimingMode !== null}
-                className="mt-5 w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-bold text-slate-300 hover:bg-white/[0.08] disabled:opacity-50"
-              >
-                {ar ? 'إلغاء' : 'Cancel'}
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
 
       {/* Celebratory Animated Points Award Popup */}
       {celebration &&

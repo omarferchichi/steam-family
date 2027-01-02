@@ -34,7 +34,6 @@ import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { Footer } from './components/Footer';
 import { BannerAd } from './components/BannerAd';
-import { NativeBannerAd } from './components/NativeBannerAd';
 import { FaqSection } from './components/FaqSection';
 import { LoginPage } from './pages/LoginPage';
 import { HomePage } from './pages/HomePage';
@@ -1167,9 +1166,7 @@ export default function App() {
         </Suspense>
       </main>
 
-      {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <BannerAd lang={lang} />}
       {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <FaqSection lang={lang} />}
-      {page !== 'admin' && page !== 'owner-codes' && page !== 'messages' && <NativeBannerAd lang={lang} />}
       {page !== 'messages' && <Footer onNavigate={navigate} />}
       {page !== 'messages' && <BottomNav page={page} lang={lang} unreadMsgs={unreadMsgs} onNavigate={navigate} />}
       {showOnboarding && (

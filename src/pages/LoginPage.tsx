@@ -33,8 +33,6 @@ import {
   mapFirebaseAuthError,
   runAuthWithRecovery,
 } from '../lib/firebase';
-import { BannerAd } from '../components/BannerAd';
-import { NativeBannerAd } from '../components/NativeBannerAd';
 import { FaqSection } from '../components/FaqSection';
 
 interface LoginPageProps {
@@ -517,16 +515,8 @@ export function LoginPage({
         </div>
       </div>
 
-      <div className="relative z-10 mt-5 w-full max-w-[540px]">
-        <BannerAd lang={lang} />
-      </div>
-
-      <div className="relative z-10 mt-4 w-full max-w-4xl">
+      <div className="relative z-10 mt-5 w-full max-w-4xl pb-6">
         <FaqSection lang={lang} onDarkBg />
-      </div>
-
-      <div className="relative z-10 mt-2 w-full max-w-4xl pb-6">
-        <NativeBannerAd lang={lang} onDarkBg />
       </div>
     </div>
   );
